@@ -1513,6 +1513,30 @@ suite('a snapshot of the store, and its restore', () => {
 		await restoreStoreSnapshot(client, snapshot);
 		assert.deepEqual(await policySnapshot(client), policyBefore);
 	});
+
+	test('puts back a JSON null held by a jsonb column that refuses SQL null, as the JSON null it was', async (context) => {
+		const client = await ownerOfFreshDatabase(context);
+		const [held] = await selected<{ name: string }>(
+			client,
+			'SELECT name FROM usher.settings ORDER BY name LIMIT 1',
+		);
+		assert.ok(held, 'the template holds a setting');
+		await inTransactionAs(client, SYSTEM_ACTOR, () =>
+			client.query(`UPDATE usher.settings SET value = 'null'::jsonb WHERE name = $1`, [held.name]),
+		);
+		const snapshot = await takeStoreSnapshot(client);
+
+		await restoreStoreSnapshot(client, snapshot);
+
+		assert.deepEqual(
+			await selected<{ isJsonNull: boolean }>(
+				client,
+				`SELECT value IS NOT NULL AND jsonb_typeof(value) = 'null' AS "isJsonNull" FROM usher.settings WHERE name = $1`,
+				[held.name],
+			),
+			[{ isJsonNull: true }],
+		);
+	});
 });
 
 suite("the started store's template", () => {

@@ -2384,13 +2384,18 @@ const referenceOrder = async (
 	return placed([], names);
 };
 
-const insertableColumns = async (client: pg.ClientBase, schema: string, name: string): Promise<readonly string[]> =>
+// A table's columns a restore writes, with whether each is a jsonb column refusing SQL null.
+const insertableColumns = async (
+	client: pg.ClientBase,
+	schema: string,
+	name: string,
+): Promise<readonly { column: string; requiredJson: boolean }[]> =>
 	(
-		await client.query<{ column: string }>(
-			`SELECT attname AS column FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' ORDER BY attnum`,
+		await client.query<{ column: string; requiredJson: boolean }>(
+			`SELECT attname AS column, atttypid = 'jsonb'::regtype AND attnotnull AS "requiredJson" FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' ORDER BY attnum`,
 			[quotedIn(schema, name)],
 		)
-	).rows.map(({ column }) => column);
+	).rows;
 
 const TRIGGER_ENABLING: Readonly<Record<string, string>> = Object.freeze({
 	A: 'ENABLE ALWAYS',
@@ -2432,11 +2437,19 @@ export const restoreStoreSnapshot = async (
 			await client.query(`TRUNCATE ${names.map((name) => quotedIn(schema, name)).join(', ')}`);
 		}
 		await inTurn(await referenceOrder(client, schema, names), async (name) => {
-			const columns = (await insertableColumns(client, schema, name))
-				.map((column) => pg.escapeIdentifier(column))
+			const insertable = await insertableColumns(client, schema, name);
+			const columns = insertable.map(({ column }) => pg.escapeIdentifier(column)).join(', ');
+			// A snapshot writes a jsonb column's JSON null and SQL null alike, and populating reads both
+			// back as SQL null; a column refusing SQL null held the JSON one.
+			const values = insertable
+				.map(({ column, requiredJson }) =>
+					requiredJson
+						? `coalesce(${pg.escapeIdentifier(column)}, 'null'::jsonb)`
+						: pg.escapeIdentifier(column),
+				)
 				.join(', ');
 			await client.query(
-				`INSERT INTO ${quotedIn(schema, name)} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${columns} FROM jsonb_populate_recordset(NULL::${quotedIn(schema, name)}, $1::jsonb)`,
+				`INSERT INTO ${quotedIn(schema, name)} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${values} FROM jsonb_populate_recordset(NULL::${quotedIn(schema, name)}, $1::jsonb)`,
 				[rowsOf.get(name) ?? '[]'],
 			);
 		});
