@@ -9,6 +9,7 @@ suite("the directory's module", () => {
 			'DIRECTORY_BOUNDS',
 			'DIRECTORY_UNAVAILABLE',
 			'createDirectory',
+			'heldByNoSingleAccount',
 		]);
 	});
 });

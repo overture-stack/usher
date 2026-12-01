@@ -76,6 +76,7 @@ const grant = async (
 			expiresAt: request.expiresAt,
 			grantedAt: now,
 			grantedBy: decidedBy.userId,
+			origin: 'managementApi',
 			requestedBy: request.requestedBy,
 			terms: {
 				holderUserId: request.holderUserId,

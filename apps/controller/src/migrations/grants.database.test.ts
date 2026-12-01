@@ -387,7 +387,7 @@ const retirementOf = (externalId: string, retiredBy: string): Statement => ({
 
 const declining = (grantId: string, userId: string): Statement => ({
 	parameters: [grantId, userId],
-	text: `INSERT INTO ${qualified(grantDecisions)} (${grantDecisions.columns.capabilities}, ${grantDecisions.columns.decidedAt}, ${grantDecisions.columns.decision}, ${grantDecisions.columns.grantId}, ${grantDecisions.columns.userId}) VALUES ('{grant.create,grant.revoke,resource.view}', now(), 'declined', $1, $2)`,
+	text: `INSERT INTO ${qualified(grantDecisions)} (${grantDecisions.columns.capabilities}, ${grantDecisions.columns.decidedAt}, ${grantDecisions.columns.decision}, ${grantDecisions.columns.grantId}, ${grantDecisions.columns.origin}, ${grantDecisions.columns.userId}) VALUES ('{grant.create,grant.revoke,resource.view}', now(), 'declined', $1, 'managementApi', $2)`,
 });
 
 const committedOutcome = (

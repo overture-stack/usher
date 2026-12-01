@@ -108,6 +108,7 @@ const issue = async (
 			expiresAt,
 			grantedAt: now,
 			grantedBy: caller.userId,
+			origin: 'managementApi',
 			requestedBy: null,
 			terms,
 		})) ?? refuseWithin(forCategory(GRANT_PROBLEMS.alreadyHolds, naming));

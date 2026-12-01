@@ -155,7 +155,7 @@ suite('acceptance decisions', () => {
 		const { columns } = grantDecisions;
 		const answerNow = (decision: string): Promise<unknown> =>
 			owner.query(
-				`INSERT INTO ${qualified(grantDecisions)} (${columns.capabilities}, ${columns.decidedAt}, ${columns.decision}, ${columns.grantId}, ${columns.userId}) VALUES ('{grant.create,grant.revoke,resource.view}', now(), $1, $2, $3)`,
+				`INSERT INTO ${qualified(grantDecisions)} (${columns.capabilities}, ${columns.decidedAt}, ${columns.decision}, ${columns.grantId}, ${columns.origin}, ${columns.userId}) VALUES ('{grant.create,grant.revoke,resource.view}', now(), $1, $2, 'managementApi', $3)`,
 				[decision, grantId, userId],
 			);
 

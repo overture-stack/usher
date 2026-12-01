@@ -344,9 +344,10 @@ export const createDirectory = (
 		}
 		const holders = listed.filter(({ email }) => email?.toLowerCase() === address.toLowerCase());
 		const [holder] = holders;
-		return holders.length === 1 && holder?.emailVerified === true
-			? { kind: 'resolved', subject: holder.id }
-			: { kind: 'unheld' };
+		if (holders.length > 1) {
+			return { kind: 'several' };
+		}
+		return holder?.emailVerified === true ? { kind: 'resolved', subject: holder.id } : { kind: 'none' };
 	};
 
 	const accountOf = async (subject: string): Promise<AccountReading> => {

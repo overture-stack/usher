@@ -654,6 +654,7 @@ export const grantRow = ({
 	[grants.columns.grantedBy]: grantedBy,
 	[grants.columns.holderGroupId]: holderGroupId ?? null,
 	[grants.columns.holderUserId]: holderUserId ?? null,
+	[grants.columns.origin]: 'managementApi',
 	[grants.columns.recordCategoryId]: recordCategoryId ?? null,
 	[grants.columns.resourceId]: resourceId,
 	[grants.columns.revokedAt]: revoked?.at ?? null,
@@ -725,6 +726,7 @@ export const decisionRow = ({
 	[grantDecisions.columns.decidedAt]: decidedAt,
 	[grantDecisions.columns.decision]: decision,
 	[grantDecisions.columns.grantId]: grantId,
+	[grantDecisions.columns.origin]: 'managementApi',
 	[grantDecisions.columns.userId]: userId,
 });
 
@@ -1444,7 +1446,7 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 				[user('ana')],
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(grantDecisions)} (${grantDecisions.columns.capabilities}, ${grantDecisions.columns.decidedAt}, ${grantDecisions.columns.decision}, ${grantDecisions.columns.grantId}, ${grantDecisions.columns.userId}) VALUES ('{record.count,record.export,record.view}', now(), 'declined', $1, $2)`,
+				`INSERT INTO ${qualified(grantDecisions)} (${grantDecisions.columns.capabilities}, ${grantDecisions.columns.decidedAt}, ${grantDecisions.columns.decision}, ${grantDecisions.columns.grantId}, ${grantDecisions.columns.origin}, ${grantDecisions.columns.userId}) VALUES ('{record.count,record.export,record.view}', now(), 'declined', $1, 'managementApi', $2)`,
 				[seededId(seeded.grants, 'anaViews'), user('ana')],
 			),
 			prepare: [],
@@ -1461,7 +1463,7 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 				[user('cy'), resource('STUDY-A1')],
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(grants)} (${grants.columns.grantedAt}, ${grants.columns.grantedBy}, ${grants.columns.holderUserId}, ${grants.columns.recordCategoryId}, ${grants.columns.resourceId}, ${grants.columns.roleId}) VALUES (now(), $1, $2, $3, $4, $5)`,
+				`INSERT INTO ${qualified(grants)} (${grants.columns.grantedAt}, ${grants.columns.grantedBy}, ${grants.columns.holderUserId}, ${grants.columns.origin}, ${grants.columns.recordCategoryId}, ${grants.columns.resourceId}, ${grants.columns.roleId}) VALUES (now(), $1, $2, 'managementApi', $3, $4, $5)`,
 				[steward, user('cy'), category('controlled'), resource('STUDY-A1'), role('viewer')],
 			),
 			prepare: [],
@@ -1796,6 +1798,7 @@ export const DESIGNED_COLUMNS: {
 		decision: required(TEXT),
 		grantId: required(UUID),
 		id: required(UUID),
+		origin: required(TEXT),
 		userId: required(UUID),
 	},
 	grantRequests: {
@@ -1825,6 +1828,7 @@ export const DESIGNED_COLUMNS: {
 		holderGroupId: optional(UUID),
 		holderUserId: optional(UUID),
 		id: required(UUID),
+		origin: required(TEXT),
 		recordCategoryId: optional(UUID),
 		requestedBy: optional(UUID),
 		resourceId: required(UUID),

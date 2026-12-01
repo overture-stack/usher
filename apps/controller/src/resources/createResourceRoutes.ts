@@ -94,6 +94,7 @@ const writeOwnerGrants = async ({
 						grantedAt: now,
 						granter,
 						holderSubject,
+						origin: 'managementApi',
 						resource,
 						role,
 						sourceIp,

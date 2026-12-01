@@ -314,31 +314,6 @@ export interface PendingSettings {
 
 	/** The cache's (Valkey) URL, carrying no password: one carrying a password refuses the start. */
 	cacheUrl: string;
-
-	/**
-	 * The EGO policies granting every study, by name, matched as literal text (ruled, the
-	 * contract's planned `importFromEgo`): `ENVIRONMENTAL` in iMS. None by default. A run reads no
-	 * study from such a policy and writes its holders no grant; it lists each holding in the
-	 * report's `allStudyAccess`, for the administrator to decide each person deliberately.
-	 */
-	egoImportAllStudyPolicies: readonly string[];
-
-	/**
-	 * The base tier of each resource the EGO import registers (the contract's planned
-	 * `importFromEgo`); `null`, none, by default, and an import run while none is configured is
-	 * refused before it reads its export.
-	 */
-	egoImportBaseTier: 'grant' | 'open' | 'registered' | null;
-
-	/**
-	 * The prefixes the EGO import reads a study id after in a policy's name, matched as literal
-	 * text in their configured letter case (the contract's planned `importFromEgo`): `PX-` and
-	 * `PX-FILES-` in iMS. None by default, and a import run while none is configured answers 503
-	 * `importNotConfigured` before it reads its export; an empty prefix, or one listed twice,
-	 * refuses the Controller's start, naming this field's variable (ruled, the contract's planned
-	 * `importFromEgo`).
-	 */
-	egoImportPrefixes: readonly string[];
 }
 
 /** The Controller's configuration as the harness holds it: the settings the Controller reads, and those it does not read yet. */
@@ -735,6 +710,14 @@ const VARIABLE_NAMES: Readonly<Record<FieldWithVariable, string>> = {
  * the variable at fault and never its value.
  */
 export const ENVIRONMENT_VARIABLES: Readonly<Record<FieldWithVariable, string>> = Object.freeze({ ...VARIABLE_NAMES });
+
+/**
+ * Whether the Controller reads the cache's (Valkey) settings: false while `cacheUrl` is one of the
+ * {@link PendingSettings}, and true once it moves to the settings the Controller reads, with its
+ * variable in {@link ENVIRONMENT_VARIABLES}. A test of what the Controller publishes through the cache
+ * asserts it only then, and says why it is skipped until then.
+ */
+export const controllerReadsCache = (): boolean => Object.hasOwn(ENVIRONMENT_VARIABLES, 'cacheUrl');
 
 const APP_ROOT = new URL('../../', import.meta.url);
 

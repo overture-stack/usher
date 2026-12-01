@@ -1,4 +1,4 @@
-import type { ExternalIdRule } from './types.js';
+import type { ExternalIdRule, ExternalIdRuleDetail } from './types.js';
 
 /** The longest an externalId may be, in characters, a character outside the Basic Multilingual Plane counting once. */
 export const EXTERNAL_ID_MAXIMUM_LENGTH = 128;
@@ -10,9 +10,46 @@ export const EXTERNAL_ID_MAXIMUM_LENGTH = 128;
  */
 export const FILTER_MARKERS: readonly string[] = Object.freeze(['*', '__missing__', 'set_id:']);
 
-// The default set: ASCII letters, digits, dots, underscores and hyphens, starting with a letter or a
-// digit, so `__proto__`, the one name a payload's key may never take, is never one.
-const DEFAULT_FORM = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+// The default set's characters, any of them anywhere but first.
+const DEFAULT_CHARACTER = /^[A-Za-z0-9._-]$/u;
+
+// The default set's first character: a letter or a digit.
+const DEFAULT_FIRST_CHARACTER = /^[A-Za-z0-9]$/u;
+
+/**
+ * Every form rule broken by an externalId, in this order: empty; not in Unicode normalization
+ * form C; longer than {@link EXTERNAL_ID_MAXIMUM_LENGTH} characters; a first character other than an
+ * ASCII letter or digit; a character outside ASCII letters, digits, dots, underscores and hyphens;
+ * `__proto__`; and holding a {@link FILTER_MARKERS filter marker}.
+ *
+ * @param externalId the externalId sent.
+ * @returns the rules broken, none for an externalId keeping every rule.
+ */
+export const externalIdRulesBroken = (externalId: string): readonly ExternalIdRuleDetail[] => {
+	const characters = [...externalId];
+	const [first] = characters;
+	const broken: readonly (ExternalIdRuleDetail | false)[] = [
+		characters.length === 0 && 'empty',
+		externalId.normalize('NFC') !== externalId && 'normalization',
+		characters.length > EXTERNAL_ID_MAXIMUM_LENGTH && 'length',
+		first !== undefined && !DEFAULT_FIRST_CHARACTER.test(first) && 'firstCharacter',
+		characters.some((character) => !DEFAULT_CHARACTER.test(character)) && 'characters',
+		externalId === '__proto__' && 'prototypeName',
+		FILTER_MARKERS.some((marker) => externalId.includes(marker)) && 'filterMarker',
+	];
+	return broken.filter((rule): rule is ExternalIdRuleDetail => rule !== false);
+};
+
+// The coarse rule registration refuses with, for each finer rule.
+const COARSE_RULE: Readonly<Record<ExternalIdRuleDetail, ExternalIdRule>> = Object.freeze({
+	characters: 'characters',
+	empty: 'length',
+	filterMarker: 'filterMarker',
+	firstCharacter: 'characters',
+	length: 'length',
+	normalization: 'normalization',
+	prototypeName: 'characters',
+});
 
 /**
  * The first rule of its form an externalId breaks, judged in this order: it is in Unicode
@@ -24,15 +61,6 @@ const DEFAULT_FORM = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
  * @returns the rule broken, or `undefined` for an externalId keeping every rule.
  */
 export const externalIdRuleBroken = (externalId: string): ExternalIdRule | undefined => {
-	if (externalId.normalize('NFC') !== externalId) {
-		return 'normalization';
-	}
-	const length = [...externalId].length;
-	if (length === 0 || length > EXTERNAL_ID_MAXIMUM_LENGTH) {
-		return 'length';
-	}
-	if (!DEFAULT_FORM.test(externalId)) {
-		return 'characters';
-	}
-	return FILTER_MARKERS.some((marker) => externalId.includes(marker)) ? 'filterMarker' : undefined;
+	const [first] = externalIdRulesBroken(externalId);
+	return first === undefined ? undefined : COARSE_RULE[first];
 };

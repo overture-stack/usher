@@ -740,14 +740,15 @@ export const CAUSED_BY_MEMBER = 'causedBy';
 /**
  * The member marking an event as the EGO import's, and its value (ruled,
  * `.dev/design/audit-events.md` § Events), named here alone: `resource.registration`,
- * `grant.creation` and `grant.decision` carry `origin` `import` for each write an import's real run
- * makes, the imported submitters' recorded acceptances included, whose actor is the administrator
- * who ran it. An event of a write made through any other operation carries no `origin` (assumed).
- * The decision row's own mark is policy.ts's `DECISION_ORIGIN_COLUMN`, holding the same value.
+ * `grant.creation` and `grant.decision` carry `origin` `egoImport` for each write an import's real
+ * run makes, the imported submitters' recorded acceptances included, whose actor is the
+ * administrator who ran it. An event of a write made through any other operation carries no
+ * `origin` (assumed). The grant's and the decision row's own marks, `grants.origin` and policy.ts's
+ * `DECISION_ORIGIN_COLUMN`, hold the same value.
  */
 export const IMPORT_ORIGIN = Object.freeze({
 	member: 'origin',
-	value: 'import',
+	value: 'egoImport',
 } as const);
 
 /**

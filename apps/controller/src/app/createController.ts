@@ -31,6 +31,7 @@ import {
 } from '../channelAssertion/index.js';
 import { type ControllerConfiguration, ENVIRONMENT_VARIABLES } from '../configuration/index.js';
 import { createDirectory } from '../directory/index.js';
+import { createImportRoute } from '../egoImport/index.js';
 import { createAuditTrail, createEventLog } from '../eventLog/index.js';
 import {
 	createExchange,
@@ -467,6 +468,7 @@ export const createController = (configuration: ControllerConfiguration): Contro
 			},
 			management,
 		),
+		createImportRoute({ directory, eventLog, settings, store: reader, trail: wakingTrail }, management),
 		...createPlannedOperationRoutes(management),
 		...channel.routes,
 		exchange.route,

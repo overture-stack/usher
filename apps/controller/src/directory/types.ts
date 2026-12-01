@@ -35,11 +35,17 @@ export type DirectoryFailure =
 
 /**
  * What an address resolves to: the subject of the one account holding it verified, which the
- * trusted issuer's tokens carry as `sub`; no single account (`unheld`); a directory unable to
- * answer (`unavailable`); or no directory configured (`unconfigured`).
+ * trusted issuer's tokens carry as `sub`; no account holding it verified (`none`); more than one
+ * account holding it (`several`); a directory unable to answer (`unavailable`); or no directory
+ * configured (`unconfigured`). Only an administrator's own report tells `none` from `several`:
+ * every other answer treats both the same.
  */
 export type AddressResolution =
-	{ kind: 'resolved'; subject: string } | { kind: 'unavailable' } | { kind: 'unconfigured' } | { kind: 'unheld' };
+	| { kind: 'none' }
+	| { kind: 'resolved'; subject: string }
+	| { kind: 'several' }
+	| { kind: 'unavailable' }
+	| { kind: 'unconfigured' };
 
 /** An account as the directory holds it now: `null` for a name or an address it holds none of. */
 export interface DirectoryAccount {

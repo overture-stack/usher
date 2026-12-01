@@ -8,6 +8,14 @@ export const BODY_LIMIT_BYTES = 65_536;
 // The media type every refusal is answered in: RFC 9457's problem details.
 const PROBLEM_MEDIA_TYPE = 'application/problem+json';
 
+/**
+ * The refusal of a body larger than an operation reads, naming its limit.
+ *
+ * @param limitBytes the most bytes the operation reads.
+ */
+export const bodyTooLargeAt = (limitBytes: number): Problem =>
+	problem('bodyTooLarge', 413, 'Body too large', `A request body holds at most ${limitBytes} bytes.`);
+
 /** The refusals the management API answers whatever the operation. */
 export const PROBLEMS = Object.freeze({
 	administratorOnly: problem(
@@ -16,12 +24,7 @@ export const PROBLEMS = Object.freeze({
 		'For platform administrators alone',
 		'This operation is for platform administrators alone.',
 	),
-	bodyTooLarge: problem(
-		'bodyTooLarge',
-		413,
-		'Body too large',
-		`A request body holds at most ${BODY_LIMIT_BYTES} bytes.`,
-	),
+	bodyTooLarge: bodyTooLargeAt(BODY_LIMIT_BYTES),
 	credentialRefused: problem(
 		'credentialRefused',
 		401,

@@ -317,6 +317,7 @@ export const createGrantRoutes = (
 							expiresAt: request.input.expiresAt ?? null,
 							grantedAt: now,
 							granter,
+							origin: 'managementApi',
 						})) ?? refuseWithin(forCategory(GRANT_PROBLEMS.alreadyHolds, judged.naming)),
 					),
 				);
@@ -438,6 +439,7 @@ export const createGrantRoutes = (
 						decision: input.decision,
 						grantId,
 						now,
+						origin: 'managementApi',
 						userId: grant.holderUserId,
 					});
 					await record({

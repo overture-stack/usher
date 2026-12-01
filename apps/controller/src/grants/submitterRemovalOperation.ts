@@ -1,5 +1,6 @@
 import pg from 'pg';
 
+import { heldByNoSingleAccount } from '../directory/index.js';
 import { ControllerError } from '../failures/index.js';
 import type {
 	EventMembers,
@@ -145,7 +146,7 @@ export const submitterRemovalOperation = ({
 			if (resolution.kind === 'unavailable' || resolution.kind === 'unconfigured') {
 				return unresolvedByDirectory(resolution, 'grantById');
 			}
-			if (resolution.kind === 'unheld') {
+			if (heldByNoSingleAccount(resolution)) {
 				return unheldSubmitterOutcome(principal);
 			}
 			return changeOutcome(

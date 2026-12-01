@@ -850,6 +850,38 @@
 				"required": ["description", "id", "members", "name"],
 				"type": "object"
 			},
+			"EgoImportConfiguration": {
+				"additionalProperties": false,
+				"description": "How the run reads EGO's policies. A configuration breaking a rule is refused with `400`, its detail naming the member and the rule.",
+				"properties": {
+					"accessLevel": {
+						"description": "The base tier each resource registered by the run takes.",
+						"enum": ["grant", "open", "registered"],
+						"type": "string"
+					},
+					"allStudyPolicies": {
+						"description": "The names of EGO's policies granting every study, each named once; possibly none.",
+						"items": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"type": "array",
+						"uniqueItems": true
+					},
+					"policyPrefixes": {
+						"description": "The prefixes reading a study's id from a policy's name: at least one, none empty, and none repeating another ignoring letter case.",
+						"items": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"minItems": 1,
+						"type": "array",
+						"uniqueItems": true
+					}
+				},
+				"required": ["accessLevel", "allStudyPolicies", "policyPrefixes"],
+				"type": "object"
+			},
 			"EgoImportRequest": {
 				"properties": {
 					"apply": {
@@ -863,11 +895,14 @@
 						},
 						"type": "array"
 					},
+					"configuration": {
+						"$ref": "#/components/schemas/EgoImportConfiguration"
+					},
 					"export": {
 						"$ref": "#/components/schemas/EgoExport"
 					}
 				},
-				"required": ["audiences", "export"],
+				"required": ["audiences", "configuration", "export"],
 				"type": "object"
 			},
 			"EgoPolicy": {
@@ -2531,11 +2566,11 @@
 				"type": "object"
 			},
 			"StudyReason": {
+				"description": "Why a study was reported or skipped. None names a deleted resource: deleting is allowed only for a registration that never held a grant or an invitation, and it frees the externalId, so a later run may register the study again.",
 				"enum": [
 					"badFirstCharacter",
 					"caseVariant",
 					"caseVariantOfResource",
-					"deletedResource",
 					"emptyId",
 					"filterMarker",
 					"notNfc",
@@ -4942,7 +4977,7 @@
 		},
 		"/admin/imports/ego": {
 			"post": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nMoving EGO's study groups into Usher lets an instance retire EGO rather than run two authorization systems whose policies can drift apart. A run never writes a grant naming you, so it cannot hand the administrator running it access to every study in one request.\n\nImports EGO's study groups from an export, for platform administrators. The administrator is checked before the body is read, and the body may be up to 10 MiB.\n\nA run is dry unless `apply: true` is sent beside the export. A dry run writes nothing and reports exactly what a real run on the same data then does. A real run writes all of its changes or none of them, and holds a lock that refuses a second run until it ends.\n\nEach resource registered by a run takes the instance's configured base tier and is served by every application named in `audiences`. The prefixes that read a study's id from a policy's name, and the policies granting every study, come from the instance's configuration.\n\nEither run answers its report to the administrator alone. The report is never written to the log stream.",
+				"description": "Moving EGO's study groups into Usher lets an instance retire EGO rather than run two authorization systems whose policies can drift apart. A run never writes a grant naming you, so it cannot hand the administrator running it access to every study in one request.\n\nImports EGO's study groups from an export, for platform administrators. The administrator is checked before the body is read, and the body may be up to 10 MiB.\n\nA run is dry unless `apply: true` is sent beside the export, and its report's `dryRun` echoes which it was. A dry run writes nothing and reports exactly what a real run on the same data then does. Every run is recorded as `import.run` but a dry run accepted: a refused run, real or dry, `denied`, and one that fails `failed`, its reason the code answered. A real run writes all of its changes or none of them.\n\n`configuration` names how the run reads EGO's policies: the prefixes reading a study's id from a policy's name, the policies granting every study, and the access level each resource registered by the run takes. Each resource registered is served by every application named in `audiences`. Each grant a real run writes, and the acceptance it records on the member's behalf, is marked `egoImport`, and each registration, grant and acceptance's audit event carries `origin` `egoImport` and `causedBy`, the id of the run's `import.run` event.\n\nEither run answers its report to the administrator alone. The report is never written to the log stream.",
 				"operationId": "importFromEgo",
 				"requestBody": {
 					"content": {
@@ -5009,7 +5044,7 @@
 										{
 											"properties": {
 												"code": {
-													"enum": ["importInProgress"]
+													"enum": ["alreadyExists"]
 												}
 											},
 											"type": "object"
@@ -5018,7 +5053,7 @@
 								}
 							}
 						},
-						"description": "Another run holds the lock; `importInProgress`."
+						"description": "A resource was registered under one of the run's study ids while it ran; `alreadyExists`, and nothing of the run is written."
 					},
 					"413": {
 						"content": {
@@ -5055,8 +5090,27 @@
 						},
 						"description": "`unknownApplication`: `audiences` names an application that is not registered. `importNeedsAnAudience`: `audiences` is empty."
 					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["internalError"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The Controller could not plan the run from what it read; `internalError`, and nothing of the run is written."
 					},
 					"503": {
 						"content": {
@@ -5073,7 +5127,6 @@
 														"directoryNotConfigured",
 														"directoryUnavailable",
 														"identityProviderUnavailable",
-														"importNotConfigured",
 														"outcomeUnknown",
 														"signingKeyUnconfirmed",
 														"storeUnavailable"
@@ -5086,7 +5139,7 @@
 								}
 							}
 						},
-						"description": "`directoryNotConfigured`: no directory is configured, so an address cannot be resolved; no `Retry-After`, since no retry changes it. `importNotConfigured`: a setting read by the import from the instance's configuration is missing, checked before the export is read. `directoryUnavailable`: the directory cannot answer a lookup during the run. `storeUnavailable`: the store cannot complete the run, and nothing of it is written. `outcomeUnknown`: the store did not confirm whether the change was made; read what it changes before trying again. `identityProviderUnavailable`: the identity provider's signing keys cannot be fetched to verify the access token, or the token's signing key is not among those held while the latest fetch of them has failed. `signingKeyUnconfirmed`: the access token's signing key is not among those held, and the keys were fetched too recently to fetch them again; try again once the seconds in `Retry-After` have passed.",
+						"description": "`directoryNotConfigured`: no directory is configured, so an address cannot be resolved; no `Retry-After`, since no retry changes it. `directoryUnavailable`: the directory cannot answer a lookup during the run. `storeUnavailable`: the store cannot complete the run, and nothing of it is written. `outcomeUnknown`: the store did not confirm whether the change was made; read what it changes before trying again. `identityProviderUnavailable`: the identity provider's signing keys cannot be fetched to verify the access token, or the token's signing key is not among those held while the latest fetch of them has failed. `signingKeyUnconfirmed`: the access token's signing key is not among those held, and the keys were fetched too recently to fetch them again; try again once the seconds in `Retry-After` have passed.",
 						"headers": {
 							"Retry-After": {
 								"$ref": "#/components/headers/RetryAfter"

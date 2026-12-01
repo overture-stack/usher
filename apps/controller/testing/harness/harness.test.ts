@@ -1044,8 +1044,6 @@ suite('the timing settings', () => {
 
 		assert.deepEqual(
 			{
-				egoImportBaseTier: usual.egoImportBaseTier,
-				egoImportPrefixes: usual.egoImportPrefixes,
 				heartbeatMilliseconds: usual.heartbeatMilliseconds,
 				noticePageLimit: usual.noticePageLimit,
 				noticeRereadMilliseconds: usual.noticeRereadMilliseconds,
@@ -1053,8 +1051,6 @@ suite('the timing settings', () => {
 				tokenLifetimeSeconds: usual.tokenLifetimeSeconds,
 			},
 			{
-				egoImportBaseTier: null,
-				egoImportPrefixes: [],
 				heartbeatMilliseconds: 10_000,
 				noticePageLimit: 500,
 				noticeRereadMilliseconds: 2000,

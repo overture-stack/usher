@@ -215,6 +215,7 @@ erDiagram
     timestamptz ended_at "nullable"
     uuid requested_by FK "nullable"
     uuid creation_id "nullable"
+    text origin
   }
   grant_decisions {
     uuid id PK
@@ -223,6 +224,7 @@ erDiagram
     text decision
     text_array capabilities
     timestamptz decided_at
+    text origin
   }
   grant_requests {
     uuid id PK

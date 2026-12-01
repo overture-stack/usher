@@ -360,6 +360,7 @@ to an existing seeded role's matrix reaches it only through a migration.
       ended_at           timestamptz
       requested_by       uuid                   references users
       creation_id        uuid
+      origin             text         not null  check (origin in ('egoImport', 'managementApi'))
       check (num_nonnulls(holder_user_id, holder_group_id) = 1)
       check ((revoked_at is null) = (revoked_by is null))
       check (field_category_id is null or record_category_id is not null)
@@ -373,7 +374,12 @@ A holder holds one live grant on the same resource, category and role: the parti
 `grants_live_unique`, counts a grant until it is revoked or ended. `ended_at` records a grant on the
 same terms replacing it once it had expired, and `requested_by` names the principal who asked for a
 grant written by granting their request. `creation_id` is shared by every grant one call writes, so they can be
-answered together; a grant written by deciding a request holds none.
+answered together; a grant written by deciding a request holds none. A run of the EGO import is one
+call, so its grants share the `id` of the `import.run` event recording the run. `origin` says how a
+grant was written: `managementApi` through the Management API, requests and self-grants included,
+or `egoImport` by a run of the EGO import. It has no default, so every writer names it, and a new
+origin is added by a migration of its own. The Controller's role cannot update it, so a grant's origin stays as
+written.
 
 **Decide C: the holder is two columns rather than a type and an id.** The logical model's
 `holder_type` and `holder_id` fail closed either way, as it argues, but a polymorphic id cannot carry
@@ -394,10 +400,14 @@ role carries `record.delete` (case 25) when the grant is written, since both rul
       decision           text         not null  check (decision in ('accepted', 'declined'))
       capabilities       text[]       not null
       decided_at         timestamptz  not null
+      origin             text         not null  check (origin in ('egoImport', 'managementApi'))
       unique (user_id, grant_id, decided_at)
 
 `capabilities` is the snapshot of what the person was shown, as `entity.action` names, never a cache
-of what the role confers now. Pending is the absence of a row.
+of what the role confers now. Pending is the absence of a row. `origin` says how the decision was
+written, as `grants.origin` does: `egoImport` for an acceptance recorded by an EGO import run on an
+imported submitter's behalf, so it never reads as their own, and `managementApi` for every other,
+with the same rules: no default, and no update by the Controller's role.
 
 ### Invitations
 

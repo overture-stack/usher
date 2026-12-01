@@ -105,7 +105,6 @@ suite('the planned operations', () => {
 			PLANNED_OPERATIONS.map(({ method, route }) => `${method} ${route}`),
 			[
 				'GET /admin/audit',
-				'POST /admin/imports/ego',
 				'GET /admin/resource-fields',
 				'POST /admin/resource-fields',
 				'DELETE /admin/resources/{externalId}',

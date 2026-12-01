@@ -1,0 +1,104 @@
+import pg from 'pg';
+
+import type { StoreReader } from '../managementApi/index.js';
+
+import type { ImportStore } from './types.js';
+
+/** A store's resources as a run reads them: the snapshot's view, with each resource's id. */
+export interface StoredImportState extends ImportStore {
+	/** Each resource's id, by its externalId exactly as stored. */
+	resourceIds: ReadonlyMap<string, string>;
+}
+
+type Querying = StoreReader;
+
+/**
+ * Reads what a run of the import judges against: every resource, retired ones included; every
+ * person's submitter grants on any of them, the holder named by their subject under the trusted
+ * issuer; and the resource fields the instance defines. A grant revoked reads as revoked; one whose
+ * holder's latest answer declined it reads as declined; one neither ended nor expired at the
+ * instant given reads as live; and an expired or ended grant is not read at all, so a run may write
+ * its holder a new one. Where a person holds several grants on a resource, one state stands for
+ * them all: live if any is, else declined if any is, else revoked.
+ *
+ * @param store a connection or pool.
+ * @param settings the Controller's schema, the trusted issuer, and the run's instant.
+ */
+export const readImportState = async (
+	store: Querying,
+	{ issuer, now, schema }: { issuer: string; now: Date; schema: string },
+): Promise<StoredImportState> => {
+	const table = (name: string): string => `${pg.escapeIdentifier(schema)}.${name}`;
+	const resources = (
+		await store.query<{ externalId: string; id: string; retired: boolean }>(
+			`SELECT id::text AS id, external_id AS "externalId", retired_at IS NOT NULL AS retired
+         FROM ${table('resources')} ORDER BY external_id`,
+		)
+	).rows;
+	const grants = (
+		await store.query<{ externalId: string; state: 'declined' | 'live' | 'revoked'; subject: string }>(
+			`SELECT DISTINCT ON (resource.external_id, identity.idp_subject_id)
+              resource.external_id AS "externalId", identity.idp_subject_id AS subject,
+              CASE
+                WHEN held.revoked_at IS NOT NULL THEN 'revoked'
+                WHEN latest.decision = 'declined' THEN 'declined'
+                ELSE 'live'
+              END AS state
+         FROM ${table('grants')} held
+         JOIN ${table('roles')} role ON role.id = held.role_id AND role.name = 'submitter'
+         JOIN ${table('resources')} resource ON resource.id = held.resource_id
+         JOIN ${table('user_identities')} identity
+           ON identity.user_id = held.holder_user_id AND identity.idp_issuer = $1
+         LEFT JOIN LATERAL (
+           SELECT answer.decision FROM ${table('grant_decisions')} answer
+            WHERE answer.grant_id = held.id ORDER BY answer.decided_at DESC LIMIT 1
+         ) latest ON true
+        WHERE held.revoked_at IS NOT NULL
+           OR latest.decision = 'declined'
+           OR (held.ended_at IS NULL AND (held.expires_at IS NULL OR held.expires_at > $2))
+        ORDER BY resource.external_id, identity.idp_subject_id,
+                 CASE
+                   WHEN held.revoked_at IS NOT NULL THEN 2
+                   WHEN latest.decision = 'declined' THEN 1
+                   ELSE 0
+                 END`,
+			[issuer, now],
+		)
+	).rows;
+	const fields = (await store.query<{ name: string }>(`SELECT name FROM ${table('resource_fields')} ORDER BY name`))
+		.rows;
+	return {
+		definedFieldNames: fields.map(({ name }) => name),
+		resourceIds: new Map(resources.map(({ externalId, id }) => [externalId, id])),
+		resources: resources.map(({ externalId, retired }) => ({ externalId, retired })),
+		submitterGrants: grants,
+	};
+};
+
+/**
+ * Writes a registered resource's values for the fields the instance defines.
+ *
+ * @param connection the run's transaction's connection.
+ * @param schema the Controller's schema.
+ * @param resourceId the resource.
+ * @param fieldValues the values, by field name, each a field the instance defines.
+ */
+export const writeFieldValues = async (
+	connection: Querying,
+	schema: string,
+	resourceId: string,
+	fieldValues: Readonly<Record<string, string>>,
+): Promise<void> => {
+	const entries = Object.entries(fieldValues);
+	if (entries.length === 0) {
+		return;
+	}
+	const table = (name: string): string => `${pg.escapeIdentifier(schema)}.${name}`;
+	await connection.query(
+		`INSERT INTO ${table('resource_field_values')} (resource_id, field_id, value)
+     SELECT $1::uuid, field.id, given.value
+       FROM unnest($2::text[], $3::text[]) AS given(name, value)
+       JOIN ${table('resource_fields')} field ON field.name = given.name`,
+		[resourceId, entries.map(([name]) => name), entries.map(([, value]) => value)],
+	);
+};

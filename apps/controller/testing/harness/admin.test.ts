@@ -516,8 +516,13 @@ const OPERATIONS: readonly Expected[] = [
 		target: '/admin/audit?actorId=admin-0001&from=2026-10-22T10%3A00%3A00%2B05%3A00&limit=100&type=bio.overture.grant.creation',
 	},
 	{
-		body: { audiences: [APPLICATION], export: { policies: [] } },
-		call: (caller) => importFromEgo(caller, { policies: [] }, { audiences: [APPLICATION] }),
+		body: { audiences: [APPLICATION], configuration: { policyPrefixes: ['WW-'] }, export: { policies: [] } },
+		call: (caller) =>
+			importFromEgo(
+				caller,
+				{ policies: [] },
+				{ audiences: [APPLICATION], configuration: { policyPrefixes: ['WW-'] } },
+			),
 		method: 'POST',
 		name: 'importFromEgo, a dry run',
 		target: '/admin/imports/ego',
@@ -526,9 +531,15 @@ const OPERATIONS: readonly Expected[] = [
 		body: {
 			apply: true,
 			audiences: [APPLICATION],
+			configuration: { policyPrefixes: ['WW-'] },
 			export: { policies: [] },
 		},
-		call: (caller) => importFromEgo(caller, { policies: [] }, { apply: true, audiences: [APPLICATION] }),
+		call: (caller) =>
+			importFromEgo(
+				caller,
+				{ policies: [] },
+				{ apply: true, audiences: [APPLICATION], configuration: { policyPrefixes: ['WW-'] } },
+			),
 		method: 'POST',
 		name: 'importFromEgo, applied',
 		target: '/admin/imports/ego',
@@ -969,7 +980,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'unknownApplication',
 				'unknownDecision',
 			],
-			503: ['directoryNotConfigured', 'directoryUnavailable', 'importNotConfigured', 'storeUnavailable'],
+			503: ['directoryNotConfigured', 'directoryUnavailable', 'storeUnavailable'],
 		});
 		assert.ok(Object.entries(PROBLEMS).every(([name, { code }]) => name === code));
 	});
@@ -1486,7 +1497,7 @@ const bodyReader = async (
 suite('a large body sent slowly', () => {
 	const body = new Uint8Array(512 * 1024).fill(0x20);
 	const importRequest = (recorded: AdminCaller): Promise<AdminResponse> =>
-		importFromEgo(recorded, { formatVersion: 1 }, { audiences: [APPLICATION] });
+		importFromEgo(recorded, { formatVersion: 1 }, { audiences: [APPLICATION], configuration: {} });
 
 	test("sends the operation's headers at once, and tells an answer arriving before the body ended", async (context) => {
 		const server = await bodyReader(context, 'atOnce');

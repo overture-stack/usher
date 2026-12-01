@@ -156,6 +156,12 @@ export interface AuditEvent {
 	/** Which definition of `data` applies, where one is published. */
 	dataschema?: string;
 
+	/**
+	 * Its CloudEvents `id`, decided before it is recorded so the events it causes can name it in their
+	 * `causedBy`; a fresh one unless given.
+	 */
+	id?: string;
+
 	severity: Severity;
 	type: AuditEventType;
 }

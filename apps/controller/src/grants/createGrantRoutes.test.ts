@@ -151,6 +151,9 @@ interface World {
 	/** How many counted owners a resource has besides a grant's holder. */
 	countedOwnersBesides: number;
 
+	/** Addresses held verified by more than one account, in lower case. */
+	addressesOfSeveral?: readonly string[];
+
 	/** Whether the directory answers, cannot answer, or is not configured. */
 	directory: 'answering' | 'unavailable' | 'unconfigured';
 
@@ -370,8 +373,11 @@ const fakeDirectory = (world: World, lookups: string[]) => ({
 		if (world.directory !== 'answering') {
 			return { kind: world.directory };
 		}
+		if (world.addressesOfSeveral?.includes(address.toLowerCase())) {
+			return { kind: 'several' };
+		}
 		const subject = world.accounts[address.toLowerCase()];
-		return subject === undefined ? { kind: 'unheld' } : { kind: 'resolved', subject };
+		return subject === undefined ? { kind: 'none' } : { kind: 'resolved', subject };
 	},
 });
 
@@ -674,6 +680,7 @@ suite('creating a grant', () => {
 							expiresAt: null,
 							grantedAt: new Date(NOW),
 							grantedBy: 'person-ana',
+							origin: 'managementApi',
 							requestedBy: null,
 						},
 					],
@@ -712,6 +719,7 @@ suite('creating a grant', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-cy',
 			},
 		]);
@@ -994,6 +1002,26 @@ suite('creating a grant whose holder is named by address', () => {
 				type: 'grant.creation',
 			},
 		]);
+	});
+
+	test('answers a counted owner the same way, records the same event and writes nothing, whether no account holds the address or several do', async (context) => {
+		const stand = standUp(context, { addressesOfSeveral: ['shared@example.org'] });
+		const viewerAt = (email: string) => ({
+			...VIEWER_CREATION,
+			holder: { email },
+		});
+
+		const none = await create(stand, 'ana', viewerAt('Nobody@Example.org'));
+		const eventsAfterNone = eventsOf(stand);
+		const several = await create(stand, 'ana', viewerAt('Shared@Example.org'));
+		const eventsAfterSeveral = eventsOf(stand).slice(eventsAfterNone.length);
+
+		assert.equal(none.statusCode, 202);
+		assert.equal(several.statusCode, 202);
+		assert.deepEqual(parsed(several), { ...(parsed(none) as object), email: 'Shared@Example.org' });
+		assert.deepEqual(Object.keys(none.headers).toSorted(), Object.keys(several.headers).toSorted());
+		assert.equal(stand.calls.filter(({ method }) => method === 'insertGrant').length, 0);
+		assert.deepEqual(eventsAfterSeveral, eventsAfterNone);
 	});
 
 	test('answers a counted owner 202 alike whether or not an account holds the address, naming the terms and the address as given and neither the grant nor the holder', async (context) => {
@@ -1604,6 +1632,7 @@ suite('answering a grant', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-cy',
 			},
 		]);
@@ -1949,6 +1978,7 @@ suite('creating a self-grant', () => {
 				grantedAt: new Date(NOW),
 				grantedBy: 'person-ana',
 				holderUserId: 'person-ana',
+				origin: 'managementApi',
 				recordCategoryId: 'category-controlled',
 				requestedBy: null,
 				resourceId: 'resource-a1',
@@ -2236,6 +2266,7 @@ suite('deciding a grant request', () => {
 				grantedAt: new Date(NOW),
 				grantedBy: 'person-ana',
 				holderUserId: 'person-administrator',
+				origin: 'managementApi',
 				recordCategoryId: 'category-controlled',
 				requestedBy: 'person-administrator',
 				resourceId: 'resource-a1',
@@ -2248,6 +2279,7 @@ suite('deciding a grant request', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-administrator',
 			},
 		]);
@@ -2385,6 +2417,7 @@ suite('deciding a grant request', () => {
 				grantedAt: new Date(NOW),
 				grantedBy: 'person-second-administrator',
 				holderUserId: 'person-cy',
+				origin: 'managementApi',
 				recordCategoryId: 'category-controlled',
 				requestedBy: 'person-administrator',
 				resourceId: 'resource-a1',
@@ -2423,6 +2456,7 @@ suite('deciding a grant request', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-cy',
 			},
 		]);

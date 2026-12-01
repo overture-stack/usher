@@ -269,6 +269,9 @@ export interface ManagementOperation<Input> {
 	/** Whether it takes a body: never, when the request sends one, or always. */
 	body: 'none' | 'optional' | 'required';
 
+	/** The most bytes of body it reads, 413 `bodyTooLarge` beyond them: 64 KiB unless given. */
+	bodyLimitBytes?: number;
+
 	/** The event it records; an operation recording none, such as a read, records no refusal. */
 	event?: OperationEvent;
 

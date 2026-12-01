@@ -13,7 +13,8 @@ import { EXCESSIVE_LIFETIME, MISSING_ISSUED_AT, type StoredRefusal } from '../si
 import { createWindowedRefusals, type WindowedRefusals } from '../windowedRefusals/index.js';
 import { admittedAdministrator, AdministratorStatusWithdrawn } from './administratorAuthority.js';
 import { STEP_UP_REQUIRED } from './judgeStepUp.js';
-import { managementRoute, STORE_FAILED } from './managementRoute.js';
+import { managementRoute, STORE_FAILED, UNEXPECTED_FAILURE } from './managementRoute.js';
+import { OperationDefect } from './operationDefect.js';
 import { BODY_LIMIT_BYTES } from './problems.js';
 import { refusalTallyEvent } from './refusalTallyEvent.js';
 import { readTextMembers } from './requestBody.js';
@@ -107,6 +108,7 @@ type OperationDepartures = Partial<
 		| 'administratorOnly'
 		| 'beforeFirstAdministrator'
 		| 'body'
+		| 'bodyLimitBytes'
 		| 'event'
 		| 'firstUserOnly'
 		| 'firstUserUntilAdministrator'
@@ -868,6 +870,26 @@ suite("a management operation's refusals, as its own event records them", () => 
 		assert.deepEqual(stand.ran, []);
 	});
 
+	test("reads a body up to an operation's own limit, refusing one past it 413 naming that limit, recorded denied", async (context) => {
+		const stand = await standUp(context, {
+			departures: { bodyLimitBytes: 2 * BODY_LIMIT_BYTES },
+			verifications: ADMIN,
+		});
+		const titled = (length: number) => `{"title":"${'x'.repeat(length)}"}`;
+
+		const within = await post(stand, { body: titled(BODY_LIMIT_BYTES + 1) });
+		const past = await post(stand, { body: titled(2 * BODY_LIMIT_BYTES) });
+
+		assert.notEqual(within.statusCode, 413);
+		assert.equal(past.statusCode, 413);
+		assert.equal(codeOf(past), 'bodyTooLarge');
+		assert.match(String(JSON.parse(past.body).detail), new RegExp(String(2 * BODY_LIMIT_BYTES), 'u'));
+		assert.deepEqual(
+			deniedFor(stand).map(({ data }) => data['reason']),
+			['bodyTooLarge'],
+		);
+	});
+
 	test('refuses a path parameter holding text that cannot be stored 400 unrepresentableText before the query and the body, recording it denied naming nothing, and never reads what it names, for a refusal of authority either', async (context) => {
 		const looked: Readonly<Record<string, string>>[] = [];
 		const stand = await standUp(context, {
@@ -1111,6 +1133,36 @@ suite("a management operation's refusals, as its own event records them", () => 
 						shelfId: 'shelf-1',
 						sourceIp: '127.0.0.1',
 					},
+					severity: 'error',
+				},
+			],
+		);
+	});
+
+	test('answers a defect the operation throws 500 internalError, with a line naming it and the event recorded failed at error', async (context) => {
+		const stand = await standUp(context, {
+			outcome: async () => {
+				throw new OperationDefect('a step was given less than an earlier one promised it');
+			},
+			verifications: ADMIN,
+		});
+
+		const answer = await post(stand);
+
+		assert.equal(answer.statusCode, 500);
+		assert.equal(codeOf(answer), 'internalError');
+		assert.equal(answer.body.includes('promised'), false);
+		assert.deepEqual(stand.lines, [
+			{
+				fields: { error: 'OperationDefect', method: 'POST', route: ROUTE },
+				message: UNEXPECTED_FAILURE,
+			},
+		]);
+		assert.deepEqual(
+			stand.recorded.map(({ event }) => ({ data: event.data, severity: event.severity })),
+			[
+				{
+					data: { reason: 'internalError', result: 'failed', shelfId: 'shelf-1', sourceIp: '127.0.0.1' },
 					severity: 'error',
 				},
 			],

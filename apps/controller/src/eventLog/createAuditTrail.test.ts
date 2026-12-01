@@ -440,6 +440,22 @@ suite('the audit trail', () => {
 		assert.equal(dataOf(lines()[1])['causedBy'], ids[0]);
 	});
 
+	test('records an event under the id given it, so the events it causes can name it before it is recorded', async () => {
+		const { lines, trail } = trailOver();
+		const runId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+		const ids = await trail.inTransaction(ANA, async ({ record }) => {
+			const caused = await record({ ...GRANT_CREATION, data: { ...GRANT_CREATION.data, causedBy: runId } });
+			const cause = await record({ ...GRANT_CREATION, id: runId });
+			return { cause, caused };
+		});
+
+		assert.equal(ids.cause, runId);
+		assert.notEqual(ids.caused, runId);
+		assert.equal(dataOf(lines()[0])['causedBy'], runId);
+		assert.equal(lines()[1]?.['id'], runId);
+	});
+
 	test('writes no line before the transaction commits, and then each in the order recorded', async () => {
 		const linesAtCommit: number[] = [];
 		const recording = trailOver(

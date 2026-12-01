@@ -227,6 +227,7 @@ export const POLICY_TABLES = {
 			decision: 'decision',
 			grantId: 'grant_id',
 			id: 'id',
+			origin: 'origin',
 			userId: 'user_id',
 		},
 		name: 'grant_decisions',
@@ -262,6 +263,7 @@ export const POLICY_TABLES = {
 			holderGroupId: 'holder_group_id',
 			holderUserId: 'holder_user_id',
 			id: 'id',
+			origin: 'origin',
 			recordCategoryId: 'record_category_id',
 			requestedBy: 'requested_by',
 			resourceId: 'resource_id',
@@ -499,7 +501,9 @@ export const POLICY_TABLES = {
  * index allowing one grant per holder, resource, category and role that is neither revoked nor
  * ended (the contract's `createGrant`); the check that a grant ends only once it has expired
  * (`grantEndedAfterExpiry`); and the rule keeping an ended grant's end, expiry and role as written
- * (`grantEndKept`). The two keys carry PostgreSQL's default names.
+ * (`grantEndKept`); and a grant's origin, and a decision's, one the store knows (`grantOriginKnown`,
+ * `grantDecisionOriginKnown`). The two keys carry PostgreSQL's default
+ * names.
  *
  * A grant request's rules (ruled; the names assumed): its kind one the store knows
  * (`grantRequestKind`), a self-grant asked for by its holder (`grantRequestSelfHeld`), an orphaned
@@ -516,7 +520,9 @@ export const POLICY_TABLES = {
 export const POLICY_CONSTRAINTS: Readonly<{
 	decisionOrder: string;
 	grantEndKept: string;
+	grantDecisionOriginKnown: string;
 	grantEndedAfterExpiry: string;
+	grantOriginKnown: string;
 	grantRequestDecidedByAnother: string;
 	grantRequestDecision: string;
 	grantRequestDecisionKept: string;
@@ -534,7 +540,9 @@ export const POLICY_CONSTRAINTS: Readonly<{
 }> = Object.freeze({
 	decisionOrder: 'grant_decisions_user_id_grant_id_decided_at_key',
 	grantEndKept: 'grants_end_kept',
+	grantDecisionOriginKnown: 'grant_decisions_origin_known',
 	grantEndedAfterExpiry: 'grants_ended_after_expiry',
+	grantOriginKnown: 'grants_origin_known',
 	grantRequestDecidedByAnother: 'grant_requests_decided_by_another',
 	grantRequestDecision: 'grant_requests_decision_known',
 	grantRequestDecisionKept: 'grant_requests_decision_kept',
@@ -616,13 +624,12 @@ export const GRANT_OPERATIONS = Object.freeze({
 });
 
 /**
- * The column of `grant_decisions` marking a decision the EGO import recorded for an imported
- * submitter rather than one the person gave: it holds `'import'` on each acceptance an import
- * records, and `null` on a person's own answer.
- * The name is assumed, and kept apart from {@link POLICY_TABLES}, whose columns are those `schema.md`
- * names, until the schema names it.
+ * The column of `grant_decisions` marking how a decision came to be written: `egoImport` on each
+ * acceptance recorded by an EGO import run for an imported submitter, and `managementApi` on every
+ * other, a person's own answer included. It is {@link POLICY_TABLES}'
+ * `grantDecisions.columns.origin`.
  */
-export const DECISION_ORIGIN_COLUMN = 'origin';
+export const DECISION_ORIGIN_COLUMN = POLICY_TABLES.grantDecisions.columns.origin;
 
 /** The notice kinds, spelled as on the wire. */
 export const NOTICE_KINDS = Object.freeze([
@@ -1461,6 +1468,12 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 		),
 	);
 
+	// A store migrated only partway, as a migration's own test seeds it, holds no origin column yet.
+	const { rows: originColumns } = await client.query(
+		`SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped`,
+		[qualified(grants), grants.columns.origin],
+	);
+	const origin = originColumns.length === 0 ? {} : { [grants.columns.origin]: 'managementApi' };
 	const grantIds = await idsByName(fixture.grants ?? {}, (grant) =>
 		insertWithId(client, grants, {
 			[grants.columns.expiresAt]: grant.expiresAt ?? null,
@@ -1470,6 +1483,7 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 			[grants.columns.grantedBy]: actor(grant.grantedBy),
 			[grants.columns.holderGroupId]: 'group' in grant.holder ? group(grant.holder.group) : null,
 			[grants.columns.holderUserId]: 'user' in grant.holder ? user(grant.holder.user) : null,
+			...origin,
 			[grants.columns.recordCategoryId]:
 				grant.category === null ? null : category(grant.category, grant.resource),
 			[grants.columns.resourceId]: resource(grant.resource),
@@ -1500,6 +1514,7 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 			[grantDecisions.columns.decidedAt]: at(decision.decidedAt),
 			[grantDecisions.columns.decision]: decision.decision,
 			[grantDecisions.columns.grantId]: resolver(grantIds, 'grant')(decision.grant),
+			...origin,
 			[grantDecisions.columns.userId]: decider(decision),
 		}),
 	);
@@ -1965,6 +1980,7 @@ export const addAcceptedOwner = (
 			[grants.columns.grantedAt]: CLOCK,
 			[grants.columns.grantedBy]: grantedBy,
 			[grants.columns.holderUserId]: holderUserId,
+			[grants.columns.origin]: 'managementApi',
 			[grants.columns.recordCategoryId]: null,
 			[grants.columns.resourceId]: resourceId,
 			[grants.columns.roleId]: ownerRole.id,
@@ -1974,6 +1990,7 @@ export const addAcceptedOwner = (
 			[grantDecisions.columns.decidedAt]: CLOCK,
 			[grantDecisions.columns.decision]: 'accepted',
 			[grantDecisions.columns.grantId]: grantId,
+			[grantDecisions.columns.origin]: 'managementApi',
 			[grantDecisions.columns.userId]: holderUserId,
 		});
 		return grantId;

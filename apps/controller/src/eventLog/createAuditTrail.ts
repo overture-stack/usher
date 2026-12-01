@@ -109,7 +109,7 @@ export const createAuditTrail = <Connection extends TrailConnection>({
 
 	// The trail's own members go last, so the data an event is given never names another actor.
 	const envelopeOf = (
-		{ actor, data, dataschema, severity, type }: AuditEvent,
+		{ actor, data, dataschema, id, severity, type }: AuditEvent,
 		transactionActor: Actor,
 	): EventEnvelope => {
 		const named = actor ?? transactionActor;
@@ -121,7 +121,7 @@ export const createAuditTrail = <Connection extends TrailConnection>({
 				instance: settings.instanceName,
 			},
 			...(dataschema === undefined ? {} : { dataschema }),
-			id: randomUUID(),
+			id: id ?? randomUUID(),
 			severity,
 			source: settings.eventSource,
 			specversion: SPECVERSION,

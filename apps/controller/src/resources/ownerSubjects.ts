@@ -1,4 +1,4 @@
-import type { Directory } from '../directory/index.js';
+import { type Directory, heldByNoSingleAccount } from '../directory/index.js';
 import { GRANT_PROBLEMS, type NamedHolder, unresolvedByDirectory } from '../grants/index.js';
 import type { OperationOutcome } from '../managementApi/index.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
@@ -43,7 +43,7 @@ export const ownerSubjects = async (
 				return { ...named, subjects: [...named.subjects, resolution.subject] };
 			}
 			return refusedWith(
-				resolution.kind === 'unheld'
+				heldByNoSingleAccount(resolution)
 					? {
 							kind: 'refused',
 							problem: GRANT_PROBLEMS.holderNotFound,

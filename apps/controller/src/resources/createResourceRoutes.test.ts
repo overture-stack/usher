@@ -69,7 +69,7 @@ const standUp = (context: TestContext, directory: DirectoryWorld = ACCOUNTS): St
 						return { kind: directory };
 					}
 					const subject = directory[address.toLowerCase()];
-					return subject === undefined ? { kind: 'unheld' } : { kind: 'resolved', subject };
+					return subject === undefined ? { kind: 'none' } : { kind: 'resolved', subject };
 				},
 			},
 			settings: {

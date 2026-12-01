@@ -8,8 +8,9 @@ import { holdsUnstorableText, isStorableText } from '../store/index.js';
 import { CommitUnconfirmed } from '../storeTimeout/index.js';
 import { AdministratorStatusWithdrawn, withAdministratorAuthority } from './administratorAuthority.js';
 import { queryNamesOf, queryParametersOf, readCredential } from './credential.js';
-import { BODY_LIMIT_BYTES, PROBLEMS, sendProblem, unreadableBody } from './problems.js';
+import { BODY_LIMIT_BYTES, bodyTooLargeAt, PROBLEMS, sendProblem, unreadableBody } from './problems.js';
 import { readManagementClaims } from './readManagementClaims.js';
+import { OperationDefect } from './operationDefect.js';
 import { MERGE_PATCH_MEDIA_TYPE, readJsonBody } from './requestBody.js';
 import type {
 	EventMembers,
@@ -86,11 +87,11 @@ const paramsOf = (request: FastifyRequest): Readonly<Record<string, string>> => 
 // surrogate in any one can be neither, so such a request names no entity the store could hold.
 const holdsStorablePath = (request: FastifyRequest): boolean => Object.values(paramsOf(request)).every(isStorableText);
 
-// A body the framework refused to read, as the refusal it earns: one too large, or any other fault of
-// the request's in reading it.
-const contentFaultOf = (error: FastifyError): Problem | undefined => {
+// Maps a body the framework refused to read to its refusal: too large for the operation, or
+// otherwise unreadable.
+const contentFaultOf = (error: FastifyError, limitBytes: number): Problem | undefined => {
 	if (error.code === BODY_TOO_LARGE) {
-		return PROBLEMS.bodyTooLarge;
+		return bodyTooLargeAt(limitBytes);
 	}
 	return error.code.startsWith(CONTENT_PARSING) && (error.statusCode ?? 500) < 500
 		? unreadableBody('could not be read')
@@ -427,6 +428,20 @@ export const managementRoute = <Input>(
 			await runAfterCommit(operation.afterCommit ?? []);
 			return sendProblem(reply, PROBLEMS.outcomeUnknown);
 		}
+		if (failure instanceof OperationDefect) {
+			eventLog.error(UNEXPECTED_FAILURE, {
+				error: failure.name,
+				method: operation.method,
+				route: operation.route,
+			});
+			await recordOperationEvent(request, principal, {
+				body,
+				reason: PROBLEMS.internalError.code,
+				result: 'failed',
+				severity: 'error',
+			});
+			return sendProblem(reply, PROBLEMS.internalError);
+		}
 		eventLog.error(STORE_FAILED, {
 			...codeOf(failure),
 			method: operation.method,
@@ -442,10 +457,10 @@ export const managementRoute = <Input>(
 	};
 
 	return {
-		bodyLimit: BODY_LIMIT_BYTES,
+		bodyLimit: operation.bodyLimitBytes ?? BODY_LIMIT_BYTES,
 		errorHandler: async (error: FastifyError, request, reply) => {
 			const principal = admitted.get(request);
-			const fault = contentFaultOf(error);
+			const fault = contentFaultOf(error, operation.bodyLimitBytes ?? BODY_LIMIT_BYTES);
 			if (principal !== undefined && fault !== undefined) {
 				return refuse(request, reply, principal, {
 					body: undefined,

@@ -21,6 +21,14 @@ export type Reader = 'administrator' | 'owner' | 'signedIn';
  */
 export type ExternalIdRule = 'characters' | 'filterMarker' | 'length' | 'normalization';
 
+/**
+ * One form rule broken by an externalId, finer than {@link ExternalIdRule}: empty; not in Unicode
+ * normalization form C; longer than its limit; a first character other than a letter or a digit; a
+ * character outside the allowed set; `__proto__`; or holding a filter marker.
+ */
+export type ExternalIdRuleDetail =
+	'characters' | 'empty' | 'filterMarker' | 'firstCharacter' | 'length' | 'normalization' | 'prototypeName';
+
 /** A registration as read from its body, every rule of its form kept, each text as it is stored. */
 export interface Registration {
 	accessLevel: AccessLevel;

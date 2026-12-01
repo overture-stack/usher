@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
-import { EXTERNAL_ID_MAXIMUM_LENGTH, externalIdRuleBroken } from './externalId.js';
+import { EXTERNAL_ID_MAXIMUM_LENGTH, externalIdRuleBroken, externalIdRulesBroken } from './externalId.js';
 
 suite("an externalId's form", () => {
 	test('keeps every rule with ASCII letters, digits, dots, underscores and hyphens, starting with a letter or a digit', () => {
@@ -50,5 +50,16 @@ suite("an externalId's form", () => {
 	test('breaks the filter marker rule for a missing-field marker held inside', () => {
 		assert.equal(externalIdRuleBroken('A__missing__B'), 'filterMarker');
 		assert.equal(externalIdRuleBroken('A__missing_B'), undefined);
+	});
+
+	test('lists every rule broken, in order: empty, normalization, length, first character, characters, prototype name, filter marker', () => {
+		assert.deepEqual(externalIdRulesBroken('STUDY-A1'), []);
+		assert.deepEqual(externalIdRulesBroken(''), ['empty']);
+		assert.deepEqual(externalIdRulesBroken('e\u0301tude'), ['normalization', 'characters']);
+		assert.deepEqual(externalIdRulesBroken(`-${'a'.repeat(128)}`), ['length', 'firstCharacter']);
+		assert.deepEqual(externalIdRulesBroken('__proto__'), ['firstCharacter', 'prototypeName']);
+		assert.deepEqual(externalIdRulesBroken('__missing__'), ['firstCharacter', 'filterMarker']);
+		assert.deepEqual(externalIdRulesBroken('STUDY*'), ['characters', 'filterMarker']);
+		assert.deepEqual(externalIdRulesBroken('ÉTUDE A'), ['firstCharacter', 'characters']);
 	});
 });

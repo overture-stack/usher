@@ -435,6 +435,9 @@ export interface GrantTerms {
 }
 
 /** A grant to write. */
+/** How a grant came to be written: through the Management API, or by a run of the EGO import. */
+export type GrantOrigin = 'egoImport' | 'managementApi';
+
 export interface NewGrant extends GrantTerms {
 	/** Shared by every grant and request one call writes; none for a grant written by deciding a request. */
 	creationId: string | null;
@@ -446,6 +449,9 @@ export interface NewGrant extends GrantTerms {
 
 	/** The granter's person: for a grant asked for in a request, the person who granted it. */
 	grantedBy: string;
+
+	/** How it came to be written. */
+	origin: GrantOrigin;
 
 	/** The principal who asked for the grant in a request; `null` for any other grant. */
 	requestedBy: string | null;
@@ -463,6 +469,9 @@ export interface NewDecision {
 	 * The configured clock's instant: the answer's own, unless an earlier answer is not before it.
 	 */
 	now: Date;
+
+	/** How it came to be written: by the person, or by an EGO import run on their behalf. */
+	origin: GrantOrigin;
 
 	/** The person answering. */
 	userId: string;

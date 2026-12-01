@@ -1390,24 +1390,29 @@ export const updateSettings = (
 	);
 
 /**
- * Imports EGO's study groups from an export of them, as assumed: `POST /admin/imports/ego`, for
- * administrators alone, taking `{ audiences, export }` and running dry unless `apply: true` is
- * added beside them. `audiences` names, by id, the applications serving each resource the run
- * registers (ruled): an empty list is refused 422 `importNeedsAnAudience`, and an id naming no
- * registered application 422 `unknownApplication`. Either run answers 200 with the import's report
- * as its JSON body, returned unread; a dry run is a read-only transaction writing nothing, its
- * audit row included (the contract's planned `importFromEgo`). The export is sent as given, so this
- * function holds no view of its format.
+ * Imports EGO's study groups from an export of them (the contract's `importFromEgo`):
+ * `POST /admin/imports/ego`, for administrators alone, taking `{ audiences, configuration, export }`
+ * and running dry unless `apply: true` is added beside them. `audiences` names, by id, the
+ * applications serving each resource the run registers (ruled): an empty list is refused 422
+ * `importNeedsAnAudience`, and an id naming no registered application 422 `unknownApplication`.
+ * `configuration` names the run's access level, all-study policies and policy prefixes (ruled).
+ * Either run answers 200 with the import's report as its JSON body, returned unread; a dry run
+ * writes nothing. The export and the configuration are sent as given, so this function holds no view
+ * of their format.
  *
  * @param caller the Controller and an administrator's token.
  * @param egoExport the export, sent unchanged as the request's `export` member.
- * @param run the audiences, by id, and `apply: true` for a real run.
+ * @param run the audiences, by id, the configuration, and `apply: true` for a real run.
  * @param overrides departures from the request.
  */
 export const importFromEgo = (
 	caller: AdminCaller,
 	egoExport: unknown,
-	{ apply = false, audiences }: { apply?: boolean; audiences: readonly string[] },
+	{
+		apply = false,
+		audiences,
+		configuration,
+	}: { apply?: boolean; audiences: readonly string[]; configuration: unknown },
 	overrides?: AdminOverrides,
 ): Promise<AdminResponse> =>
 	send(
@@ -1416,6 +1421,7 @@ export const importFromEgo = (
 			json: {
 				...(apply ? { apply } : {}),
 				audiences: [...audiences],
+				configuration,
 				export: egoExport,
 			},
 			method: 'POST',
@@ -1659,8 +1665,7 @@ const problem = <Code extends string, Status extends number>(
  *   name.
  * - 503: `directoryNotConfigured`, an address operation on an instance with no directory, with no
  *   `Retry-After`; `directoryUnavailable`, an address operation the directory cannot answer;
- *   `importNotConfigured`, a run of the EGO import while its settings are missing, before its
- *   export is read; `storeUnavailable`, an operation that would write on a Controller whose
+ *   `storeUnavailable`, an operation that would write on a Controller whose
  *   database role may only read, failing closed with no partial effect (the contract's `ChangeUnavailable`;
  *   `.dev/design/schema.md` § The data access layer).
  */
@@ -1688,7 +1693,6 @@ export const PROBLEMS = Object.freeze({
 	importNeedsAnAudience: problem('importNeedsAnAudience', 422),
 	invalidSignOutReason: problem('invalidSignOutReason', 422),
 	invalidRevocationReason: problem('invalidRevocationReason', 422),
-	importNotConfigured: problem('importNotConfigured', 503),
 	noAdministratorYet: problem('noAdministratorYet', 403),
 	noAuthorityOnResource: problem('noAuthorityOnResource', 403),
 	lastAdministrator: problem('lastAdministrator', 409),

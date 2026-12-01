@@ -40,17 +40,18 @@ export const sqlGrantStore = (
 		(await connection.query<IdRow>(text, [...values])).rows[0]?.id;
 
 	return {
-		appendDecision: async ({ capabilities, decision, grantId, now, userId }) => {
+		appendDecision: async ({ capabilities, decision, grantId, now, origin, userId }) => {
 			const { rows } = await connection.query<{ decidedAt: Date }>(
 				`INSERT INTO ${table('grant_decisions')}
-           (user_id, grant_id, decision, capabilities, decided_at)
+           (user_id, grant_id, decision, capabilities, decided_at, origin)
          SELECT $1::uuid, $2::uuid, $3::text, $4::text[],
                 greatest($5::timestamptz,
                          (SELECT max(earlier.decided_at) + interval '1 millisecond'
                             FROM ${table('grant_decisions')} earlier
-                           WHERE earlier.user_id = $1 AND earlier.grant_id = $2))
+                           WHERE earlier.user_id = $1 AND earlier.grant_id = $2)),
+                $6::text
          RETURNING decided_at AS "decidedAt"`,
-				[userId, grantId, decision, [...capabilities], now],
+				[userId, grantId, decision, [...capabilities], now, origin],
 			);
 			return rows[0]?.decidedAt ?? now;
 		},
@@ -155,6 +156,7 @@ export const sqlGrantStore = (
 			grantedAt,
 			grantedBy,
 			holderUserId,
+			origin,
 			recordCategoryId,
 			requestedBy,
 			resourceId,
@@ -163,8 +165,8 @@ export const sqlGrantStore = (
 			idOf(
 				`INSERT INTO ${table('grants')}
            (resource_id, record_category_id, holder_user_id, role_id, granted_by, granted_at,
-            expires_at, requested_by, creation_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            expires_at, requested_by, creation_id, origin)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT DO NOTHING RETURNING id::text AS id`,
 				[
 					resourceId,
@@ -176,6 +178,7 @@ export const sqlGrantStore = (
 					expiresAt,
 					requestedBy,
 					creationId,
+					origin,
 				],
 			),
 		insertGrantRequest: async ({

@@ -357,7 +357,7 @@ suite('resolving an address through the directory', () => {
 		assert.deepEqual(resolved, { kind: 'resolved', subject: SUB_BO.id });
 	});
 
-	test('finds no single account for an address no account holds, one held unverified, one several accounts hold, and a near match the directory returns', async (context) => {
+	test('finds no account for an address no account holds, one held unverified and a near match the directory returns, and several for one several accounts hold', async (context) => {
 		const { directory, standIn } = await standUp(context);
 		standIn.accounts = [
 			{ email: 'una@example.org', emailVerified: false, id: 'una' },
@@ -381,7 +381,7 @@ suite('resolving an address through the directory', () => {
 
 		assert.deepEqual(
 			[...answers, nearMatch].map(({ kind }) => kind),
-			['unheld', 'unheld', 'unheld', 'unheld'],
+			['none', 'none', 'several', 'none'],
 		);
 	});
 
