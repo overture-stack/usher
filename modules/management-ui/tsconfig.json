@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"lib": ["es2025", "DOM", "DOM.Iterable"],
+		"types": ["node"]
+	},
+	"extends": "../../tsconfig.base.json",
+	"include": ["src", "testing", "vite.config.ts"]
+}

@@ -1,0 +1,21 @@
+{
+	"devDependencies": {
+		"@base-ui/react": "^1.9.0",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.13",
+		"@vitejs/plugin-react": "^6.3.0",
+		"jsdom": "^31.0.1",
+		"react": "18.3.1",
+		"react-dom": "18.3.1",
+		"vitest": "^5.1.2"
+	},
+	"license": "AGPL-3.0-or-later",
+	"name": "@overture-stack/usher-management-ui-react18-tests",
+	"private": true,
+	"scripts": {
+		"test": "vitest run"
+	},
+	"type": "module",
+	"version": "0.0.0-dev"
+}

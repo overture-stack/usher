@@ -1,4 +1,5 @@
 allowBuilds:
+  '@parcel/watcher': false # a source build when no prebuilt binary fits; the Tailwind CLI's one-shot build never watches
   '@scarf/scarf': false # telemetry, blocked before it can arrive as a transitive dependency
   cpu-features: false # an optional native build, which ssh2 loads only when present
   esbuild: false
@@ -46,6 +47,7 @@ overrides:
 packages:
   - apps/*
   - modules/*
+  - modules/management-ui/react18
 
 strictDepBuilds: true
 
