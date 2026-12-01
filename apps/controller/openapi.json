@@ -607,7 +607,8 @@
 			"ApplicationKeyRevocation": {
 				"properties": {
 					"reason": {
-						"description": "`rotated`, `compromised` or `retired`; any other value is refused with `422`. `compromised` records the revocation at `critical`.",
+						"description": "Why the key is revoked, recorded on its revocation's event; any other value is refused with `422`. `compromised` records the revocation at `critical`.",
+						"enum": ["compromised", "retired", "rotated"],
 						"type": "string"
 					}
 				},
@@ -1349,7 +1350,16 @@
 			"GrantRevocation": {
 				"properties": {
 					"reason": {
-						"description": "`accessNoLongerNeeded`, `accessReview`, `custodianRequest`, `grantedInError`, `holderLeftProject`, `requestedByHolder` or `termsViolation`; any other value is refused with `422`.",
+						"description": "Why the grant is revoked, recorded on its `grant.revocation`; any other value is refused with `422`.",
+						"enum": [
+							"accessNoLongerNeeded",
+							"accessReview",
+							"custodianRequest",
+							"grantedInError",
+							"holderLeftProject",
+							"requestedByHolder",
+							"termsViolation"
+						],
 						"type": "string"
 					}
 				},
@@ -1732,7 +1742,8 @@
 			"PrincipalRevocation": {
 				"properties": {
 					"reason": {
-						"description": "`accountClosed`, `credentialCompromise`, `securityIncident` or `termsViolation`; any other value is refused with `422` `invalidRevocationReason`.",
+						"description": "Why the principal's access is revoked; any other value is refused with `422` `invalidRevocationReason`.",
+						"enum": ["accountClosed", "credentialCompromise", "securityIncident", "termsViolation"],
 						"type": "string"
 					},
 					"subject": {
@@ -2158,7 +2169,8 @@
 			"ResourceRevocation": {
 				"properties": {
 					"reason": {
-						"description": "`credentialCompromise`, `custodianRequest` or `securityIncident`; any other value is refused with `422`.",
+						"description": "Why the resource's access is revoked, recorded on its `resource.revocation`; any other value is refused with `422`.",
+						"enum": ["credentialCompromise", "custodianRequest", "securityIncident"],
 						"type": "string"
 					}
 				},
@@ -2212,7 +2224,8 @@
 			"RestorationRequest": {
 				"properties": {
 					"reason": {
-						"description": "`custodianRequest` or `issueResolved`; any other value is refused with `422`.",
+						"description": "Why the resource is restored; any other value is refused with `422`.",
+						"enum": ["custodianRequest", "issueResolved"],
 						"type": "string"
 					}
 				},
@@ -2560,7 +2573,8 @@
 						"type": "boolean"
 					},
 					"reason": {
-						"description": "`credentialCompromise` or `securityIncident`; any other value is refused with `422` `invalidSignOutReason`.",
+						"description": "Why everyone is signed out; any other value is refused with `422` `invalidSignOutReason`.",
+						"enum": ["credentialCompromise", "securityIncident"],
 						"type": "string"
 					}
 				},
@@ -2602,7 +2616,14 @@
 			"SuppressionRequest": {
 				"properties": {
 					"reason": {
-						"description": "`consentWithdrawn`, `custodianRequest`, `dataQualityIssue`, `legalRequest` or `securityIncident`; any other value is refused with `422`.",
+						"description": "Why the resource is suppressed; any other value is refused with `422`.",
+						"enum": [
+							"consentWithdrawn",
+							"custodianRequest",
+							"dataQualityIssue",
+							"legalRequest",
+							"securityIncident"
+						],
 						"type": "string"
 					}
 				},

@@ -28,11 +28,11 @@ beside it. Below, a module named without its folder is the one this table places
 both folders hold, `channel.ts` and `database.ts`, mean the harness's; the fixtures' are written
 `fixtures/channel.ts` and `fixtures/database.ts`.
 
-| Folder         | Modules                                                                                                                                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fixtures/`    | `applications.ts`, `audit.ts`, `channel.ts`, `conformance.ts`, `conformanceCorpus.ts`, `database.ts`, `grants.ts`, `issuance.ts`, `listings.ts`, `resources.ts`                                                                                                     |
-| `peripherals/` | `bridgeWire.ts`, `clocks.ts`, `directory.ts`, `identityProvider.ts`, `recordingServer.ts`, `sqonEvaluator.ts`                                                                                                                                                       |
-| `harness/`     | `admin.ts`, `auditEvents.ts`, `build.ts`, `channel.ts`, `containerEnvironment.ts`, `containers.ts`, `controller.ts`, `database.ts`, `exchange.ts`, `express.d.ts`, `globalSetup.ts`, `harness.ts`, `integration.ts`, `policy.ts`, `vendoredBridge.ts`, `waiting.ts` |
+| Folder         | Modules                                                                                                                                                                                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixtures/`    | `applications.ts`, `audit.ts`, `channel.ts`, `conformance.ts`, `conformanceCorpus.ts`, `database.ts`, `grants.ts`, `issuance.ts`, `listings.ts`, `resources.ts`                                                                                                                    |
+| `peripherals/` | `bridgeWire.ts`, `clocks.ts`, `directory.ts`, `identityProvider.ts`, `recordingServer.ts`, `sqonEvaluator.ts`                                                                                                                                                                      |
+| `harness/`     | `admin.ts`, `auditEvents.ts`, `build.ts`, `channel.ts`, `containerEnvironment.ts`, `containers.ts`, `contract.ts`, `controller.ts`, `database.ts`, `exchange.ts`, `express.d.ts`, `globalSetup.ts`, `harness.ts`, `integration.ts`, `policy.ts`, `vendoredBridge.ts`, `waiting.ts` |
 
 ## The modules
 
@@ -100,6 +100,10 @@ both folders hold, `channel.ts` and `database.ts`, mean the harness's; the fixtu
 - `containerEnvironment.ts`: how the containers' URLs travel to the test files, as environment
   variables, and `runningContainers()`, which a test calls to read them. Tests never import
   Testcontainers.
+- `contract.ts`: reads the committed `openapi.json` (`committedContract`), and from it the names of
+  the schemas used as request bodies (`requestSchemaNames`) and a schema's `reason` and its enum
+  (`reasonOf`, `reasonEnumOf`), so each module's test can hold the reasons it accepts to the
+  contract.
 - `globalSetup.ts`: Node's test runner calls it once per run, under `--test-global-setup`, to start
   one PostgreSQL and one Valkey and build the Controller, at once, and publish them. Node loads it
   without tsx, so it loads its three modules by their `.ts` names, and those three keep to syntax

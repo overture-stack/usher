@@ -32,7 +32,7 @@ import { storedDescription } from './storedDescription.js';
 import type { ApplicationOperationsSettings, IssuedApplicationKey, StoredApplicationKey } from './types.js';
 
 /** The reasons an application key may be revoked for, each recorded on its revocation's event. */
-const KEY_REVOCATION_REASONS: readonly string[] = Object.freeze(['compromised', 'retired', 'rotated']);
+export const KEY_REVOCATION_REASONS: readonly string[] = Object.freeze(['compromised', 'retired', 'rotated']);
 
 /** What a change to an application's keys runs once it has committed: the live keys read again. */
 const KEY_CHANGE_STEPS: readonly AfterCommitStepName[] = Object.freeze(['keyReload']);
