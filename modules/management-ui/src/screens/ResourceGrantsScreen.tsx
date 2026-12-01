@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react';
 
 import type { ScreenTextKey } from '../labels/screenText.js';
 import { managementPath } from '../managementApi/managementPath.js';
@@ -71,7 +71,7 @@ const isReason = (value: string): value is GrantRevocationReason =>
  *
  * @param props the screen's props.
  */
-export const ResourceGrantsScreen = ({ externalId, resourcesHref }: ResourceGrantsScreenProps): ReactNode => {
+export const ResourceGrantsScreen = ({ externalId, resourcesHref }: ResourceGrantsScreenProps): JSX.Element => {
 	const ui = useManagementUi();
 	const uiRef = useRef(ui);
 	const formId = useId();

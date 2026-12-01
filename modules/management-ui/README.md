@@ -72,3 +72,4 @@ export const ResourceGrantsPage = ({ externalId }: { externalId: string }) => (
 - The host names the roles, since the Management API lists none: each role's name, its label, and whether a grant of it covers a record category.
 - `vocabulary`, `screenText`, `problemMessages` and `revocationReasonLabels` replace the package's words.
 - The screens link with plain `href`s, from `resourceHref` and `resourcesHref`, so following one loads the host's page.
+- A host testing with Jest has it transform this package and the ES modules it loads, rather than skip them: `transformIgnorePatterns` exempts `@overture-stack/usher-management-ui`, `@base-ui`, `@floating-ui`, `reselect`, `use-sync-external-store` and `tabbable`.

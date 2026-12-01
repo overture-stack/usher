@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 
 import type { LabelledProblemCode } from './labels/problemCodes.js';
 import { DEFAULT_PROBLEM_MESSAGES } from './labels/problemMessages.js';
@@ -107,7 +107,7 @@ export const ManagementUiProvider = ({
 	roles,
 	screenText = NONE,
 	vocabulary = NONE,
-}: ManagementUiProviderProps): ReactNode => {
+}: ManagementUiProviderProps): JSX.Element => {
 	if (typeof host?.request !== 'function' || typeof host?.stepUp !== 'function') {
 		throw new Error('The management UI needs a host with request and stepUp functions.');
 	}

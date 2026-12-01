@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 
 import type { Resource, ResourcePage } from '../managementApi/types.js';
 import { useManagementUi } from '../ManagementUiProvider.js';
@@ -25,7 +25,7 @@ type Listing =
  *
  * @param props the screen's props.
  */
-export const ResourcesScreen = ({ resourceHref }: ResourcesScreenProps): ReactNode => {
+export const ResourcesScreen = ({ resourceHref }: ResourcesScreenProps): JSX.Element => {
 	const ui = useManagementUi();
 	const uiRef = useRef(ui);
 	const [listing, setListing] = useState<Listing>({ kind: 'loading' });

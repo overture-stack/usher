@@ -5,9 +5,11 @@ import { join, resolve } from 'node:path';
 
 import { declarationFindings, runtimeFindings } from './packed-bridge.ts';
 import { loadFindings } from './packed-load.ts';
+import { hostTypeFindings } from './packed-management-ui.ts';
 import { distFilesOf, type Finding, inspectTarball, type PackageReport, reportOf } from './packed-package.ts';
 
 const BRIDGE = '@overture-stack/usher-bridge--express';
+const MANAGEMENT_UI = '@overture-stack/usher-management-ui';
 const TYPES = '@overture-stack/usher-types';
 
 const workspaceRoot = resolve(import.meta.dirname, '..');
@@ -75,11 +77,15 @@ const checkedReports = (packDirectory: string): readonly PackageReport[] => {
 		return [...tarballs.map(({ report }) => report), missingFrom(BRIDGE)];
 	}
 
-	return tarballs.map((tarball) =>
-		tarball === bridge
-			? { ...tarball.report, findings: [...tarball.report.findings, ...bridgeFindings(bridge, types)] }
-			: tarball.report,
-	);
+	return tarballs.map((tarball) => {
+		if (tarball === bridge) {
+			return { ...tarball.report, findings: [...tarball.report.findings, ...bridgeFindings(bridge, types)] };
+		}
+		if (tarball.report.packageName === MANAGEMENT_UI) {
+			return { ...tarball.report, findings: [...tarball.report.findings, ...hostTypeFindings(tarball.path)] };
+		}
+		return tarball.report;
+	});
 };
 
 const packDirectory = mkdtempSync(join(tmpdir(), 'usher-check-pack-'));
