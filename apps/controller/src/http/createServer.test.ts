@@ -133,6 +133,31 @@ suite("the controller's health endpoints", () => {
 		assert.equal(answer.statusCode, 200);
 		assert.deepEqual(JSON.parse(answer.body), { length: 1000 });
 	});
+
+	test('keeps a percent-encoded slash inside its path segment, decoding it into one parameter, while the same slash unencoded reaches no route', async (context) => {
+		const server = createServer({
+			isLive: () => true,
+			isReady: async () => true,
+			trustedProxies: [],
+		});
+		context.after(() => server.close());
+		server.get('/admin/resources/:externalId/grants', async (request) => ({
+			externalId: Reflect.get(Object(request.params), 'externalId'),
+		}));
+
+		const encoded = await server.inject({ method: 'GET', url: '/admin/resources/a%2Fb/grants' });
+		const dotsEncoded = await server.inject({ method: 'GET', url: '/admin/resources/x%2F..%2Fy/grants' });
+		const plain = await server.inject({ method: 'GET', url: '/admin/resources/a/b/grants' });
+
+		assert.deepEqual(
+			[encoded, dotsEncoded].map((answer) => ({ body: JSON.parse(answer.body), status: answer.statusCode })),
+			[
+				{ body: { externalId: 'a/b' }, status: 200 },
+				{ body: { externalId: 'x/../y' }, status: 200 },
+			],
+		);
+		assert.equal(plain.statusCode, 404);
+	});
 });
 
 suite("the controller's requests", () => {

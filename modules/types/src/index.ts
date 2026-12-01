@@ -14,6 +14,8 @@ export {
 	CONTROLLER_EXCHANGE_DEADLINE_MILLISECONDS,
 	EXCHANGE_DEADLINE_MARGIN_MILLISECONDS,
 } from './exchangeDeadline.js';
+export type { ManagementMethod, ManagementOperation } from './managementOperations.js';
+export { MANAGEMENT_OPERATIONS } from './managementOperations.js';
 export type { Notice, NoticeValidationResult, PollAnswer, PollAnswerValidationResult } from './notice.js';
 export { validateNotice, validatePollAnswer } from './notice.js';
 export type {
