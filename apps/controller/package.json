@@ -27,6 +27,7 @@
 	"engines": {
 		"node": ">=26.0.0"
 	},
+	"license": "AGPL-3.0-or-later",
 	"name": "@overture-stack/usher-controller",
 	"private": true,
 	"scripts": {

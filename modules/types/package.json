@@ -25,7 +25,7 @@
 		"dist",
 		"README.md"
 	],
-	"license": "UNLICENSED",
+	"license": "AGPL-3.0-or-later",
 	"name": "@overture-stack/usher-types",
 	"publishConfig": {
 		"access": "public",
