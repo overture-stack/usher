@@ -4140,3 +4140,25 @@ rather than given a token the Bridge cannot read, and a principal holding grants
 resources is told nothing about which. A more compact payload, carrying more, is after the first
 release. The token size bound in [to-discuss.md](to-discuss.md) is the open question of what to do
 before a principal reaches it.
+
+### Revoking a resource's access spares its owners, and retiring it ends theirs
+
+A resource with an owner keeps one until it is retired, and the store checks this at commit.
+Without separating the two operations, revoking a resource's access would either be refused at
+commit whenever the resource has an owner, or end the owners' grants without retiring the resource
+and leave it owned by no one.
+
+_Decided on 2026-11-30._
+
+**Revoking a resource's access ends every live grant except the owner grants.** It revokes each live
+grant on the resource whose role is not `owner`, for the reason given, and withdraws each invitation
+to it still pending. The owners keep their grants, so someone stays answerable for the resource while
+its access is reviewed.
+
+**Retiring a resource is what ends its owners' grants.** It is refused while any other live grant
+or a pending invitation remains, so revoking its access and then retiring is the way to cut a
+resource off entirely, owners included. Retiring also takes the resource out of every application's
+served set, so each application that served it hears of the change once.
+
+**Cutting the owners off without retiring the resource is suppression's job.** This decision leaves
+that path open.

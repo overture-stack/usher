@@ -1659,10 +1659,11 @@ const problem = <Code extends string, Status extends number>(
  *   registration's body, the whole registration refused, or in an EGO import's `audiences`;
  *   `importNeedsAnAudience`, an EGO import whose `audiences` is empty (ruled);
  *   `ownerGrantsDoNotExpire`, an owner grant given an expiry; `invalidRevocationReason`, a principal
- *   revocation's reason outside the identity revocation reasons; `invalidSignOutReason`, a
- *   sign-out of everyone's reason outside the sign-out reasons; `notConfirmed`, a sign-out of
- *   everyone whose `confirm` is other than `true`. Other 422s carry no code the rulings
- *   name.
+ *   revocation's reason outside the identity revocation reasons; `invalidResourceRevocationReason`,
+ *   a reason for revoking a resource's access outside the resource revocation reasons;
+ *   `invalidSignOutReason`, a sign-out of everyone's reason outside the sign-out reasons;
+ *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`. Other 422s carry
+ *   no code the rulings name.
  * - 503: `directoryNotConfigured`, an address operation on an instance with no directory, with no
  *   `Retry-After`; `directoryUnavailable`, an address operation the directory cannot answer;
  *   `storeUnavailable`, an operation that would write on a Controller whose
@@ -1691,8 +1692,9 @@ export const PROBLEMS = Object.freeze({
 	holderNotFound: problem('holderNotFound', 404),
 	importInProgress: problem('importInProgress', 409),
 	importNeedsAnAudience: problem('importNeedsAnAudience', 422),
-	invalidSignOutReason: problem('invalidSignOutReason', 422),
+	invalidResourceRevocationReason: problem('invalidResourceRevocationReason', 422),
 	invalidRevocationReason: problem('invalidRevocationReason', 422),
+	invalidSignOutReason: problem('invalidSignOutReason', 422),
 	noAdministratorYet: problem('noAdministratorYet', 403),
 	noAuthorityOnResource: problem('noAuthorityOnResource', 403),
 	lastAdministrator: problem('lastAdministrator', 409),

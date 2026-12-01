@@ -3,13 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type { RouteOptions } from 'fastify';
 
 import { findApplication } from '../applications/index.js';
-import type { Actor, AuditEvent, JsonValue } from '../eventLog/index.js';
+import type { AuditEvent } from '../eventLog/index.js';
 import { ControllerError } from '../failures/index.js';
 import { findOrRecordPerson } from '../findOrRecordPerson.js';
 import { type GrantStore, grantsOnResources, type GrantToWrite, sqlGrantStore, writeGrant } from '../grants/index.js';
-import type { Problem } from '../http/index.js';
 import {
-	type InputReading,
 	type ManagementDependencies,
 	type ManagementOperation,
 	managementRoute,
@@ -19,8 +17,10 @@ import {
 } from '../managementApi/index.js';
 import { maySee, type ResourceStanding } from '../resourceStanding/index.js';
 import { cursorAfter, readListingQuery } from './listingQuery.js';
+import { actorOf, answered, changeOutcome, noInput, refused, refuseWithin } from './operationOutcomes.js';
 import { ownerSubjects } from './ownerSubjects.js';
 import { readRegistration } from './readRegistration.js';
+import { resourceLifecycleOperations } from './resourceLifecycleOperations.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
 import {
 	findResource,
@@ -34,21 +34,6 @@ import {
 } from './resourceStore.js';
 import { resourceView } from './resourceView.js';
 import type { ListingQuery, Reader, Registration, ResourceOperationsSettings } from './types.js';
-
-// A refusal reached inside a change's transaction, thrown so the transaction rolls back and nothing
-// of the change is written, a person first met in it included.
-class RefusedWithin extends Error {
-	readonly problem: Problem;
-
-	constructor(problem: Problem) {
-		super(problem.code);
-		this.problem = problem;
-	}
-}
-
-const refuseWithin = (problem: Problem): never => {
-	throw new RefusedWithin(problem);
-};
 
 const ownerRoleMissing = (): never => {
 	throw new ControllerError('the store holds no owner role');
@@ -104,38 +89,6 @@ const writeOwnerGrants = async ({
 	);
 };
 
-const refused = (problem: Problem): OperationOutcome => ({
-	kind: 'refused',
-	problem,
-});
-
-const answered = (status: number, body: JsonValue | undefined): OperationOutcome => ({
-	body,
-	forbidsStoring: false,
-	kind: 'answered',
-	status,
-});
-
-// A change's outcome: what it answered once committed, or the refusal it reached, nothing of it
-// written. Any other failure is thrown on, as the store's.
-const changeOutcome = (change: Promise<OperationOutcome>): Promise<OperationOutcome> =>
-	change.catch((failure: unknown) => {
-		if (failure instanceof RefusedWithin) {
-			return refused(failure.problem);
-		}
-		throw failure;
-	});
-
-const actorOf = ({ subject, type }: Principal): Actor => ({
-	id: subject,
-	type,
-});
-
-const noInput = (): InputReading<undefined> => ({
-	input: undefined,
-	kind: 'read',
-});
-
 // The event recording one application added to a resource's served set, or removed from it.
 const servedResourcesChange = ({
 	applicationId,
@@ -168,7 +121,8 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
 
 /**
  * Creates the routes of the Management API's resource operations: registering a resource, reading
- * one, listing them, and adding or removing one application of a resource's served set.
+ * one, listing them, adding or removing one application of a resource's served set, and the
+ * operations ending a resource's life that {@link resourceLifecycleOperations} describes.
  *
  * Registering, and changing a served set, are for platform administrators alone. A registration
  * names its access level, and every application it names must be registered, else it is refused 422
@@ -427,11 +381,16 @@ export const createResourceRoutes = (
 		takesQuery: true,
 	};
 
+	const lifecycle = resourceLifecycleOperations({ settings, store, trail });
+
 	return [
 		managementRoute(registration, dependencies),
 		managementRoute(listing, dependencies),
 		managementRoute(reading, dependencies),
 		managementRoute(servingChange('added'), dependencies),
 		managementRoute(servingChange('removed'), dependencies),
+		managementRoute(lifecycle.deletion, dependencies),
+		managementRoute(lifecycle.retirement, dependencies),
+		managementRoute(lifecycle.revocation, dependencies),
 	];
 };

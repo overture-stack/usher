@@ -330,6 +330,7 @@ suite("the schema's shape", () => {
 			invitations: [
 				[invitations.columns.expiresAt, 55],
 				[invitations.columns.invitedAt, 10],
+				[invitations.columns.withdrawnAt, 56],
 			],
 			keyFingerprints: [[keyFingerprints.columns.recordedAt, 11]],
 			nominationDeclines: [[nominationDeclines.columns.declinedAt, 14]],
@@ -483,6 +484,7 @@ suite("the schema's shape", () => {
 					roleId,
 				}),
 				...timed(times.invitations),
+				[invitations.columns.withdrawnBy]: steward,
 			});
 			const notice = await insertRow(toronto, notices, {
 				...noticeRow({ kind: 'baseline' }),

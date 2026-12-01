@@ -300,6 +300,8 @@ export const POLICY_TABLES = {
 			recordCategoryId: 'record_category_id',
 			resourceId: 'resource_id',
 			roleId: 'role_id',
+			withdrawnAt: 'withdrawn_at',
+			withdrawnBy: 'withdrawn_by',
 		},
 		name: 'invitations',
 	},

@@ -1861,6 +1861,8 @@ export const DESIGNED_COLUMNS: {
 		recordCategoryId: optional(UUID),
 		resourceId: required(UUID),
 		roleId: required(UUID),
+		withdrawnAt: optional(INSTANT),
+		withdrawnBy: optional(UUID),
 	},
 	keyFingerprints: {
 		fingerprint: required(BYTES),

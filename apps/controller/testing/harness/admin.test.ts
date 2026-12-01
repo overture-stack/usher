@@ -968,6 +968,7 @@ suite('the problem codes and reason vocabularies', () => {
 			415: ['unsupportedMediaType'],
 			422: [
 				'importNeedsAnAudience',
+				'invalidResourceRevocationReason',
 				'invalidRevocationReason',
 				'invalidSignOutReason',
 				'notConfirmed',

@@ -422,11 +422,18 @@ with the same rules: no default, and no update by the Controller's role.
       invited_by         uuid         not null  references users
       invited_at         timestamptz  not null
       expires_at         timestamptz
+      withdrawn_at       timestamptz
+      withdrawn_by       uuid                   references users
+      check ((withdrawn_at is null) = (withdrawn_by is null))
 
 The link binds the grant to whichever verified account confirms it, so only a hash of its token is
 stored: a leaked table cannot be replayed into grants. `email` is stored lower-cased, since a lookup
 by address must match however the recipient typed it. `expires_at` is the promised grant's expiry,
-and none when empty. The row is deleted once its grants are written.
+and none when empty. The row is deleted once its grants are written. An invitation is pending until
+it is claimed, withdrawn, or seven days pass from `invited_at`. Revoking its resource's access
+withdraws it, setting `withdrawn_at` and `withdrawn_by` together, and the row is kept, so a
+registration that ever held an invitation keeps that history. The Controller's role may update only
+those two columns.
 
 ### The notice stream
 

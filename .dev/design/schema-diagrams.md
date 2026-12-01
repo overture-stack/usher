@@ -261,6 +261,8 @@ erDiagram
     uuid invited_by FK
     timestamptz invited_at
     timestamptz expires_at "nullable"
+    timestamptz withdrawn_at "nullable"
+    uuid withdrawn_by FK "nullable"
   }
   categories |o--o{ grants : "field_category_id"
   users ||--o{ grants : "granted_by"
@@ -285,6 +287,7 @@ erDiagram
   categories |o--o{ invitations : "record_category_id"
   resources ||--o{ invitations : "resource_id"
   roles ||--o{ invitations : "role_id"
+  users |o--o{ invitations : "withdrawn_by"
 ```
 
 ## Revocations and sign-outs

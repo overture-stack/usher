@@ -2165,6 +2165,24 @@
 				"required": ["reason"],
 				"type": "object"
 			},
+			"ResourceRevocationAnswer": {
+				"additionalProperties": false,
+				"description": "What revoking a resource's access ended.",
+				"properties": {
+					"grantsRevoked": {
+						"description": "How many grants were revoked, owner grants never among them.",
+						"minimum": 0,
+						"type": "integer"
+					},
+					"invitationsWithdrawn": {
+						"description": "How many pending invitations were withdrawn.",
+						"minimum": 0,
+						"type": "integer"
+					}
+				},
+				"required": ["grantsRevoked", "invitationsWithdrawn"],
+				"type": "object"
+			},
 			"ResourceUpdate": {
 				"description": "A JSON Merge Patch: a member left out keeps its value. Naming `externalId` is refused with `422`.",
 				"properties": {
@@ -6397,7 +6415,7 @@
 		},
 		"/admin/resources/{externalId}": {
 			"delete": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nThis defends nothing: without it, a registration made by mistake keeps its externalId forever.\n\nDeletes a registration that never held a grant or an invitation, for platform administrators, freeing its externalId. A registration that ever held either is retired instead.",
+				"description": "This defends nothing: without it, a registration made by mistake keeps its externalId forever.\n\nDeletes a registration that never held a grant, an invitation, a grant request or a group, for platform administrators, freeing its externalId. A registration that ever held one of them is retired instead, and a retired one is never deleted. A servedResources notice reaches each application that served it.",
 				"operationId": "deleteResource",
 				"parameters": [
 					{
@@ -6405,6 +6423,9 @@
 					}
 				],
 				"responses": {
+					"204": {
+						"description": "The registration is deleted. The answer carries no body."
+					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
 					},
@@ -6479,16 +6500,10 @@
 								}
 							}
 						},
-						"description": "The registration ever held a grant or an invitation; `registrationHasHistory`, its text saying to retire it instead."
-					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+						"description": "The registration ever held a grant, an invitation, a grant request or a group, or is retired; `registrationHasHistory`, its text saying to retire it instead."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
-					},
-					"2XX": {
-						"description": "The registration is deleted."
 					}
 				},
 				"security": [
@@ -7129,7 +7144,7 @@
 		},
 		"/admin/resources/{externalId}/retirement": {
 			"post": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nRetiring ends a resource's owner grants and takes it out of every Usher token while keeping its row, so its externalId stays reserved and no later registration can claim the records still carrying it, which would let a new owner grant access to data governed under the old one.\n\nRetires a resource, for platform administrators, once its owners' grants are the only live grants on it and no invitation to it is pending. Retiring ends its owner grants, each revoked for `resourceRetired`.\n\nA retired resource is named in no Usher token, and its externalId stays reserved in every letter case.",
+				"description": "Retiring ends a resource's owner grants and takes it out of every Usher token while keeping its row, so its externalId stays reserved and no later registration can claim the records still carrying it, which would let a new owner grant access to data governed under the old one.\n\nRetires a resource, for platform administrators, once its owners' grants are the only live grants on it and no invitation to it is pending. Retiring ends its owner grants, each revoked for `resourceRetired`, and takes it out of every application's served set, a servedResources notice reaching each application that served it. Retiring a resource already retired succeeds and changes nothing.\n\nA retired resource is named in no Usher token, and its externalId stays reserved in every letter case.",
 				"operationId": "retireResource",
 				"parameters": [
 					{
@@ -7137,6 +7152,9 @@
 					}
 				],
 				"responses": {
+					"204": {
+						"description": "The resource is retired, or was already. The answer carries no body."
+					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
 					},
@@ -7211,16 +7229,10 @@
 								}
 							}
 						},
-						"description": "A live grant other than an owner's, or a pending invitation, names the resource; `grantsOrInvitationsRemain`, its text saying to revoke them first."
-					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+						"description": "A live grant other than an owner grant, or a pending invitation, names the resource; `grantsOrInvitationsRemain`, its text saying to revoke them first. An invitation is pending until it is claimed or withdrawn, or seven days pass from when it was made."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
-					},
-					"2XX": {
-						"description": "The resource is retired."
 					}
 				},
 				"security": [
@@ -7234,7 +7246,7 @@
 		},
 		"/admin/resources/{externalId}/revocations": {
 			"post": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nWhen a resource is misconfigured or its data compromised, waiting for each token to expire leaves everyone holding access to it reading it for up to a token lifetime; this ends every principal's access to it at once, protecting the people its records describe.\n\nRevokes every principal holding access to one resource at once, for the reason given. A principal notice names each principal it changes, and the audit event `resource.revocation` records it at `critical`.",
+				"description": "When a resource is misconfigured or its data compromised, waiting for each token to expire leaves everyone holding access to it reading it for up to a token lifetime; this ends every principal's access to it at once, protecting the people its records describe.\n\nRevokes every live grant on one resource but its owner grants at once, for the reason given, and withdraws each invitation to it still pending. Owners keep their grants, so the resource keeps someone answerable for it; retiring it ends theirs. A principal notice names each principal it changes, and the audit event `resource.revocation` records it at `critical`.",
 				"operationId": "revokeResourceAccess",
 				"parameters": [
 					{
@@ -7253,6 +7265,16 @@
 					"required": true
 				},
 				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ResourceRevocationAnswer"
+								}
+							}
+						},
+						"description": "Access to the resource is revoked, its owners' grants kept."
+					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
 					},
@@ -7317,20 +7339,26 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["invalidResourceRevocationReason"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "The reason is not one of the resource revocation reasons."
-					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+						"description": "The reason is not one of the resource revocation reasons; `invalidResourceRevocationReason`."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
-					},
-					"2XX": {
-						"description": "Access to the resource is revoked."
 					}
 				},
 				"security": [
