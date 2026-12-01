@@ -1,14 +1,14 @@
-# Access Management UI
+# Management UI
 
 _Status: in progress. What it is and how it ships are settled: a package published by this
-repository and mounted by portals, rendering data handed to it. What it is handed, as a typed
-interface, is not, and needs the consuming portal in the room._
+repository and mounted by portals, calling Usher through one host-injected function. Its data
+shapes are the Management API's, from the Controller's OpenAPI file._
 
 ---
 
 ## Concept
 
-The access management UI is Usher's **PAP (Policy Administration Point)** layer: the interface
+The management UI is Usher's **PAP (Policy Administration Point)** layer: the interface
 through which administrators manage who can access what, without requiring Keycloak admin access
 or any IdP-level configuration.
 
@@ -51,11 +51,13 @@ disclose the same way. None is covered yet; see the rendering item in [to-discus
 What actually needs specifying is what the package asks Usher for, plus how a portal mounts it. The
 second is small and the first has one consumer.
 
-**The package renders and does not fetch, which puts the server side on the host.** Reading a
-decrypted token is the Bridge's job and the Bridge cannot run in a browser, so a package that fetched
-for itself would need a server in every host before any host could use it. One that renders from data
-it is handed works in a server-rendered portal and a browser-only one alike, with each supplying the
-data by whatever means it has. The host decrypts, because the host holds the key.
+**The package fetches only through a host-injected function, which puts the server side on the
+host.** Reading a decrypted token is the Bridge's job and the Bridge cannot run in a browser, so a
+package reaching Usher by itself would need a server in every host before any host could use it. One
+that calls a host-supplied function works in a server-rendered portal and a browser-only one alike,
+with each host routing the call by whatever means it has. The host decrypts, because the host holds
+the key. Making the calls, rather than rendering only what it is handed, is what lets the package
+handle a step-up refusal on every call.
 
 **A consuming portal imposes five constraints**, four of them integration facts already true in
 Stage rather than preferences:
@@ -182,8 +184,8 @@ rebuilt. Where that read comes from is therefore the whole of the work rather th
   category. This is the control standing between an administrator and community-governed data, so
   its own constraints are a governance question rather than a UI one; see the appointment item in
   [decisions.md](decisions.md).
-- **Revocation controls:** trigger emergency revocation for a user or all users of a resource, and
-  sign out everyone (a sign-out of everyone requires explicit confirmation).
+- **Revocation controls:** trigger emergency revocation of a person's access or a resource's
+  access, and sign out everyone (a sign-out of everyone requires explicit confirmation).
 - **Audit log:** record of all access decisions, permission changes, and revocation events. Scope,
   retention policy, and queryability are not yet designed.
 

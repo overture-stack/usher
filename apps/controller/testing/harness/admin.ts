@@ -1242,7 +1242,7 @@ export const liftIdentityRevocation = (
 	send(caller, { json: { subject }, method: 'POST', path: PATHS.identityRevocationLifts }, overrides);
 
 /**
- * Revokes every user of a resource at once (the contract's `revokeResourceAccess`):
+ * Revokes a resource's access at once (the contract's `revokeResourceAccess`):
  * `POST /admin/resources/{externalId}/revocations`.
  *
  * @param caller the Controller and the caller's token.
@@ -1787,7 +1787,7 @@ export const APPLICATION_KEY_REVOCATION_REASONS = Object.freeze({
 	rotated: 'rotated',
 } as const);
 
-/** The reasons for revoking every user of a resource (ruled), recorded on its `resource.revocation`. */
+/** The reasons for revoking a resource's access (ruled), recorded on its `resource.revocation`. */
 export const RESOURCE_REVOCATION_REASONS = Object.freeze({
 	credentialCompromise: 'credentialCompromise',
 	custodianRequest: 'custodianRequest',

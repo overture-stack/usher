@@ -717,7 +717,7 @@ no shared in-memory state" row is what catches the ones that do not.
 ### Revocation scope
 
 - **Single user:** the standard case.
-- **All users of a resource:** when a resource is misconfigured or its data compromised.
+- **A resource's access:** when a resource is misconfigured or its data compromised.
 - **Everyone:** a sign-out of everyone, not a revocation; see [glossary.md](glossary.md) § Sign-out. Every
   sign-in token issued before it is refused and every Bridge drops every Usher token it holds. The
   management UI must require explicit operator confirmation for this action.
@@ -736,7 +736,7 @@ the revocation cleared it. That guard is not yet specified; see the payload cach
 
 Every revocation is recorded as an audit event naming who made it, whom it applies to, when, and its
 scope: `grant.revocation` for one grant, `identity.revocation` for one principal entirely,
-`resource.revocation` for every user of a resource, and `identity.signOutEveryone` for everyone. The
+`resource.revocation` for a resource's access, and `identity.signOutEveryone` for everyone. The
 events are listed in [audit-events.md](audit-events.md). Reading the audit log through the
 Management API, `GET /admin/audit`, is a planned operation.
 

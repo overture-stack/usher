@@ -166,3 +166,20 @@ set again by SQL" compares a resource's `registeredAt`, which the database's clo
 its one-second tolerance.
 fix: take `before` from the database's clock, so both times come from one clock.
 standalone: yes
+
+`testing/harness/workerBridge.test.ts`'s "lets a second bridge for the same application start in
+the main thread beside it" sometimes finds no subject in force for the worker-hosted Bridge when the
+full Controller suite runs under load. It passes when run alone.
+fix: find the step that loses the race under load and have the test wait for that step to complete,
+rather than rely on the compressed timing profile.
+standalone: yes
+
+No Management API operation declares the problem codes it can answer, so the contract cannot list
+them and a client, such as the management UI, keeps a hand-written list of the codes it labels.
+`categoryNotOffered` is also sent for two different refusals: a category the resource does not
+offer, a fault in the request, and the instance's submitter category missing from the store, a fault
+in the instance's configuration. A client cannot tell the two apart by code.
+fix: each operation declares its problem codes next to its handler, its tests check the declaration,
+and the contract lists each operation's codes from it; the missing submitter category gets a code
+of its own.
+standalone: yes

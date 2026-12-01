@@ -86,17 +86,18 @@ answer step runs as real users meet it.
 
 ## Adversarial paths
 
-| Case                                                                         | Expected                                                                                                     |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| A set reaching records its creator may read but not save from                | Covered by Arranger's GraphQL router suite: no test user reads a record of the resource they can't save from |
-| no-grants saves any set                                                      | Refused, naming `artifact.create`                                                                            |
-| A selection matching no records, by a user holding `artifact.create` nowhere | Refused                                                                                                      |
-| A token from a client whose tokens lack the application's audience           | Refused, 401, with the Bridge's refused text; nothing beyond the open tier                                   |
-| A malformed, expired, unsigned or signed-out token                           | Refused, 401, with the Bridge's refused text; nothing beyond the open tier                                   |
-| A credential sent twice, in another scheme, or in the address                | Refused, 400, with the Bridge's invalid-request text; nothing reaches the Controller                         |
-| Reading another user's set by its id                                         | Answers exactly as a missing set                                                                             |
-| Reading a set from another catalogue by its id                               | Answers exactly as a missing set                                                                             |
-| Any refusal or error                                                         | No stack trace, internal hostname, file path or record value in the answer                                   |
+| Case                                                                         | Expected                                                                                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A set reaching records its creator may read but not save from                | Covered by Arranger's GraphQL router suite: no test user reads a record of the resource they can't save from                                            |
+| no-grants saves any set                                                      | Refused, naming `artifact.create`                                                                                                                       |
+| A selection matching no records, by a user holding `artifact.create` nowhere | Refused                                                                                                                                                 |
+| A token from a client whose tokens lack the application's audience           | Refused, 401, with the Bridge's refused text; nothing beyond the open tier                                                                              |
+| A host's ordinary sign-in token sent directly to the Management API          | Refused, 401 `credentialRefused`, writing nothing: only a token from a sign-in that asks for the management scope carries the Management API's audience |
+| A malformed, expired, unsigned or signed-out token                           | Refused, 401, with the Bridge's refused text; nothing beyond the open tier                                                                              |
+| A credential sent twice, in another scheme, or in the address                | Refused, 400, with the Bridge's invalid-request text; nothing reaches the Controller                                                                    |
+| Reading another user's set by its id                                         | Answers exactly as a missing set                                                                                                                        |
+| Reading a set from another catalogue by its id                               | Answers exactly as a missing set                                                                                                                        |
+| Any refusal or error                                                         | No stack trace, internal hostname, file path or record value in the answer                                                                              |
 
 ---
 

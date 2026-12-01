@@ -94,11 +94,11 @@ The Clearinghouse design is sound and the `ControlledAccessGrants` mapping is cl
 
 Revocation before Visa expiry and trusted-issuer governance are already tracked in `.dev/design/to-discuss.md` at HIGH and MEDIUM.
 
-### API keys stay opaque, and their scope field becomes Usher's
+### API keys stay opaque and identify the person, and their scope narrows after the MVP
 
 Programmatic access runs on API keys from a Keycloak plugin maintained by the team, with Score as the main consumer. **Decided: keys stay opaque strings, checked at the exchange rather than self-verifying.** A signed credential with a multi-year expiry sits outside both halves of Usher's revocation guarantee, the five-minute token life and the push channel, and withdrawing one early needs the issuer-side state removed by self-verification. An opaque key revokes as a row. The check lands in the exchange path at session-start frequency rather than per request, which is the rate that makes it affordable.
 
-**The scope field already exists and already carries EGO-style policy scopes**, so two systems encode access decisions today. It is redefined to carry Usher scope, intersected at the exchange rather than validated at issue, which makes the reduce-only property structural and keeps the dependency one-directional. `DENY` is refused rather than ignored, because under intersection a negative is inert and an inert restriction is a widening relative to what someone intended. The format waits on the capability vocabulary, since the parser's suffix must be a level and EGO's READ and WRITE cannot express view without download.
+**For the MVP, a key only identifies the person (developer, 2026-12-01).** Its holder's permissions come from their grants in Usher, so a key reaches everything those grants allow, and the exchange ignores the EGO-style policy scopes keys carry today. **After the MVP, the scope field narrows a key's reach.** It is redefined to carry Usher scope, intersected at the exchange rather than validated at issue, so it can only remove access; a key with no Usher scope keeps its holder's full grants, so adding it breaks no issued key. `DENY` is refused rather than ignored, because under intersection a negative is inert and an inert restriction is a widening relative to what someone intended. The format waits on the capability vocabulary, since the parser's suffix must be a level and EGO's READ and WRITE cannot express view without download, and no EGO-style scope may parse as Usher scope. The cost of waiting: a leaked key exposes its holder's full access for the key's life.
 
 Introspection needs Usher's first credential to Keycloak, a basic-auth one able to check anybody's key, since the endpoint requires a bearer token's subject to own the key it checks. The format must be settled before the first key is issued in it, because an unparseable scope makes the whole key unreadable rather than one entry unrecognized. See [API keys](docs/atlas/roadmap/api-keys.md).
 
@@ -526,13 +526,12 @@ The contract lists these operations, and the served documentation shows them mar
 - **The audit log's read, `GET /admin/audit`:** for the management UI's viewer. It waits on that UI's design (§ Implementation: Management UI), which settles what the viewer filters and pages by.
 - **A role's capabilities, `PUT /admin/roles/{roleName}/capabilities`:** waits on the open capability vocabulary (§ Complete permissions model and § Align the permissions model with RABAC), and carries the `role.define` requirement in the next section.
 - **Resource fields, `/admin/resource-fields`:** post-MVP, with § Category dictionary introspection.
-- **The EGO import, `POST /admin/imports/ego`:** waits on its unit, which carries the transaction-timeout requirement in the next section.
 
 ### What the Controller's later units carry
 
 Requirements that surfaced while earlier units were reviewed, held here so each later unit's brief starts from them.
 
-- **EGO import.** It is the first unit to give its transaction a timeout of its own, so it commits a test against a real store showing that timeout, not the store's, is the one applied.
+- **Restoring and suppressing a resource.** Each unit gives its module a constant of the reasons it accepts, with a test holding it equal to the contract's enum on `RestorationRequest` or `SuppressionRequest`, as every other reason field has.
 - **Every unit, for its settings (decided by the developer, 2026-11-18, replacing the rule of 2026-11-09).** A setting lives in the store with a default, may be seeded by the seed file and is changed through the Controller, per [decisions.md](design/decisions.md) § An instance's settings live in its store, and change through the Controller. The Controller reads a setting only once code uses it, and each unit adds its setting's default, its seed entry and its operation in the commit that brings the code using it. A value from elsewhere stays in the Controller's environment: its secrets, how it reaches its store, and the identity provider's identifiers. The grants unit's rate threshold defaults to 10 operations within 60 seconds.
 - **Every unit building a Management API operation.** The contract already lists each operation's `503` codes, from the design. The unit checks that list against what its code can answer, and corrects whichever is wrong.
 - **A contract test, once the exchange has landed.** Every `$ref` in `openapi.json` resolves, and every code an implemented route can answer appears among its responses, so the contract and the code cannot drift apart unnoticed.
@@ -608,9 +607,9 @@ Until then, a consumer tests against tarballs from `pnpm pack`, which rewrites `
 - Betas, `0.0.1-beta.N`, under the dist-tag their branch gives, follow once that deployment is stable. No further `0.0.0` prerelease is published: npm created a placeholder, `0.0.0-stage`, with each package's first publish, and it sorts above every `0.0.0-alpha`, so a caret range on one picks the placeholder. npm creates the same placeholder for every new package, so a package added later, such as a Bridge for another framework, publishes first at `0.0.1` or later. npm refuses its owners' deprecation of the placeholder; whether it can be removed later, or goes by itself, is open.
 - Dist-tags follow the branch: `next` from main, `rc` from `release-test`, `latest` from `release` (developer, 2026-11-13). The pipeline publishes from `release-test` and `release` today. Publishing from main under `next` needs the pipeline to publish there too, with a version scheme for main's builds, since main keeps `0.0.0-dev`.
 
-### Licence for Usher's packages, with their v1 releases
+### Licence for Usher's packages
 
-Defined when the packages reach v1, as part of the MVP launch (developer, 2026-11-03). Pre-releases publish without one, as `"license": "UNLICENSED"` (developer, 2026-11-03).
+Usher and every package it publishes are licensed `AGPL-3.0-or-later`, pre-releases included, as Arranger and Lyric are (developer, 2026-12-01).
 
 ### `@overture-stack/arranger-usher-adapter`
 
@@ -624,13 +623,29 @@ The Lyric adapter and others, each applying the Bridge's enforcement results in 
 
 ## Implementation: Management UI
 
-MVP (developer, 2026-11-26). The access-management UI lives in this repository as a module exported as a reusable package, imported by both Stage and the iMicroSeq portal. It starts by absorbing the iMicroSeq portal's "Manage Studies" page, in `virusseq/portal-ui`, generalized to Usher's vocabulary, with the labels it displays configured per instance; theming comes later. Both consumers run React 17 and Next.js 12 today. Stage's consumer-side requirements are in the Stage repository at `.dev/docs/usher/access-management-ui.md`, and the package's design goes in `.dev/design/management-ui.md`. High-level scope: resource, role, and category management; assigning roles and grants; emergency revocation; audit log viewer.
+MVP (developer, 2026-11-26). The management UI lives in this repository as a module exported as a reusable package, `@overture-stack/usher-management-ui` in `modules/management-ui` (developer, 2026-12-01), imported by both Stage and the iMicroSeq portal. It starts by absorbing the iMicroSeq portal's "Manage Studies" page, in `virusseq/portal-ui`, generalized to Usher's vocabulary, with the labels it displays configured per instance; theming comes later. It is TypeScript, shadcn on Base UI (shadcn's default primitives since July 2026), Vite in library mode and TanStack Table, following the patterns of Lyric's UI package, with Arranger's components as the reference for the table's API and directory structure. It supports React 18 and 19, using TanStack Table 9, which needs React 18 or later; both consumers run React 17 and Next.js 12 today, and each moves to React 18 on its current Next.js major before mounting the package. It calls the Management API only through one host-injected function. The first slice is the Manage Studies port: studies, the people holding grants on them, and adding or removing one (developer, 2026-12-01). Stage's consumer-side requirements are in the Stage repository at `.dev/docs/usher/access-management-ui.md`, and the package's design goes in `.dev/design/management-ui.md`. High-level scope: resource, role, and category management; assigning roles and grants; emergency revocation; audit log viewer.
+
+### The alpha and the work after it (MVP)
+
+The first publish, `0.0.1-alpha.1`, carries the first slice on Base UI and Tailwind alone, so Stage can import it and testing can start (developer, 2026-12-01). The host passes the roles a grant may give to the package's provider. The work after the alpha:
+
+- **shadcn's components**, the package's planned primitives, with their class-variance helper and the `cn` package merging the package's prefixed utilities.
+- **TanStack Table 9** for the grant and resource tables, in place of the alpha's plain table, once they sort or choose columns.
+- **An expiry field** on the grant form, sending a grant's `expiresAt`.
+- **Several categories in one grant request**, as `categories` allows, where the alpha's form takes one.
+- **Links through the host's router**, where the alpha's plain `href`s load a full page.
+- **A step-up's explanation** fuller than the alpha's one message, such as why the change needs it.
+- **`GET /admin/roles`**, listing the instance's roles, so the package reads them from the Management API rather than from its host.
 
 ### Accepting a grant in plain language (MVP)
 
 Accepting a grant shows a summary, such as "<granter> invited you to join <study> as <role>, which lets you A, B and C", in place of the raw capability list. What the holder accepts is still recorded exactly, as the capability names. It needs a plain-language description for each capability, since today's are null and some display names repeat ("create" for both `grant.create` and `invitation.create`), and a short summary for each role.
 
 The answer is grouped: one answer covers every grant a single call created, so "join <study> as <role>" is accepted once, and each grant still records exactly the capabilities accepted. A multi-category self-grant's owner notifications are grouped the same way.
+
+### Handling a step-up refusal on every call (MVP)
+
+The package handles `401` `stepUpRequired` on every Management API call it makes, not only on self-grants. It reads the `WWW-Authenticate` challenge, signs the person in again at the level named by the challenge, and retries the call once. Any operation can then come to require a recent step-up without a change to the package.
 
 ---
 

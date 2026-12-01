@@ -80,7 +80,7 @@ means, renewal, and what a portal shows the person), then
 | [decisions.md](decisions.md)                         | Tools reviewed before building; architectural decisions with rationale                                                           | reference                |
 | [adapter-integration.md](adapter-integration.md)     | Per-app adapter design, Bridge library (the Bridge)                                                                              | designed; not yet a spec |
 | [client-integration.md](client-integration.md)       | What a client receives and does with each answer; renewal; what a portal shows the person                                        | designed                 |
-| [management-ui.md](management-ui.md)                 | Access management UI (PAP layer): what it is, how it ships, what a consumer may rely on                                          | in progress              |
+| [management-ui.md](management-ui.md)                 | Management UI (PAP layer): what it is, how it ships, what a consumer may rely on                                                 | in progress              |
 | [profile-view.md](profile-view.md)                   | Where a person acts on their own access: permissions held, API tokens                                                            | not started              |
 | [audit-events.md](audit-events.md)                   | Policy-plane events, common fields, severity mapping                                                                             | specced                  |
 | [ga4gh-passports.md](ga4gh-passports.md)             | GA4GH Passport integration, not implemented: honouring access approvals issued outside the instance                              |
