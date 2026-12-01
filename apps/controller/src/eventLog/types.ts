@@ -91,6 +91,7 @@ export type AuditEventType =
 	| 'admin.nominationDecision'
 	| 'admin.nominationRevocation'
 	| 'admin.override'
+	| 'admin.removal'
 	| 'admission.shareExceededTally'
 	| 'application.registration'
 	| 'application.servedResourcesChange'
@@ -100,6 +101,7 @@ export type AuditEventType =
 	| 'applicationKey.unreadable'
 	| 'audit.read'
 	| 'category.creation'
+	| 'category.descriptionChange'
 	| 'channelAssertion.rejection'
 	| 'channelAssertion.rejectionTally'
 	| 'grant.creation'
@@ -116,6 +118,7 @@ export type AuditEventType =
 	| 'identity.revocation'
 	| 'identity.revocationLift'
 	| 'identity.signOut'
+	| 'identity.signOutEveryone'
 	| 'identityProvider.configurationChange'
 	| 'invitation.claim'
 	| 'invitation.creation'
@@ -126,7 +129,6 @@ export type AuditEventType =
 	| 'managementToken.refusalTally'
 	| 'import.run'
 	| 'ownership.transfer'
-	| 'platform.revocation'
 	| 'resource.deletion'
 	| 'resource.detailsUpdate'
 	| 'resource.orphaned'
@@ -153,6 +155,12 @@ export interface AuditEvent {
 
 	/** Which definition of `data` applies, where one is published. */
 	dataschema?: string;
+
+	/**
+	 * Its CloudEvents `id`, decided before it is recorded so the events it causes can name it in their
+	 * `causedBy`; a fresh one unless given.
+	 */
+	id?: string;
 
 	severity: Severity;
 	type: AuditEventType;
@@ -231,6 +239,12 @@ export interface TransactionOptions {
 	 * none runs within the store timeout.
 	 */
 	timeoutMilliseconds?: number;
+
+	/**
+	 * Whether the change alters who is an administrator, so the transaction holds the administrators'
+	 * lock exclusively, where it holds it shared. A transaction naming none holds it shared.
+	 */
+	exclusiveAuthority?: boolean;
 }
 
 /** The audit trail: each event's row written in the transaction of the change it records. */
@@ -291,6 +305,14 @@ export interface AuditTrail<Connection> {
 
 /** What the audit trail is created from. */
 export interface AuditTrailSettings<Connection extends TrailConnection> {
+	/**
+	 * Confirms, on the transaction's connection, the authority the change runs under: run in every
+	 * change's transaction right after its actor is declared and before its work, so whatever it throws
+	 * fails the transaction, committing nothing. `exclusive` is the transaction's
+	 * {@link TransactionOptions.exclusiveAuthority}. Not run for an event recorded on its own.
+	 */
+	confirmAuthority?: (connection: Connection, options: { exclusive: boolean }) => Promise<void>;
+
 	/** Where each committed event's line is written, and the line naming an event whose row was not. */
 	eventLog: Pick<EventLog, 'error' | 'writeEvent'>;
 

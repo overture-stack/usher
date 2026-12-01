@@ -627,14 +627,14 @@ refuses a `pushIdleMs` above `pollIntervalMs`. The stream note holds the push's 
 most T, so that a dead push is replaced within one poll interval. I defaults to 25 s whatever T is:
 derived from T, it could fall below what the Controller's heartbeat needs, at least twice the
 heartbeat plus jitter, and a healthy push would be replaced as silent. So a host lowering
-`pollIntervalMs` below 25000 lowers `pushIdleMs` with it, keeping it at least twice the Controller's
-heartbeat plus jitter. The same check refuses a `pollRecoveryIntervalMs` above `pollIntervalMs` as
-well. The stream note times the poll at the recovery interval R in place of T while checks are
-failing, and R at most T keeps that a shortening
-of the wait between failing polls, never a lengthening. G still bounds how long cached answers are
-served, whatever R is. A host that sets no `pollRecoveryIntervalMs` gets the smaller of 10000 and
-`pollIntervalMs` as R, so lowering `pollIntervalMs` needs no R set with it. An R set above T is
-still refused.
+`pollIntervalMs` below 25000 sets `pushIdleMs` no higher, or start refuses the configuration as
+`intervalsOutOfOrder`, and keeps it at least twice the Controller's heartbeat plus jitter. The same
+check refuses a `pollRecoveryIntervalMs` above `pollIntervalMs` as well. The stream note times the
+poll at the recovery interval R in place of T while checks are failing, and R at most T keeps that a
+shortening of the wait between failing polls, never a lengthening. G still bounds how long cached
+answers are served, whatever R is. A host that sets no `pollRecoveryIntervalMs` gets the smaller of
+10000 and `pollIntervalMs` as R, so lowering `pollIntervalMs` needs no R set with it. An R set above
+T is still refused.
 
 ## The Express layer
 
@@ -822,8 +822,8 @@ an eviction, an expiry, a delete or a clear.
 | `principal`       | every entry indexed under that subject tag                                                                 |
 | `category`        | every entry naming the resource, found by scanning; the anonymous entry too if it names it, then a refetch |
 | `baseline`        | every positive entry and the anonymous entry, then a refetch                                               |
-| `global`          | the positive store, the refusal store and the anonymous entry, then a refetch                              |
 | `servedResources` | every positive entry and the anonymous entry, then a refetch, as `baseline` does                           |
+| `signOutEveryone` | the positive store, the refusal store and the anonymous entry, then a refetch                              |
 
 A 410 from the stream also drops every positive entry and the anonymous entry, as the stream note sets
 out. The core's `reset` does this for a 410: it keeps refusals, forgets which category gaps it has
@@ -984,7 +984,7 @@ How the token is decrypted and validated, and why `sub` is bound to the kind of 
 
 The core keeps a notice epoch and a bounded log of applied notices. After decrypting, it asks whether
 any notice applied since the flight began affects the payload: its subject, a resource it names, or a
-global notice. If so, the answer is discarded for every waiter and exchanged once more, unless the
+signOutEveryone notice. If so, the answer is discarded for every waiter and exchanged once more, unless the
 core has stopped, which starts no exchange. If the log no
 longer reaches back to the flight's start, the payload is treated as affected. The check runs after
 the last `await`, and rendering and the cache write follow it synchronously, so no notice can land

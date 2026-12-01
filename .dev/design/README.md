@@ -80,7 +80,7 @@ means, renewal, and what a portal shows the person), then
 | [decisions.md](decisions.md)                         | Tools reviewed before building; architectural decisions with rationale                                                           | reference                |
 | [adapter-integration.md](adapter-integration.md)     | Per-app adapter design, Bridge library (the Bridge)                                                                              | designed; not yet a spec |
 | [client-integration.md](client-integration.md)       | What a client receives and does with each answer; renewal; what a portal shows the person                                        | designed                 |
-| [management-ui.md](management-ui.md)                 | Access management UI (PAP layer): what it is, how it ships, what a consumer may rely on                                          | in progress              |
+| [management-ui.md](management-ui.md)                 | Management UI (PAP layer): what it is, how it ships, what a consumer may rely on                                                 | in progress              |
 | [profile-view.md](profile-view.md)                   | Where a person acts on their own access: permissions held, API tokens                                                            | not started              |
 | [audit-events.md](audit-events.md)                   | Policy-plane events, common fields, severity mapping                                                                             | specced                  |
 | [ga4gh-passports.md](ga4gh-passports.md)             | GA4GH Passport integration, not implemented: honouring access approvals issued outside the instance                              |
@@ -137,9 +137,8 @@ developer in isolation.
 | ~~JWE algorithm selection~~ settled: `dir` with A256GCM, per-application symmetric key | [security-threat-model.md](security-threat-model.md) | Token issuance implementation |
 | Role permission definitions: what actions does each role permit beyond resource access? | [permissions-model.md](permissions-model.md) | Constraint resolution; management UI |
 | Self-grant peer revocability: can any admin revoke a peer's self-grant, or only the creator? | [admin-model.md](admin-model.md) | Admin API grant management endpoints |
-| Self-grant compensating controls: step-up auth and owner notification cannot both be deferred to v1+ | [admin-model.md](admin-model.md) | Self-grant UX; notification infrastructure |
 | "List all users" permission: scoped-to-resource direction agreed; global directory requires deliberate PHI decision | [admin-model.md](admin-model.md) | Admin API design |
-| Break-glass emergency access: runbook procedure when all admins are unavailable | [admin-model.md](admin-model.md) | Deployment runbook |
+| Break-glass emergency access: a standard operating procedure (SOP) for when all admins are unavailable | [admin-model.md](admin-model.md) | Deployment SOPs |
 
 ## What Usher builds, and what it can adopt
 

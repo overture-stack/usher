@@ -18,6 +18,9 @@ each person may see, and the application enforces them at its own query layer.
   attaches it to the framework's per-request store with `attachAccess`.
 - **A portal's browser code** reads the Bridge's answers through `SUSPENDED_HEADER`,
   `SUSPENDED_VALUE` and `CHALLENGE_ERRORS` rather than writing their values inline.
+- **A portal's server proxy** for the management UI allows only the Management API's own paths and
+  methods, from `MANAGEMENT_OPERATIONS`, rather than a copy of the contract: each `{parameter}` in a
+  path stands for exactly one segment.
 
 ## Install
 

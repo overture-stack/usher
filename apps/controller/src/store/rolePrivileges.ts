@@ -24,6 +24,7 @@ export interface PermittedWrites {
  */
 export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 	Object.entries({
+		administrator_removals: { deletes: false, inserts: true, updates: [] },
 		administrators: { deletes: false, inserts: true, updates: [] },
 		application_keys: {
 			deletes: false,
@@ -43,8 +44,8 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 			updates: ['description', 'display_name'],
 		},
 		categories: { deletes: true, inserts: true, updates: ['description'] },
+		everyone_sign_outs: { deletes: false, inserts: true, updates: [] },
 		exchanged_sids: { deletes: true, inserts: true, updates: 'every column' },
-		global_revocations: { deletes: false, inserts: true, updates: [] },
 		grant_decisions: { deletes: false, inserts: true, updates: [] },
 		grant_operations: { deletes: true, inserts: true, updates: [] },
 		grant_requests: {
@@ -62,6 +63,7 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 			inserts: false,
 			updates: ['recorded_at', 'value'],
 		},
+		invitations: { deletes: false, inserts: false, updates: ['withdrawn_at', 'withdrawn_by'] },
 		key_fingerprints: { deletes: false, inserts: true, updates: [] },
 		nomination_declines: { deletes: false, inserts: true, updates: [] },
 		nomination_revocations: { deletes: false, inserts: true, updates: [] },
@@ -128,6 +130,7 @@ const AUDIT_LOG = 'audit_log';
 // key-encryption key's would let a start under another key pass.
 const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set([
 	AUDIT_LOG,
+	'administrator_removals',
 	'change_records',
 	'grant_decisions',
 	'key_fingerprints',

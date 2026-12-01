@@ -17,8 +17,9 @@ provider (Keycloak, Microsoft Entra ID, or any OIDC-compatible provider).
 
 ## The specification
 
-The design documents in `.dev/design/` are the primary specification, and the packages under
-`modules/`, usher-types and the Express Bridge, implement it.
+The design documents in `.dev/design/` are the primary specification. The Controller under
+`apps/controller/` implements it, and so do the packages under `modules/`, usher-types and the
+Express Bridge.
 
 ## Repository structure
 
@@ -30,8 +31,11 @@ The design documents in `.dev/design/` are the primary specification, and the pa
         sessions/        (session log, one file per contributor per day)
         docs/            (phase and traceability documents, and the atlas)
       AGENTS.md          (instructions for Codex and general AI agents)
+      apps/
+        controller/      (@overture-stack/usher-controller, the Controller; see its DEVELOPMENT.md)
       CLAUDE.md          (instructions for Claude)
       DEVELOPMENT.md     (this file)
+      docs/              (the documentation for readers outside the team: concepts, deployment, onboarding)
       modules/
         bridge--express/ (@overture-stack/usher-bridge--express, the bridge for Express applications)
         types/           (@overture-stack/usher-types, the types and schemas the packages share)
@@ -50,7 +54,8 @@ from 24.11 or Node 26 and later, the versions the build tooling supports. A pnpm
     pnpm install      (installs from the lockfile; dependency install scripts stay blocked)
     pnpm build        (builds every package into its dist/)
     pnpm check:pack   (packs every built package as publishing would and checks what it ships)
-    pnpm test         (runs every package's tests, going on past a package that fails)
+    pnpm test         (runs every package's tests but the Controller's, going on past a package that fails)
+    pnpm test:controller (runs the Controller's tests, which need Docker)
     pnpm test:scripts (runs the tests of the scripts in scripts/, which pnpm test leaves out)
     pnpm typecheck    (type-checks every package, going on past a package that fails)
     pnpm typecheck:scripts (type-checks the scripts in scripts/, which pnpm typecheck leaves out)
@@ -113,6 +118,26 @@ under Node's own type stripping, with no build step. `pnpm test:scripts` runs th
 `pnpm typecheck:scripts` type-checks them under `scripts/tsconfig.json`, which extends the base
 settings.
 
+## Releasing
+
+**Before the release branch is cut, run a whole-system scan, not only the reviews each change had.**
+A diff review sees what one change touched. A release ships the sum, and a defect can sit between
+changes that each looked right. The scan covers:
+
+- the contract against the code: every operation served, planned or removed as `openapi.json` says;
+- the documents against the code: every claim in `docs/` and `.dev/design/` that names a value, a
+  name or a behaviour;
+- the design traceability check, `pnpm check:traceability`, which passes: every design section has a
+  row in `.dev/docs/design-traceability.md`, and every row stands;
+- security across every component, by the OWASP Top 10 categories in
+  `.dev/design/security-threat-model.md`;
+- the dependencies, with `pnpm audit` and each package's licence;
+- the migrations since the last release, each read forward and against a rollback;
+- every open item in `.dev/tech-debt.md` and `.dev/design/to-discuss.md`, each either fixed,
+  accepted for this release with its reason, or holding the release.
+
+What the scan finds is fixed, or recorded with its decision, before the branch is cut.
+
 ## Working documents
 
 The `.dev/` directory is the shared working memory for this project across sessions and
@@ -129,6 +154,8 @@ contributors, human and AI.
   requirement and user-flow traceability, and the atlas of longer-form roadmap detail.
 - **`design/`**: design documents covering security workflow, permissions model, adapter
   integration, and the management UI. Start at `design/README.md`.
+  A ruling is written, when it is made, into every place it changes, and into `design/decisions.md`
+  when its reasons need keeping, as that file's opening says.
 
 ## AI tooling
 

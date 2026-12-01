@@ -23,6 +23,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	adminNominationDecision: 'admin.nominationDecision',
 	adminNominationRevocation: 'admin.nominationRevocation',
 	adminOverride: 'admin.override',
+	adminRemoval: 'admin.removal',
 	admissionShareExceededTally: 'admission.shareExceededTally',
 	applicationKeyConfirmation: 'applicationKey.confirmation',
 	applicationKeyIssuance: 'applicationKey.issuance',
@@ -32,6 +33,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	applicationServedResourcesChange: 'application.servedResourcesChange',
 	auditRead: 'audit.read',
 	categoryCreation: 'category.creation',
+	categoryDescriptionChange: 'category.descriptionChange',
 	channelAssertionRejection: 'channelAssertion.rejection',
 	channelAssertionRejectionTally: 'channelAssertion.rejectionTally',
 	grantCreation: 'grant.creation',
@@ -48,6 +50,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	identityRevocation: 'identity.revocation',
 	identityRevocationLift: 'identity.revocationLift',
 	identitySignOut: 'identity.signOut',
+	identitySignOutEveryone: 'identity.signOutEveryone',
 	invitationClaim: 'invitation.claim',
 	invitationCreation: 'invitation.creation',
 	invitationLapse: 'invitation.lapse',
@@ -57,7 +60,6 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	managementTokenRefusalTally: 'managementToken.refusalTally',
 	importRun: 'import.run',
 	ownershipTransfer: 'ownership.transfer',
-	platformRevocation: 'platform.revocation',
 	resourceDeletion: 'resource.deletion',
 	resourceDetailsUpdate: 'resource.detailsUpdate',
 	resourceOrphaned: 'resource.orphaned',
@@ -684,8 +686,8 @@ export const NOT_EMITTED_IN_THIS_EPIC: Readonly<Partial<Record<AuditEventType, s
 	'invitation.claim': 'no invitation operation exists in this epic',
 	'invitation.creation': 'no invitation operation exists in this epic',
 	'invitation.lapse': 'no invitation operation exists in this epic',
-	'ownership.transfer': 'admin.ts holds no ownership transfer operation (#214 Q14)',
-	'resource.orphaned': 'post-MVP in the first release (#214 Q20)',
+	'ownership.transfer': 'admin.ts holds no ownership transfer operation (`.dev/design/audit-events.md` § Open items)',
+	'resource.orphaned': 'post-MVP in the first release (`.dev/design/audit-events.md` § Open items)',
 });
 
 /**
@@ -708,14 +710,14 @@ export const severityOfChanges = (
 };
 
 /**
- * The CloudEvents extension attribute an event's line carries its severity in (#214 Q2), as the
- * Bridge names it.
+ * The CloudEvents extension attribute an event's line carries its severity in (the contract's
+ * `AuditEvent`), as the Bridge names it.
  */
 export const SEVERITY_ATTRIBUTE = 'severity';
 
 /**
  * The member of a log line naming the logger's level, at which a critical event is written as the
- * logger's error level (#214 Q2).
+ * logger's error level (`docs/deployment.md` § Logs).
  */
 export const LOG_LEVEL_MEMBER = 'level';
 
@@ -736,23 +738,25 @@ export const EVENT_INSTANT_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)
 export const CAUSED_BY_MEMBER = 'causedBy';
 
 /**
- * The member marking an event as the EGO import's, and its value (ruled, #216 Q8 option 2 and Q15),
- * named here alone: `resource.registration`, `grant.creation` and `grant.decision` carry `origin`
- * `import` for each write an import's real run makes, the imported submitters' recorded
- * acceptances included, whose actor is the administrator who ran it. An event of a write made through
- * any other operation carries no `origin` (assumed). The decision row's own mark is policy.ts's
- * `DECISION_ORIGIN_COLUMN`, holding the same value.
+ * The member marking an event as the EGO import's, and its value (ruled,
+ * `.dev/design/audit-events.md` § Events), named here alone: `resource.registration`,
+ * `grant.creation` and `grant.decision` carry `origin` `egoImport` for each write an import's real
+ * run makes, the imported submitters' recorded acceptances included, whose actor is the
+ * administrator who ran it. An event of a write made through any other operation carries no
+ * `origin` (assumed). The grant's and the decision row's own marks, `grants.origin` and policy.ts's
+ * `DECISION_ORIGIN_COLUMN`, hold the same value.
  */
 export const IMPORT_ORIGIN = Object.freeze({
 	member: 'origin',
-	value: 'import',
+	value: 'egoImport',
 } as const);
 
 /**
- * The events carrying {@link IMPORT_ORIGIN} for the import's writes (ruled, #216 Q15), each also
- * carrying {@link CAUSED_BY_MEMBER} holding the CloudEvents `id` of the `import.run` event of the run
- * that wrote it (ruled, "#216's export details, member reasons and the run's event" 3), so every
- * registration, grant and decision a run writes is answerable from the trail to that run.
+ * The events carrying {@link IMPORT_ORIGIN} for the import's writes (ruled,
+ * `.dev/design/audit-events.md` § Events), each also carrying {@link CAUSED_BY_MEMBER} holding the
+ * CloudEvents `id` of the `import.run` event of the run that wrote it (ruled,
+ * `.dev/design/audit-events.md` § Events), so every registration, grant and decision a run writes
+ * is answerable from the trail to that run.
  */
 export const IMPORT_ORIGIN_EVENT_TYPES: readonly AuditEventType[] = Object.freeze([
 	'grant.creation',
@@ -787,9 +791,10 @@ export const GRANT_BEYOND_USE_LOG_LINE = Object.freeze({
 } as const);
 
 /**
- * How the exchange's event names a token past the Bridge's response cap (ruled, "#215's role route
- * and the held-grant scale" 2: the limit, the principal's held count and the token's size, never an
- * id; the names assumed until Usher's docs pass): the `token.exchange` event, its `reason` this limit's
+ * How the exchange's event names a token past the Bridge's response cap (ruled,
+ * `.dev/design/decisions.md` § An Usher token carries about a thousand held resources within its 1
+ * MiB cap: the limit, the principal's held count and the token's size, never an id, as
+ * `audit-events.md` § Events names them): the `token.exchange` event, its `reason` this limit's
  * fixed code, with the principal's held resource count and the token's size in bytes, never a
  * resource's id.
  */
@@ -811,7 +816,7 @@ export const TOKEN_CAP_EVENT = Object.freeze({
  * session's length, and the exchange and the Management API name it alike. One naming no `iat` is
  * `missingIssuedAt`, and one whose `exp` falls more than the configured maximum lifetime after its
  * `iat` is `excessiveLifetime`, at both (ruled), each judged after the `exp` and before any standing
- * is read. A token issued before a platform revocation is `revokedPlatform` at both. A `credential`
+ * is read. A token issued before a sign-out of everyone is `signedOutEveryone` at both. A `credential`
  * holding empty text is `missingCredential`. A token not marked as an access token by its identity provider's
  * connector is `otherType`, one naming no `sub` is `missingSubject`, and one whose `sub` or `sid`
  * holds text that cannot be stored is `unrepresentableSubject`, each read from the token's contents
@@ -832,9 +837,9 @@ export const EXCHANGE_REFUSAL_REASONS = Object.freeze({
 	otherAudience: 'otherAudience',
 	otherIssuer: 'otherIssuer',
 	otherType: 'otherType',
-	revokedPlatform: 'revokedPlatform',
 	revokedPrincipal: 'revokedPrincipal',
 	serviceAccountNotPermitted: 'serviceAccountNotPermitted',
+	signedOutEveryone: 'signedOutEveryone',
 	signedOutSession: 'signedOutSession',
 	signingKeyUnconfirmed: 'signingKeyUnconfirmed',
 	unreadableToken: 'unreadableToken',
@@ -857,8 +862,8 @@ export const MANAGEMENT_TOKEN_REFUSAL_REASONS: readonly string[] = Object.freeze
 	EXCHANGE_REFUSAL_REASONS.notYetValid,
 	EXCHANGE_REFUSAL_REASONS.otherAudience,
 	EXCHANGE_REFUSAL_REASONS.otherType,
-	EXCHANGE_REFUSAL_REASONS.revokedPlatform,
 	EXCHANGE_REFUSAL_REASONS.revokedPrincipal,
+	EXCHANGE_REFUSAL_REASONS.signedOutEveryone,
 	EXCHANGE_REFUSAL_REASONS.signedOutSession,
 	EXCHANGE_REFUSAL_REASONS.unrepresentableSubject,
 ]);
@@ -884,9 +889,9 @@ export const UNVERIFIED_MANAGEMENT_CREDENTIAL_REASONS: readonly string[] = Objec
  * {@link REFUSED_SUBJECT_MAXIMUM_LENGTH} characters whole, and is left out for a longer one, never
  * truncated. Within that length, a `managementToken.refusal` carries it for `excessiveLifetime`,
  * `expiredToken`, `missingExpiry`, `missingIssuedAt`, `notYetValid`, `otherAudience`, `otherType`,
- * `revokedPlatform`, `revokedPrincipal` and `signedOutSession`, and a refused `token.exchange` for
+ * `revokedPrincipal`, `signedOutEveryone` and `signedOutSession`, and a refused `token.exchange` for
  * `excessiveLifetime`, `expiredToken`, `missingExpiry`, `missingIssuedAt`, `notYetValid`,
- * `otherAudience`, `revokedPlatform`, `revokedPrincipal`, `signedOutSession` and
+ * `otherAudience`, `revokedPrincipal`, `signedOutEveryone`, `signedOutSession` and
  * `serviceAccountNotPermitted` alone, once the token's signature verifies. Neither carries it for
  * `missingSubject` or `unrepresentableSubject`, and `otherType` names it at the Management API alone.
  * A refusal of a credential whose signature does not verify (`unreadableToken`, `otherIssuer`,

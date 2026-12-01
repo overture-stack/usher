@@ -15,16 +15,16 @@ Architectural diagram showing Usher's connections to Overture services and infra
 
 ### Admin model: open questions
 
-Four items gate the admin API: self-grant compensating controls, self-grant peer revocability, the break-glass procedure, and where an adapter learns that a principal is an administrator (Usher's own role, adapter-side config, or the platform access model, and whether an administrator of an ushered application is the same principal as an administrator of Usher). The last one also gates the bypass audit requirement, since a bypass cannot be logged as such until its source is defined. Lower-priority follow-ups (step-up auth, audit schema, multi-tenancy) can trail v1. See [admin model open questions](docs/atlas/roadmap/admin-model-open-questions.md).
+Three items stay open: self-grant peer revocability, the break-glass procedure, and where an adapter learns that a principal is an administrator (Usher's own role, adapter-side config, or the platform access model, and whether an administrator of an ushered application is the same principal as an administrator of Usher). The last one also gates the bypass audit requirement, since a bypass cannot be logged as such until its source is defined. Lower-priority follow-ups (audit schema, multi-tenancy) can trail v1. See [admin model open questions](docs/atlas/roadmap/admin-model-open-questions.md).
 
-**Self-grant is confirmed as a real path, and its approval requirement is scheduled to change.** It
-needs no approval in MVP and will need one once community custodianship is implemented. Build it as
-an authority check carrying an exception rather than as a bare write, so the later change removes a
-branch instead of introducing an approval workflow. Whose approval is not settled: the owner is the
-natural authority over the resource, while the trigger is custodianship, which points at the
-custodian. Treating a self-grant
-as an ordinary grant subject to the resource's and the category's authorities admits both without
-choosing now. See the admin-authority decision in [design/decisions.md](design/decisions.md).
+**Self-grant is a real path, approved by an owner or another administrator unless nobody else
+could.** A counted owner's self-grant, an administrator's included, is granted at once. An
+administrator's self-grant on a resource they do not own is a request a counted owner of the
+resource or another administrator decides, never the administrator who asked. The only live
+administrator, on a resource with no counted owner, is granted at once, its `grant.selfCreation`
+event marked `soleAdministrator: true`. Custodian approval follows community custodianship,
+post-MVP. See [design/decisions.md](design/decisions.md) § An administrator's self-grant is approved
+by an owner or another administrator, unless nobody else could.
 
 ### Complete permissions model
 
@@ -94,15 +94,17 @@ The Clearinghouse design is sound and the `ControlledAccessGrants` mapping is cl
 
 Revocation before Visa expiry and trusted-issuer governance are already tracked in `.dev/design/to-discuss.md` at HIGH and MEDIUM.
 
-### API keys stay opaque, and their scope field becomes Usher's
+### API keys stay opaque and identify the person, and their scope narrows after the MVP
 
 Programmatic access runs on API keys from a Keycloak plugin maintained by the team, with Score as the main consumer. **Decided: keys stay opaque strings, checked at the exchange rather than self-verifying.** A signed credential with a multi-year expiry sits outside both halves of Usher's revocation guarantee, the five-minute token life and the push channel, and withdrawing one early needs the issuer-side state removed by self-verification. An opaque key revokes as a row. The check lands in the exchange path at session-start frequency rather than per request, which is the rate that makes it affordable.
 
-**The scope field already exists and already carries EGO-style policy scopes**, so two systems encode access decisions today. It is redefined to carry Usher scope, intersected at the exchange rather than validated at issue, which makes the reduce-only property structural and keeps the dependency one-directional. `DENY` is refused rather than ignored, because under intersection a negative is inert and an inert restriction is a widening relative to what someone intended. The format waits on the capability vocabulary, since the parser's suffix must be a level and EGO's READ and WRITE cannot express view without download.
+**For the MVP, a key only identifies the person (developer, 2026-12-01).** Its holder's permissions come from their grants in Usher, so a key reaches everything those grants allow, and the exchange ignores the EGO-style policy scopes keys carry today. **After the MVP, the scope field narrows a key's reach.** It is redefined to carry Usher scope, intersected at the exchange rather than validated at issue, so it can only remove access; a key with no Usher scope keeps its holder's full grants, so adding it breaks no issued key. `DENY` is refused rather than ignored, because under intersection a negative is inert and an inert restriction is a widening relative to what someone intended. The format waits on the capability vocabulary, since the parser's suffix must be a level and EGO's READ and WRITE cannot express view without download, and no EGO-style scope may parse as Usher scope. The cost of waiting: a leaked key exposes its holder's full access for the key's life.
 
 Introspection needs Usher's first credential to Keycloak, a basic-auth one able to check anybody's key, since the endpoint requires a bearer token's subject to own the key it checks. The format must be settled before the first key is issued in it, because an unparseable scope makes the whole key unreadable rather than one entry unrecognized. See [API keys](docs/atlas/roadmap/api-keys.md).
 
 **Keys gain a watermark the Controller checks before any lookup** ([decisions.md](design/decisions.md), "The Controller admits each application within a share of its own"), minted by the plugin. Open: how the plugin and the Controller share its MAC keys and rotate them; the date after which an unwatermarked key is refused, and how key holders are told to rotate, since keys are issued for years and junk shaped like an old key costs a lookup until then.
+
+**The exchange's key check meets the key-exchange rules** in [security-workflow.md](design/security-workflow.md), § Emergency access revocation, including their dependency on the service issuing the keys reporting each key's issue time.
 
 ### Move ownership from a single owner to a set
 
@@ -120,10 +122,13 @@ MVP, the flows' "Data Admin" is a system administrator rather than one who admin
 correlation is instance policy rather than an Usher rule. The resource is the study, and "dataset"
 is a looser label used at several levels beneath it.
 
-**Still open: may a system administrator grant data access as an override?** Role assignment,
-deciding who owns or has custody of what, is clearly the system administrator's. Granting a consumer
-access to a dataset is clearly the data-plane roles'. Whether the second is ever reachable as an
-override is unanswered, and the flows say no while this design currently allows it.
+**Decided: a system administrator grants no data access as an override.** On a resource with a
+counted owner, an administrator issues only `submitter` and `owner` grants, and any other role is
+refused with `403` `administratorGrantsNoConsumerAccess`; on one without, an administrator's grant
+of another role is an `orphanedResource` request that another administrator or an owner the resource
+gains decides. See [decisions.md](design/decisions.md) § An administrator's self-grant is approved by
+an owner or another administrator, unless nobody else could, and § The admin role governs who may
+reach what, and reaches data only by granting it to themselves.
 
 **Decouple the ownership cascade from Usher.** The cascade in `design/permissions-model.md` reads as
 Usher behaviour and should read as an instance-supplied policy with a default. The mechanism does
@@ -140,7 +145,7 @@ it is not Keycloak, which holds no grants and knows nothing of an invitation's l
 
 ### Step-up authentication for controlled categories
 
-A second factor for the people with controlled access, which only Usher knows, rather than for everyone. The shape follows RFC 9470, the OAuth step-up challenge: a category is marked as needing a stronger sign-in, and a principal whose token's `acr` falls short has it left out, with the Bridge answering a challenge that names the level. The portal then signs the person in again at that level, and the identity provider's level-of-authentication flow asks for the second factor. Usher reads `acr` alone, as the connector design in [admin-model.md](design/admin-model.md) already expects, and the same mechanism serves the self-grant step-up recorded there. Until it exists, a deployment holding controlled data requires a second factor of everyone, which Overture's Keycloak standard now asks of every password sign-in in the `overture` realm. What the step-up adds is therefore narrower: letting a deployment drop that realm-wide requirement for people without controlled access, and giving a self-grant its re-prompt at the moment of granting, which a second factor at sign-in does not. Not designed: the category's marking, the challenge's form at the Bridge, and how a portal shows a request it can satisfy only after a stronger sign-in.
+A second factor for the people with controlled access, which only Usher knows, rather than for everyone. The shape follows RFC 9470, the OAuth step-up challenge: a category is marked as needing a stronger sign-in, and a principal whose token's `acr` falls short has it left out, with the Bridge answering a challenge that names the level. The portal then signs the person in again at that level, and the identity provider's level-of-authentication flow asks for the second factor. The self-grant's step-up is built on the same reading of `acr`, as [admin-model.md](design/admin-model.md) § Self-grant step-up authentication states. Until the category step-up exists, a deployment holding controlled data requires a second factor of everyone, which Overture's Keycloak standard now asks of every password sign-in in the `overture` realm, so what it adds is letting a deployment drop that realm-wide requirement for people without controlled access. Not designed: the category's marking, the challenge's form at the Bridge, and how a portal shows a request it can satisfy only after a stronger sign-in.
 
 ### Authorization for long-running operations
 
@@ -361,13 +366,12 @@ predefined column of the uploaded data. Where the submitted data already holds a
 column, the value is read from the data instead, so one CSV can mix records of different categories.
 Whether consumers see that column is Arranger's concern.
 
-### Deployment runbook has no home, and three procedures now want one
+### Two procedures still want a standard operating procedure
 
-Three sequences are recorded in design documents and nowhere an operator reads, which means each is a responsibility with no owner. They are not related to each other beyond that, and the absence of a destination is what they have in common.
+Standard operating procedures (SOPs) live in `docs/sops/`, one file per procedure. Two sequences are recorded in design documents and in no SOP, which means each is a responsibility with no owner. They are not related to each other beyond that.
 
-- **Break-glass access.** If every platform administrator is unavailable, recovery is an IdP operation. Overture's own deployment documents it beside its Keycloak configuration: who may run it, and the events it relies on as its audit trail. A deployment of Usher elsewhere has nothing of Usher's to start from. See [admin-model.md](design/admin-model.md).
+- **Break-glass access.** If every platform administrator is unavailable, no role assignment at the identity provider recovers access, since administrator status is Usher's own record and no identity provider role grants it. How an administrator is restored is still open; once the design settles it, its SOP names who may restore one, and how. See [admin-model.md](design/admin-model.md).
 - **Establishing a category.** Define the category, appoint whoever governs it, and only then accept data carrying it. The decision to treat a custodian vacancy as a governance failure rather than a system state depends on this sequence being followed. See [decisions.md](design/decisions.md) § Granting is one function.
-- **Adding a category to a live instance.** Configure the mapping in the ushered application first, then define the category in the Controller, and both before any record carrying it is indexed, since the check compares registrations with what Usher declares and never reads the data. The reverse order withholds each resource offering the category from the catalogues not yet mapping it, the whole resource rather than the affected records, until the application catches up. See [adapter-integration.md](design/adapter-integration.md) § Category dictionary introspection.
 
 A design document that says an operator must do something, without an operator-facing document, has moved the responsibility rather than discharged it.
 
@@ -376,10 +380,6 @@ A design document that says an operator must do something, without an operator-f
 Adapter configuration maps each category to a predicate over its own schema's fields, and the list of categories lives in Usher, so every instance transcribes it into each adapter's configuration by hand. The proposal is an introspection endpoint on the Controller returning the list, reachable only by a Bridge and encrypted to that application's key like an Usher token, so configuration is generated rather than copied. Post-MVP: a convenience only, since the check protecting `unmarked` from an unmapped category runs in the Bridge from the offered categories carried in the payload, from the first release. See [adapter-integration.md](design/adapter-integration.md) § Category dictionary introspection.
 
 It carries names only, since what a category selects is defined per schema and Usher never learns it, so it does not weaken data-agnosticism, and it must not become a route to enumerate resources, grants or principals.
-
-### Adapter integration design
-
-API contract, request/response shapes, and error codes for token exchange, revocation poll, and push subscription. Also: JWE key distribution and payload schema versioning. See `.dev/design/adapter-integration.md`.
 
 ### How an adapter maps resources to an application's data
 
@@ -403,7 +403,7 @@ layer, where the recommendation is Kysely.
 
 High-availability design for stateless Usher instances sharing a policy database as source of truth: replica configuration, and how many push connections a surviving instance must absorb when another fails.
 
-**Container strategy decided (developer, 2026-11-06).** One image on distroless Node 26 with two commands: serving, and the migrate command, which runs before each rollout under the schema migration role, so the Controller's pods never hold that role's password. Local development runs on docker compose, with Keycloak importing a committed dev realm. Health endpoints exist: `/health/live` and `/health/ready`. Built in the Controller's deployability units, whose operator page gives "Deployment runbook has no home" its home. The first deployment target is overture-dev, reached by Arranger once the exchange exists.
+**Container strategy decided (developer, 2026-11-06).** One image on distroless Node 26 with two commands: serving, and the migrate command, which runs before each rollout under the schema migration role, so the Controller's pods never hold that role's password. Local development runs on docker compose, with Keycloak importing a committed dev realm. Health endpoints exist: `/health/live` and `/health/ready`. Built in the Controller's deployability units, with an operator page, `docs/deployment.md`, and standard operating procedures in `docs/sops/`. The first deployment target is overture-dev, reached by Arranger once the exchange exists.
 
 **Asked of the Jenkins pipeline library: build the Controller's image and run its schema migration before each rollout.** The build and runtime contract:
 
@@ -441,7 +441,7 @@ Uniqueness is scoped to the instance (decided 2026-10-20): one id names one stud
 
 The admin self-grant is zero standing privilege under another name: no standing access, a mandatory time limit, a logged event, recorded at `concepts.md`. The pattern matters because the people who will audit this platform already know it, and because standing grants answer "who held access to this data, when, and why" badly.
 
-Three gaps against the full pattern, each real rather than terminological. A request approved by someone else, where ours is self-service; the approval requirement is already scheduled to change. Expiry mandatory on the sensitive path, where `expires_at` exists everywhere and is required only for the self-grant. And zero standing privilege as a stated principle, which holds for administrators and for nobody else, since a curator's grant stands until revoked.
+Three gaps against the full pattern, each real rather than terminological. A request approved by someone else, which an administrator's self-grant on a resource they do not own is, while an owner's self-grant, and the only live administrator's on a resource with no counted owner, stay self-service. Expiry mandatory on the sensitive path, where `expires_at` exists everywhere and is required only for the self-grant. And zero standing privilege as a stated principle, which holds for administrators and for nobody else, since a curator's grant stands until revoked.
 
 One item points the other way and should be weighed as a departure rather than a feature: the post-MVP option letting an organization switch on administrator reads without a grant.
 
@@ -506,7 +506,7 @@ Encrypt the permissions payload with the selected algorithms; embed `generatedAt
 
 ### Revocation system
 
-One notice stream, in positions that follow commit order: a principal's revocation, a category change, the baseline change, a global revocation, and a sign-out relayed from the identity provider. Push channel (SSE or WebSocket) carrying positions as event ids; a poll endpoint returning the notices after a position, answered within a deadline. See [security-workflow.md](design/security-workflow.md) and [schema.md](design/schema.md).
+One notice stream, in positions that follow commit order: a principal's revocation, a category change, the baseline change, a sign-out of everyone, and a sign-out relayed from the identity provider. Push channel (SSE or WebSocket) carrying positions as event ids; a poll endpoint returning the notices after a position, answered within a deadline. See [security-workflow.md](design/security-workflow.md) and [schema.md](design/schema.md).
 
 ### Audit logging
 
@@ -518,15 +518,24 @@ Two parts of this are design prerequisites rather than implementation, and their
 
 Schema implementation and migration tooling. Integrity controls: transactions, foreign key constraints, audit triggers for policy changes.
 
+### Planned operations the Controller answers `501`
+
+The contract lists these operations, and the served documentation shows them marked planned. Each admits its principal as it will once built, then answers `501` `notImplemented` (decided by the developer, 2026-11-24).
+
+- **Resource lifecycle:** updating, suppressing and restoring a resource. Each waits on its unit, which carries the requirements in the next section; the `resource.*` events are already in the catalogue.
+- **The audit log's read, `GET /admin/audit`:** for the management UI's viewer. It waits on that UI's design (§ Implementation: Management UI), which settles what the viewer filters and pages by.
+- **A role's capabilities, `PUT /admin/roles/{roleName}/capabilities`:** waits on the open capability vocabulary (§ Complete permissions model and § Align the permissions model with RABAC), and carries the `role.define` requirement in the next section.
+- **Resource fields, `/admin/resource-fields`:** post-MVP, with § Category dictionary introspection.
+
 ### What the Controller's later units carry
 
 Requirements that surfaced while earlier units were reviewed, held here so each later unit's brief starts from them.
 
-- **EGO import.** It is the first unit to give its transaction a timeout of its own, so it commits a test against a real store showing that timeout, not the store's, is the one applied.
+- **Restoring and suppressing a resource.** Each unit gives its module a constant of the reasons it accepts, with a test holding it equal to the contract's enum on `RestorationRequest` or `SuppressionRequest`, as every other reason field has.
 - **Every unit, for its settings (decided by the developer, 2026-11-18, replacing the rule of 2026-11-09).** A setting lives in the store with a default, may be seeded by the seed file and is changed through the Controller, per [decisions.md](design/decisions.md) § An instance's settings live in its store, and change through the Controller. The Controller reads a setting only once code uses it, and each unit adds its setting's default, its seed entry and its operation in the commit that brings the code using it. A value from elsewhere stays in the Controller's environment: its secrets, how it reaches its store, and the identity provider's identifiers. The grants unit's rate threshold defaults to 10 operations within 60 seconds.
 - **Every unit building a Management API operation.** The contract already lists each operation's `503` codes, from the design. The unit checks that list against what its code can answer, and corrects whichever is wrong.
 - **A contract test, once the exchange has landed.** Every `$ref` in `openapi.json` resolves, and every code an implemented route can answer appears among its responses, so the contract and the code cannot drift apart unnoticed.
-- **The Management API contract in plain language (decided by the developer, 2026-11-20).** Every endpoint group reads as the nominations now do: it addresses the caller as "you", lists its checks in the order the code makes them, and explains each term a reader without the code would not know. Each path is checked for one form, a noun where the request passes an item in its body, such as `/decisions`. A `POST` passing nothing reads as an action rather than an item, and each one found goes to the developer to decide.
+- **The Management API contract in plain language (decided by the developer, 2026-11-20).** Every endpoint group reads as the nominations now do: it addresses the principal as "you", lists its checks in the order the code makes them, and explains each term a reader without the code would not know. Each path is checked for one form, a noun where the request passes an item in its body, such as `/decisions`. A `POST` passing nothing reads as an action rather than an item, and each one found goes to the developer to decide.
 - **Back-channel logout.** The identity provider calls it, so it follows OIDC Back-Channel Logout: a failed logout answers `400`, carrying `storeUnavailable`, `outcomeUnknown` or `identityProviderUnavailable` in its problem body, and a token naming an audience outside the configured list is refused.
 - **`role.define`.** It refuses a role carrying any `custodianship.*` capability while the self-appointment hole stands, per [permissions-model.md](design/permissions-model.md).
 - **Valkey, optional, after alpha.1 (decided by the developer, 2026-11-18).** The Controller answers correctly without it, so a deployment from scratch needs none and one can add it when it wants the speed. Once added, it carries the shared payload cache and the wake-ups that tell every Controller instance of a new notice at once, rather than at its next reread of the store. Its connection takes its password from a variable of its own, never from inside its URL, as the store's does from `USHER_DATABASE_PASSWORD`, and a URL carrying a password is refused. Its audit test checks that a reissue from the cached payload records the cached `generatedAt`, and runs only with Valkey configured, so the Controller without it stays tested as it runs.
@@ -535,37 +544,72 @@ Requirements that surfaced while earlier units were reviewed, held here so each 
 - **The log stream, in whichever unit next changes it.** It holds a bounded amount for a sink that falls behind, so a slow sink cannot grow the process's memory without limit. What the stream does at that bound is decided with the unit. If it refuses further lines, that counts as a failed write and takes liveness down.
 - **Service accounts, decided (developer, 2026-11-09 and 2026-11-16).** A service account's permissions are held against its registered subject, which the identity provider's user lookup confirms as a service-account user at registration; where no lookup can say, the registration is recorded as unconfirmed at `warning`. Removing a registration sends a principal's revocation. No claim grants anything, and the signs of a service account only refuse, as the Management API already does. At the exchange a service account holds the baseline and its own grants; until this unit, the exchange refuses its token outright. See [admin-model.md](design/admin-model.md) § Service accounts.
 - **Admin membership, its first slice (decided by the developer, 2026-11-15 and 2026-11-16), built for the first release.** Per [decisions.md](design/decisions.md) § Usher keeps its own admins, and a first user only nominates the first: Usher's list of admins; the first user, marked by the realm role `usher-first-user`, recorded as a base user and nominating the first admin; the nominee's answer, an acceptance recorded at `critical`; every Management API operation answering `403` until then, but the five routes appointing the first admin; and admin status read from the list rather than the token. The realm role and the Controller's settings change with it, once.
-- **Admin membership, after the first release.** Admins nominating and removing admins, recovery when no admin can sign in, an admin owning a resource they registered, and adding grants from a list of email addresses, each a forward migration. Recovery is a command in the Controller's image, run once like the schema migration command with no particular pipeline required, and its standard procedure goes in docs/deployment.md § Break-glass access for any platform. Removing an admin reads admin status inside the operation's own transaction: the first slice reads it before the transaction, which holds only while no admin is ever removed. A refused nomination records the nominee it named wherever the body was read.
+- **Admin membership, after the first release.** Recovery when no admin can sign in, an admin owning a resource they registered, and adding grants from a list of email addresses, each a forward migration. Recovery is a command in the Controller's image, run once like the schema migration command with no particular pipeline required, and its standard procedure goes in docs/deployment.md § Break-glass access for any platform.
 - **A second admin's approval, optional and off by default (decided by the developer, 2026-11-18).** An instance with more than one admin can require that a change to the grant rules takes effect only once a second admin approves it, restoring the review a deployment gave before settings moved into the store. Off by default, since many instances have one admin. One setting may also cover an owner grant made by an admin. Once on, turning it off itself needs a second admin's approval, so one admin cannot switch it off and then change the rules alone.
-- **The rollback guard, before the Controller's first versioned release (decided by the developer, 2026-11-16).** Per [decisions.md](design/decisions.md) § A release that cannot honour a recorded restriction does not serve: each migration declares whether it records a restriction, with its sentence, and the runner records both; the Controller refuses to start, and stops reporting ready, on a database holding such a migration it does not know; and the forced-rollback command runs once from the image, as the migration command does, with no particular pipeline required and its procedure in docs/deployment.md for any platform, recording at `critical`. Every existing migration recording a restriction declares it, the sign-out records among them.
+- **The rollback guard, before the Controller's first versioned release (decided by the developer, 2026-11-16).** Per [decisions.md](design/decisions.md) § A release that cannot honour a recorded restriction does not serve: each migration declares whether it records a restriction, with its sentence, and the runner records both; the Controller refuses to start, and stops reporting ready, on a database holding such a migration it does not know; and the forced-rollback command runs once from the image, as the migration command does, with no particular pipeline required and its procedure in docs/deployment.md for any platform, recording at `critical`. Every existing migration recording a restriction declares it, the sign-out records among them. Migration 0015 records a restriction, since a release before it reads a removed administrator as an administrator, and declares it once the declaration exists.
 - **Unconfirmed service-account registrations, to tighten.** Where no user lookup can confirm a subject, an administrator's typed subject is trusted and only recorded. Find a way to confirm it without the lookup; one candidate takes the subject from a verified token issued to the client rather than from typed text.
 
 ---
+
+### Who triggers an application key rotation, and how often
+
+A key is rotated by issuing a second one while the first stays live. What is not settled is who
+triggers a rotation, the key-encryption key's included, how often, and how an administrator sees that
+an old key has stopped being used: `confirmed_at` marks the first replica to use a key, never the
+last. The answer probably belongs in an SOP once ruled. See
+[adapter-integration.md](design/adapter-integration.md) § Decryption key distribution.
+
+### Unbuilt parts of partly built design sections
+
+Each section here is built and tested for its main rule, and carries a part still to build:
+
+- An invitation for an address no account holds yet, kept until an account claims it:
+  [decisions.md](design/decisions.md) § An invitation binds only to an account holding the invited
+  address, verified.
+- Recording the client, `azp`, as the actor of a delegated request, and the section's two "Decide"
+  items: [delegated-access.md](design/delegated-access.md) § The rules.
+- A runtime assertion that effective access never exceeds what a role confers:
+  [decisions.md](design/decisions.md) § Effective access is a ceiling narrowed by grants.
+
+Once Arranger's `feat/usher-adapter` is squash-merged, the `external` rows of the
+[design traceability list](docs/design-traceability.md), pinned to its commit `fa6a01cd`, are
+repointed to the same tests on Arranger's `main`.
+
+### Who may read a grant's governance side
+
+A grant's governance side, who granted it and when, is itself an access decision, and no mechanism
+decides it yet; it waits on custodian scoping. See [permissions-model.md](design/permissions-model.md).
+
+### Profile view
+
+A researcher's own view of their access: the profile page, what is in it for the MVP, what is left out
+deliberately, and its open questions. The Controller's read, `GET /admin/me/grants`, exists. See
+[profile-view.md](design/profile-view.md).
 
 ## Implementation: Integration
 
 ### `@overture-stack/usher-types`
 
-Types and runtime validators shared by the Controller, the Bridge and adapters: the permissions payload, the enforcement result, the request's access value and the notices. Lives in `modules/types`. Built and tested on the Bridge's branch, awaiting review; unpublished.
+Types and runtime validators shared by the Controller, the Bridge and adapters: the permissions payload, the enforcement result, the request's access value and the notices. Lives in `modules/types`. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` and `0.0.1-beta.2`, with `rc` on `0.0.1-beta.2`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
 
 ### `@overture-stack/usher-bridge--express`
 
-Shared library embedded in every ushered application: the authenticated token exchange, decryption, rendering, the caches, the notice stream by poll and push, and the degraded modes. Lives in `modules/bridge--express`, with its core free of Express so a Bridge for another framework can reuse it. Published as `0.0.0-alpha.1`.
+Shared library embedded in every ushered application: the authenticated token exchange, decryption, rendering, the caches, the notice stream by poll and push, and the degraded modes. Lives in `modules/bridge--express`, with its core free of Express so a Bridge for another framework can reuse it. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` and `0.0.1-beta.2`, with `rc` on `0.0.1-beta.2`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
 
 **A testing entry point, before Arranger's adapter merges (decided by the developer, 2026-11-20).** A consumer's tests mount the real Express layer over a stand-in core through `createUsherMiddleware(core: LayerCore)`, and reach the core's degraded states, `uncertain` and a failed exchange, only by copying what the core computes in them, since the real core reaches them only by failing against a Controller. The package gains a testing entry point that builds those outcomes with the core's own functions, so each consumer imports them and no copy drifts from the core. Arranger's adapter tests are its first consumer.
 
 ### First publish of the two packages
 
-Until then, a consumer tests against tarballs from `pnpm pack`, which rewrites `workspace:` ranges and applies the publish-time exports, never against a committed local path. Publishing becomes necessary when an adapter that depends on the packages is to merge, since its CI must resolve them, and it runs through Jenkins. Arranger's adapter is built and reviewed and merges only once both packages are published, so the first publish is its last step. Also before the first publish: lifting `private: true` from both packages, the publishing-integrity choice, the packaging checks waiting for CI in `tech-debt.md`, and real versions, since the packed Bridge's peer range on `usher-types` reads `^0.0.0`, which only `0.0.0` satisfies. Pre-releases are `0.0.1-beta.N` under the `next` dist-tag, and main keeps `0.0.0-dev` (developer, 2026-11-03).
+Until then, a consumer tests against tarballs from `pnpm pack`, which rewrites `workspace:` ranges and applies the publish-time exports, never against a committed local path. Publishing becomes necessary when an adapter that depends on the packages is to merge, since its CI must resolve them, and it runs through Jenkins. Arranger's adapter is built and reviewed and merges only once both packages are published, so the first publish is its last step. Also before the first publish: lifting `private: true` from both packages, the publishing-integrity choice, the packaging checks waiting for CI in `tech-debt.md`, and real versions, since the packed Bridge's peer range on `usher-types` reads `^0.0.0`, which only `0.0.0` satisfies. Pre-releases are `0.0.1-beta.N` under the `next` dist-tag, and main keeps `0.0.0-dev` (developer, 2026-11-03); the dist-tags part is superseded by the rule of 2026-11-13 that dist-tags follow the branch, below.
 
 - The first publish is `0.0.0-alpha.1` under the `rc` dist-tag, for the initial overture-dev deployment alone (developer, 2026-11-13).
 - The review of both packages and the publishing-integrity choice come when the packages move off beta into `0.0.1` proper, so betas publish before that review (developer, 2026-11-13).
-- Betas, `0.0.1-beta.N` under `next`, follow once that deployment is stable. No further `0.0.0` prerelease is published: npm created a placeholder, `0.0.0-stage`, with each package's first publish, and it sorts above every `0.0.0-alpha`, so a caret range on one picks the placeholder. npm creates the same placeholder for every new package, so a package added later, such as a Bridge for another framework, publishes first at `0.0.1` or later. npm refuses its owners' deprecation of the placeholder; whether it can be removed later, or goes by itself, is open.
+- Betas, `0.0.1-beta.N`, under the dist-tag their branch gives, follow once that deployment is stable. No further `0.0.0` prerelease is published: npm created a placeholder, `0.0.0-stage`, with each package's first publish, and it sorts above every `0.0.0-alpha`, so a caret range on one picks the placeholder. npm creates the same placeholder for every new package, so a package added later, such as a Bridge for another framework, publishes first at `0.0.1` or later. npm refuses its owners' deprecation of the placeholder; whether it can be removed later, or goes by itself, is open.
 - Dist-tags follow the branch: `next` from main, `rc` from `release-test`, `latest` from `release` (developer, 2026-11-13). The pipeline publishes from `release-test` and `release` today. Publishing from main under `next` needs the pipeline to publish there too, with a version scheme for main's builds, since main keeps `0.0.0-dev`.
 
-### Licence for Usher's packages, with their v1 releases
+### Licence for Usher's packages
 
-Defined when the packages reach v1, as part of the MVP launch (developer, 2026-11-03). Pre-releases publish without one, as `"license": "UNLICENSED"` (developer, 2026-11-03).
+Usher and every package it publishes are licensed `AGPL-3.0-or-later`, pre-releases included, as Arranger and Lyric are (developer, 2026-12-01).
 
 ### `@overture-stack/arranger-usher-adapter`
 
@@ -579,7 +623,29 @@ The Lyric adapter and others, each applying the Bridge's enforcement results in 
 
 ## Implementation: Management UI
 
-Design not yet started; see `.dev/design/management-ui.md`. High-level scope: resource, role, and category management; assigning roles and grants; emergency revocation; audit log viewer.
+MVP (developer, 2026-11-26). The management UI lives in this repository as a module exported as a reusable package, `@overture-stack/usher-management-ui` in `modules/management-ui` (developer, 2026-12-01), imported by both Stage and the iMicroSeq portal. It starts by absorbing the iMicroSeq portal's "Manage Studies" page, in `virusseq/portal-ui`, generalized to Usher's vocabulary, with the labels it displays configured per instance; theming comes later. It is TypeScript, shadcn on Base UI (shadcn's default primitives since July 2026), Vite in library mode and TanStack Table, following the patterns of Lyric's UI package, with Arranger's components as the reference for the table's API and directory structure. It supports React 18 and 19, using TanStack Table 9, which needs React 18 or later; both consumers run React 17 and Next.js 12 today, and each moves to React 18 on its current Next.js major before mounting the package. It calls the Management API only through one host-injected function. The first slice is the Manage Studies port: studies, the people holding grants on them, and adding or removing one (developer, 2026-12-01). Stage's consumer-side requirements are in the Stage repository at `.dev/docs/usher/access-management-ui.md`, and the package's design goes in `.dev/design/management-ui.md`. High-level scope: resource, role, and category management; assigning roles and grants; emergency revocation; audit log viewer.
+
+### The alpha and the work after it (MVP)
+
+The first publish, `0.0.1-alpha.1`, carries the first slice on Base UI and Tailwind alone, so Stage can import it and testing can start (developer, 2026-12-01). The host passes the roles a grant may give to the package's provider. The work after the alpha:
+
+- **shadcn's components**, the package's planned primitives, with their class-variance helper and the `cn` package merging the package's prefixed utilities.
+- **TanStack Table 9** for the grant and resource tables, in place of the alpha's plain table, once they sort or choose columns.
+- **An expiry field** on the grant form, sending a grant's `expiresAt`.
+- **Several categories in one grant request**, as `categories` allows, where the alpha's form takes one.
+- **Links through the host's router**, where the alpha's plain `href`s load a full page.
+- **A step-up's explanation** fuller than the alpha's one message, such as why the change needs it.
+- **`GET /admin/roles`**, listing the instance's roles, so the package reads them from the Management API rather than from its host.
+
+### Accepting a grant in plain language (MVP)
+
+Accepting a grant shows a summary, such as "<granter> invited you to join <study> as <role>, which lets you A, B and C", in place of the raw capability list. What the holder accepts is still recorded exactly, as the capability names. It needs a plain-language description for each capability, since today's are null and some display names repeat ("create" for both `grant.create` and `invitation.create`), and a short summary for each role.
+
+The answer is grouped: one answer covers every grant a single call created, so "join <study> as <role>" is accepted once, and each grant still records exactly the capabilities accepted. A multi-category self-grant's owner notifications are grouped the same way.
+
+### Handling a step-up refusal on every call (MVP)
+
+The package handles `401` `stepUpRequired` on every Management API call it makes, not only on self-grants. It reads the `WWW-Authenticate` challenge, signs the person in again at the level named by the challenge, and retries the call once. Any operation can then come to require a recent step-up without a change to the package.
 
 ---
 
@@ -619,6 +685,21 @@ rather than discovered in integration testing.
 
 ---
 
+### Tests for built sections without one
+
+Each design section here is built and has no test yet. Each needs one, or a ruling that it states a
+principle no test can check, which makes it `context` in the
+[design traceability list](docs/design-traceability.md).
+
+- [decisions.md](design/decisions.md) § Decrypted permissions never leave the service that
+  decrypted them
+- [decisions.md](design/decisions.md) § Usher is data-agnostic
+- [decisions.md](design/decisions.md) § "Study" and other domain terms are instance vocabulary
+- [security-workflow.md](design/security-workflow.md) § What the receiving service must not do with
+  it
+- [audit-events.md](design/audit-events.md) § Events and the permissions that produce them
+- [security-threat-model.md](design/security-threat-model.md) § A03: Software Supply Chain Failures
+
 ## Documentation
 
 ### Docs-tier gaps (blocked on prior design)
@@ -640,6 +721,18 @@ Consumer-facing companion to `admin-model.md` and `management-ui.md`; must cover
 ---
 
 ## Future scope
+
+### Overlay and principal-relative categories (post-MVP)
+
+A category that overlays rather than partitions, leaving `unmarked` as it is, and a
+principal-relative category such as `own`, whose records differ for each principal asking. See
+[decisions.md](design/decisions.md) § A category either partitions or overlays, and only the first
+decides what `unmarked` covers.
+
+### Tamper-evident audit storage (post-MVP)
+
+A write-once store and hash chaining for the audit log, recommended and not required for the first
+release. See [admin-model.md](design/admin-model.md).
 
 ### DACO-style access approval workflows
 

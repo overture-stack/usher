@@ -11,7 +11,10 @@ import { CommitUnconfirmed } from '../storeTimeout/index.js';
 import type { TokenClaims, TokenVerification } from '../identityProvider/index.js';
 import { EXCESSIVE_LIFETIME, MISSING_ISSUED_AT, type StoredRefusal } from '../signInTokens/index.js';
 import { createWindowedRefusals, type WindowedRefusals } from '../windowedRefusals/index.js';
-import { managementRoute, STORE_FAILED } from './managementRoute.js';
+import { admittedAdministrator, AdministratorStatusWithdrawn } from './administratorAuthority.js';
+import { STEP_UP_REQUIRED } from './judgeStepUp.js';
+import { managementRoute, STORE_FAILED, UNEXPECTED_FAILURE } from './managementRoute.js';
+import { OperationDefect } from './operationDefect.js';
 import { BODY_LIMIT_BYTES } from './problems.js';
 import { refusalTallyEvent } from './refusalTallyEvent.js';
 import { readTextMembers } from './requestBody.js';
@@ -105,8 +108,10 @@ type OperationDepartures = Partial<
 		| 'administratorOnly'
 		| 'beforeFirstAdministrator'
 		| 'body'
+		| 'bodyLimitBytes'
 		| 'event'
 		| 'firstUserOnly'
+		| 'firstUserUntilAdministrator'
 		| 'method'
 		| 'readInput'
 		| 'takesQuery'
@@ -654,10 +659,10 @@ suite('admitting a request to a management operation', () => {
 		shown.forEach((answer) => assert.deepEqual(answer, shown[0]));
 	});
 
-	test('records a revoked principal, a platform revocation or a session signed out as managementToken.refusal naming the subject, and answers a store that cannot say 503 with a line', async (context) => {
+	test('records a revoked principal, a sign-out of everyone or a session signed out as managementToken.refusal naming the subject, and answers a store that cannot say 503 with a line', async (context) => {
 		const refusals: (StoredRefusal | Error)[] = [
 			'revokedPrincipal',
-			'revokedPlatform',
+			'signedOutEveryone',
 			'signedOutSession',
 			Object.assign(new Error('the store is down'), { code: 'ECONNREFUSED' }),
 		];
@@ -692,7 +697,7 @@ suite('admitting a request to a management operation', () => {
 			]),
 			[
 				[{ type: 'anonymous' }, 'managementToken.refusal', 'revokedPrincipal', 'subject-ana'],
-				[{ type: 'anonymous' }, 'managementToken.refusal', 'revokedPlatform', 'subject-ana'],
+				[{ type: 'anonymous' }, 'managementToken.refusal', 'signedOutEveryone', 'subject-ana'],
 				[{ type: 'anonymous' }, 'managementToken.refusal', 'signedOutSession', 'subject-ana'],
 			],
 		);
@@ -865,6 +870,26 @@ suite("a management operation's refusals, as its own event records them", () => 
 		assert.deepEqual(stand.ran, []);
 	});
 
+	test("reads a body up to an operation's own limit, refusing one past it 413 naming that limit, recorded denied", async (context) => {
+		const stand = await standUp(context, {
+			departures: { bodyLimitBytes: 2 * BODY_LIMIT_BYTES },
+			verifications: ADMIN,
+		});
+		const titled = (length: number) => `{"title":"${'x'.repeat(length)}"}`;
+
+		const within = await post(stand, { body: titled(BODY_LIMIT_BYTES + 1) });
+		const past = await post(stand, { body: titled(2 * BODY_LIMIT_BYTES) });
+
+		assert.notEqual(within.statusCode, 413);
+		assert.equal(past.statusCode, 413);
+		assert.equal(codeOf(past), 'bodyTooLarge');
+		assert.match(String(JSON.parse(past.body).detail), new RegExp(String(2 * BODY_LIMIT_BYTES), 'u'));
+		assert.deepEqual(
+			deniedFor(stand).map(({ data }) => data['reason']),
+			['bodyTooLarge'],
+		);
+	});
+
 	test('refuses a path parameter holding text that cannot be stored 400 unrepresentableText before the query and the body, recording it denied naming nothing, and never reads what it names, for a refusal of authority either', async (context) => {
 		const looked: Readonly<Record<string, string>>[] = [];
 		const stand = await standUp(context, {
@@ -946,6 +971,26 @@ suite("a management operation's refusals, as its own event records them", () => 
 				},
 				{ reason: 'shelfFull', result: 'denied', sourceIp: '127.0.0.1' },
 			],
+		);
+	});
+
+	test('answers a refusal naming a challenge with that challenge in WWW-Authenticate, recording it as denied', async (context) => {
+		const challenge = 'Bearer error="insufficient_user_authentication", acr_values="confirmation", max_age=300';
+		const stand = await standUp(context, {
+			outcome: async () => ({ challenge, kind: 'refused', problem: STEP_UP_REQUIRED(300) }),
+			verifications: ADMIN,
+		});
+
+		const answer = await post(stand);
+
+		assert.deepEqual(
+			[answer.statusCode, codeOf(answer), answer.headers['www-authenticate']],
+			[401, 'stepUpRequired', challenge],
+		);
+		assert.equal(answer.body.includes('insufficient_user_authentication'), false);
+		assert.deepEqual(
+			deniedFor(stand).map(({ data }) => data['reason']),
+			['stepUpRequired'],
 		);
 	});
 
@@ -1088,6 +1133,36 @@ suite("a management operation's refusals, as its own event records them", () => 
 						shelfId: 'shelf-1',
 						sourceIp: '127.0.0.1',
 					},
+					severity: 'error',
+				},
+			],
+		);
+	});
+
+	test('answers a defect the operation throws 500 internalError, with a line naming it and the event recorded failed at error', async (context) => {
+		const stand = await standUp(context, {
+			outcome: async () => {
+				throw new OperationDefect('a step was given less than an earlier one promised it');
+			},
+			verifications: ADMIN,
+		});
+
+		const answer = await post(stand);
+
+		assert.equal(answer.statusCode, 500);
+		assert.equal(codeOf(answer), 'internalError');
+		assert.equal(answer.body.includes('promised'), false);
+		assert.deepEqual(stand.lines, [
+			{
+				fields: { error: 'OperationDefect', method: 'POST', route: ROUTE },
+				message: UNEXPECTED_FAILURE,
+			},
+		]);
+		assert.deepEqual(
+			stand.recorded.map(({ event }) => ({ data: event.data, severity: event.severity })),
+			[
+				{
+					data: { reason: 'internalError', result: 'failed', shelfId: 'shelf-1', sourceIp: '127.0.0.1' },
 					severity: 'error',
 				},
 			],
@@ -1435,11 +1510,49 @@ suite("a management operation's admin status and its first administrator", () =>
 			{
 				administrator: false,
 				firstUser: true,
+				signIn: {},
 				subject: 'subject-ana',
 				tokenLifetimeSeconds: 310,
 				type: 'human',
 			},
 		]);
+	});
+
+	test('admits the first user alone while no administrator has accepted, and an administrator alone once one has, for an operation taking firstUserUntilAdministrator', async (context) => {
+		const ADMINISTRATOR_NOT_FIRST = async (): Promise<AdministratorStatus> => ({
+			administrator: false,
+			anyAdministrator: true,
+		});
+		const departures = {
+			administratorOnly: false,
+			beforeFirstAdministrator: true,
+			firstUserUntilAdministrator: true,
+		};
+		const verifications = {
+			...ADMIN,
+			first: verified({ realm_access: { roles: ['usher-first-user'] } }),
+		};
+		const answers = await Promise.all(
+			[
+				{ administrators: NO_ADMINISTRATOR, token: 'first' },
+				{ administrators: NO_ADMINISTRATOR, token: 'admin' },
+				{ administrators: ANA_ADMINISTERS, token: 'admin' },
+				{ administrators: ADMINISTRATOR_NOT_FIRST, token: 'first' },
+			].map(async ({ administrators, token }) => {
+				const stand = await standUp(context, { administrators, departures, verifications });
+				return post(stand, { token });
+			}),
+		);
+
+		assert.deepEqual(
+			answers.map((answer) => [answer.statusCode, codeOf(answer)]),
+			[
+				[201, undefined],
+				[403, 'notFirstUser'],
+				[201, undefined],
+				[403, 'administratorOnly'],
+			],
+		);
 	});
 
 	test('answers a store that cannot read admin status 503 storeUnavailable with a line naming its code, recording nothing and running nothing', async (context) => {
@@ -1463,6 +1576,53 @@ suite("a management operation's admin status and its first administrator", () =>
 		]);
 		assert.deepEqual(stand.recorded, []);
 		assert.deepEqual(stand.ran, []);
+	});
+});
+
+// A store reader that records each statement sent to it, answering the administrator status reading
+// with whether the identity is an administrator, and every other statement with no rows.
+
+suite("a management operation's change under the administrator its request was admitted as", () => {
+	test('answers 403 administratorOnly and records the refusal, for an administrator whose status its change finds withdrawn, running the change with the identity admitted in scope', async (context) => {
+		const seen: unknown[] = [];
+		const stand = await standUp(context, {
+			outcome: async () => {
+				seen.push(admittedAdministrator());
+				throw new AdministratorStatusWithdrawn();
+			},
+			verifications: ADMIN,
+		});
+
+		const answer = await post(stand);
+
+		assert.deepEqual([answer.statusCode, codeOf(answer)], [403, 'administratorOnly']);
+		assert.deepEqual(seen, [{ issuer: ISSUER, subject: 'subject-ana' }]);
+		assert.deepEqual(
+			stand.recorded.map(({ event }) => [event.data['reason'], event.data['result']]),
+			[['administratorOnly', 'denied']],
+		);
+		assert.deepEqual(stand.lines, []);
+	});
+
+	test('runs a change for a principal who is no administrator with no identity in scope', async (context) => {
+		const seen: unknown[] = [];
+		const stand = await standUp(context, {
+			administrators: async ({ subject }) => ({
+				administrator: subject === 'subject-ana',
+				anyAdministrator: true,
+			}),
+			departures: { administratorOnly: false },
+			outcome: async () => {
+				seen.push(admittedAdministrator());
+				return { body: { shelved: true }, forbidsStoring: false, kind: 'answered', status: 201 };
+			},
+			verifications: { reader: verified({ sub: 'subject-bo' }) },
+		});
+
+		const answer = await post(stand, { token: 'reader' });
+
+		assert.equal(answer.statusCode, 201);
+		assert.deepEqual(seen, [undefined]);
 	});
 });
 
@@ -1602,6 +1762,7 @@ suite('a management operation taking a query, or answering with no content', () 
 				principal: {
 					administrator: true,
 					firstUser: false,
+					signIn: {},
 					subject: 'subject-ana',
 					tokenLifetimeSeconds: 310,
 					type: 'human',

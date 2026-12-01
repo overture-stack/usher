@@ -38,11 +38,12 @@ import {
 	SYSTEM_ACTOR,
 } from '../harness/policy.js';
 
-// The database tests' own support (#207). Every table, column and stored form it relies on comes from
+// The database tests' own support. Every table, column and stored form it relies on comes from
 // policy.ts.
 
 const {
 	administrators,
+	administratorRemovals,
 	applicationKeys,
 	applicationResources,
 	applications,
@@ -653,6 +654,7 @@ export const grantRow = ({
 	[grants.columns.grantedBy]: grantedBy,
 	[grants.columns.holderGroupId]: holderGroupId ?? null,
 	[grants.columns.holderUserId]: holderUserId ?? null,
+	[grants.columns.origin]: 'managementApi',
 	[grants.columns.recordCategoryId]: recordCategoryId ?? null,
 	[grants.columns.resourceId]: resourceId,
 	[grants.columns.revokedAt]: revoked?.at ?? null,
@@ -724,6 +726,7 @@ export const decisionRow = ({
 	[grantDecisions.columns.decidedAt]: decidedAt,
 	[grantDecisions.columns.decision]: decision,
 	[grantDecisions.columns.grantId]: grantId,
+	[grantDecisions.columns.origin]: 'managementApi',
 	[grantDecisions.columns.userId]: userId,
 });
 
@@ -746,7 +749,7 @@ export const revocationRow = ({
 }): Row => ({
 	[principalRevocations.columns.liftedAt]: lifted?.at ?? null,
 	[principalRevocations.columns.liftedBy]: lifted?.by ?? null,
-	[principalRevocations.columns.reason]: 'account reported compromised',
+	[principalRevocations.columns.reason]: 'credentialCompromise',
 	[principalRevocations.columns.revokedAt]: revokedAt,
 	[principalRevocations.columns.revokedBy]: revokedBy,
 	[principalRevocations.columns.userId]: userId,
@@ -935,10 +938,10 @@ export const BASELINE_NOTICE: NoticeContent = Object.freeze({
 	kind: 'baseline',
 });
 
-/** A global notice's content. */
-export const GLOBAL_NOTICE: NoticeContent = Object.freeze({
+/** A signOutEveryone notice's content. */
+export const SIGN_OUT_EVERYONE_NOTICE: NoticeContent = Object.freeze({
 	...nothingNamed,
-	kind: 'global',
+	kind: 'signOutEveryone',
 });
 
 /**
@@ -1204,11 +1207,12 @@ export type LaterOperation = 'delete' | 'update';
  * The operations on a table the store may refuse even to its owner, because the design keeps that
  * history: grants are revoked, never deleted; decisions and nominations are append-only; a
  * revocation is lifted, never deleted; an application key may be kept once revoked, as its issue
- * and revocation are; and an administrator is never deleted. Every other operation a kit makes must
+ * and revocation are; an administrator is never deleted, and a removal of one is kept as written. Every other operation a kit makes must
  * be accepted.
  */
 export const HISTORY_KEPT: Readonly<Record<string, readonly LaterOperation[]>> = Object.freeze({
 	[administrators.name]: ['delete'],
+	[administratorRemovals.name]: ['delete', 'update'],
 	[applicationKeys.name]: ['delete'],
 	[grantDecisions.name]: ['delete', 'update'],
 	[grants.name]: ['delete'],
@@ -1228,9 +1232,9 @@ export const mayKeepHistory = (table: NamedTable, operation: LaterOperation): bo
 	Object.entries(HISTORY_KEPT).some(([name, operations]) => name === table.name && operations.includes(operation));
 
 /**
- * The tables raising the policy generation (R6) on every change: the policy tables named by #207 Q3,
- * with `applications` left out, and without `application_keys` (ruled), since neither changes what a
- * token holds.
+ * The tables raising the policy generation (`.dev/design/schema.md` § The change record) on every
+ * change: the policy tables it names, with `applications` left out, and without `application_keys`
+ * (ruled), since neither changes what a token holds.
  */
 export const POLICY_GENERATION_TABLES: readonly NamedTable[] = Object.freeze([
 	applicationResources,
@@ -1258,6 +1262,7 @@ export const POLICY_GENERATION_TABLES: readonly NamedTable[] = Object.freeze([
  */
 export const CHANGE_RECORDED_TABLES: readonly NamedTable[] = Object.freeze([
 	administrators,
+	administratorRemovals,
 	applicationKeys,
 	applicationResources,
 	applications,
@@ -1311,7 +1316,34 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 	const cyNominated = randomUUID();
 	const declinedNomination = randomUUID();
 	const revokedNomination = randomUUID();
+	const removedNomination = randomUUID();
 	return [
+		{
+			delete: statement(
+				`DELETE FROM ${qualified(administratorRemovals)} WHERE ${administratorRemovals.columns.nominationId} = $1`,
+				[removedNomination],
+			),
+			insert: statement(
+				`INSERT INTO ${qualified(administratorRemovals)} (${administratorRemovals.columns.nominationId}, ${administratorRemovals.columns.removedAt}, ${administratorRemovals.columns.removedBy}) VALUES ($1, now(), $2)`,
+				[removedNomination, user('ana')],
+			),
+			prepare: [
+				statement(
+					`INSERT INTO ${qualified(nominations)} (${nominations.columns.id}, ${nominations.columns.nominatedAt}, ${nominations.columns.nominatedBy}, ${nominations.columns.nomineeId}) VALUES ($1, now(), $2, $3)`,
+					[removedNomination, steward, user('cy')],
+				),
+				statement(
+					`INSERT INTO ${qualified(administrators)} (${administrators.columns.acceptedAt}, ${administrators.columns.nominationId}, ${administrators.columns.userId}) VALUES (now(), $1, $2)`,
+					[removedNomination, user('cy')],
+				),
+			],
+			table: administratorRemovals,
+			update: statement(
+				`UPDATE ${qualified(administratorRemovals)} SET ${administratorRemovals.columns.removedAt} = ${administratorRemovals.columns.removedAt} + interval '1 second' WHERE ${administratorRemovals.columns.nominationId} = $1`,
+				[removedNomination],
+			),
+			updateMovesKey: false,
+		},
 		{
 			delete: statement(`DELETE FROM ${qualified(administrators)} WHERE ${administrators.columns.userId} = $1`, [
 				user('ana'),
@@ -1414,7 +1446,7 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 				[user('ana')],
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(grantDecisions)} (${grantDecisions.columns.capabilities}, ${grantDecisions.columns.decidedAt}, ${grantDecisions.columns.decision}, ${grantDecisions.columns.grantId}, ${grantDecisions.columns.userId}) VALUES ('{record.count,record.export,record.view}', now(), 'declined', $1, $2)`,
+				`INSERT INTO ${qualified(grantDecisions)} (${grantDecisions.columns.capabilities}, ${grantDecisions.columns.decidedAt}, ${grantDecisions.columns.decision}, ${grantDecisions.columns.grantId}, ${grantDecisions.columns.origin}, ${grantDecisions.columns.userId}) VALUES ('{record.count,record.export,record.view}', now(), 'declined', $1, 'managementApi', $2)`,
 				[seededId(seeded.grants, 'anaViews'), user('ana')],
 			),
 			prepare: [],
@@ -1431,7 +1463,7 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 				[user('cy'), resource('STUDY-A1')],
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(grants)} (${grants.columns.grantedAt}, ${grants.columns.grantedBy}, ${grants.columns.holderUserId}, ${grants.columns.recordCategoryId}, ${grants.columns.resourceId}, ${grants.columns.roleId}) VALUES (now(), $1, $2, $3, $4, $5)`,
+				`INSERT INTO ${qualified(grants)} (${grants.columns.grantedAt}, ${grants.columns.grantedBy}, ${grants.columns.holderUserId}, ${grants.columns.origin}, ${grants.columns.recordCategoryId}, ${grants.columns.resourceId}, ${grants.columns.roleId}) VALUES (now(), $1, $2, 'managementApi', $3, $4, $5)`,
 				[steward, user('cy'), category('controlled'), resource('STUDY-A1'), role('viewer')],
 			),
 			prepare: [],
@@ -1543,7 +1575,7 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 				[user('cy')],
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(principalRevocations)} (${principalRevocations.columns.reason}, ${principalRevocations.columns.revokedAt}, ${principalRevocations.columns.revokedBy}, ${principalRevocations.columns.userId}) VALUES ('account reported compromised', now(), $1, $2)`,
+				`INSERT INTO ${qualified(principalRevocations)} (${principalRevocations.columns.reason}, ${principalRevocations.columns.revokedAt}, ${principalRevocations.columns.revokedBy}, ${principalRevocations.columns.userId}) VALUES ('credentialCompromise', now(), $1, $2)`,
 				[steward, user('cy')],
 			),
 			prepare: [],
@@ -1689,14 +1721,17 @@ type ColumnShapes<Table extends keyof PolicyTables> = Readonly<
 
 /**
  * The type and nullability of every column `schema.md` names, as the rulings adjust it:
- * `resources.external_id` (O16, #207 Q5), its retirement (#320 B), the capabilities' plane (#207
- * Q14), the notices' resource and audience columns (#207 Q5), an invitation's nullable expiry, the
- * resulting grant's (#207 Q9), each audit event's severity (#214 Q2; no ruling fixes its type, so
- * text, required), a person held apart from their identities in `user_identities` (several
- * identities per person), and the subject identifier named `idp_subject_id` wherever it is stored.
- * The tables the rulings add are checked by their columns alone, unless a ruling fixes their types,
- * as it does for `user_identities` and `grant_requests`, and as `schema.md` § Applications does for
- * an application's id, its display name and its keys' two tables.
+ * `resources.external_id` (`.dev/design/schema.md` § Resources and categories), its retirement
+ * (the contract's `retireResource`), the capabilities' plane (`.dev/design/schema.md`
+ * § Capabilities, roles and permissions), the notices' resource and audience columns
+ * (`.dev/design/schema.md` § The notice stream), an invitation's nullable expiry, the resulting
+ * grant's (`.dev/design/schema.md` § Invitations), each audit event's severity (the contract's
+ * `AuditEvent`; text, required, as `schema.md` § The audit log has it), a person held apart from
+ * their identities in `user_identities` (several identities per person), and the subject identifier
+ * named `idp_subject_id` wherever it is stored. The tables the rulings add are checked by their
+ * columns alone, unless a ruling fixes their types, as it does for `user_identities` and
+ * `grant_requests`, and as `schema.md` § Applications does for an application's id, its display
+ * name and its keys' two tables.
  */
 export const DESIGNED_COLUMNS: {
 	readonly [Table in keyof PolicyTables]?: ColumnShapes<Table>;
@@ -1705,6 +1740,11 @@ export const DESIGNED_COLUMNS: {
 		acceptedAt: required(INSTANT),
 		nominationId: required(UUID),
 		userId: required(UUID),
+	},
+	administratorRemovals: {
+		nominationId: required(UUID),
+		removedAt: required(INSTANT),
+		removedBy: required(UUID),
 	},
 	applicationKeys: {
 		applicationId: required(UUID),
@@ -1758,10 +1798,12 @@ export const DESIGNED_COLUMNS: {
 		decision: required(TEXT),
 		grantId: required(UUID),
 		id: required(UUID),
+		origin: required(TEXT),
 		userId: required(UUID),
 	},
 	grantRequests: {
 		capabilities: required(TEXTS),
+		creationId: optional(UUID),
 		decidedAt: optional(INSTANT),
 		decidedBy: optional(UUID),
 		decision: optional(TEXT),
@@ -1777,6 +1819,7 @@ export const DESIGNED_COLUMNS: {
 		roleId: required(UUID),
 	},
 	grants: {
+		creationId: optional(UUID),
 		endedAt: optional(INSTANT),
 		expiresAt: optional(INSTANT),
 		fieldCategoryId: optional(UUID),
@@ -1785,6 +1828,7 @@ export const DESIGNED_COLUMNS: {
 		holderGroupId: optional(UUID),
 		holderUserId: optional(UUID),
 		id: required(UUID),
+		origin: required(TEXT),
 		recordCategoryId: optional(UUID),
 		requestedBy: optional(UUID),
 		resourceId: required(UUID),
@@ -1817,6 +1861,8 @@ export const DESIGNED_COLUMNS: {
 		recordCategoryId: optional(UUID),
 		resourceId: required(UUID),
 		roleId: required(UUID),
+		withdrawnAt: optional(INSTANT),
+		withdrawnBy: optional(UUID),
 	},
 	keyFingerprints: {
 		fingerprint: required(BYTES),

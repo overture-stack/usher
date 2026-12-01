@@ -43,6 +43,8 @@ const SEEDED_ROWS: readonly { name: string; value: unknown }[] = [
 	{ name: 'retentionMarginSeconds', value: 30 },
 	{ name: 'selfGrantMaximumLifetimeSeconds', value: 86400 },
 	{ name: 'signInTokenMaximumLifetimeSeconds', value: 300 },
+	{ name: 'stepUpLevel', value: 'confirmation' },
+	{ name: 'stepUpWindowSeconds', value: 300 },
 	{ name: 'streamLimitPerAudience', value: 64 },
 	{ name: 'streamMaximumLifetimeSeconds', value: 900 },
 	{ name: 'streamQueueLimit', value: 1000 },
@@ -114,8 +116,26 @@ const standUp = (context: TestContext, world: Partial<World> = {}): Stand => {
 				insertAdministrator: async () => {
 					throw new Error('not called by settings');
 				},
-				lockNominations: async () => undefined,
+				lockAdministrators: async () => undefined,
+				countAdministrators: async () => {
+					throw new Error('not called by settings');
+				},
+				isAdministrator: async () => {
+					throw new Error('not called by settings');
+				},
+				pendingNominationOf: async () => {
+					throw new Error('not called by settings');
+				},
+				pendingNominationsBy: async () => {
+					throw new Error('not called by settings');
+				},
+				readAdministrator: async () => {
+					throw new Error('not called by settings');
+				},
 				readNomination: async () => undefined,
+				removeAdministrator: async () => {
+					throw new Error('not called by settings');
+				},
 				revokeNomination: async () => {
 					throw new Error('not called by settings');
 				},
@@ -223,6 +243,8 @@ suite('the settings operations, for platform administrators alone', () => {
 			retentionMarginSeconds: 30,
 			selfGrantMaximumLifetimeSeconds: 86400,
 			signInTokenMaximumLifetimeSeconds: 300,
+			stepUpLevel: 'confirmation',
+			stepUpWindowSeconds: 300,
 			streamLimitPerAudience: 64,
 			streamMaximumLifetimeSeconds: 900,
 			streamQueueLimit: 1000,

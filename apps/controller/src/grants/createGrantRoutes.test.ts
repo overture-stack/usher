@@ -57,6 +57,22 @@ const ROLES: Readonly<Record<string, StoredRole>> = {
 	viewer: VIEWER,
 };
 
+// What a recorded call shows in place of a creation id the route generated: a version 4 uuid, which a
+// test cannot know before the call, so it is compared by its form.
+const CREATION_ID = 'a generated creation id';
+
+const VERSION_4_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
+const withCreationIdMarked = (value: unknown): unknown => {
+	if (typeof value !== 'object' || value === null || !Object.hasOwn(value, 'creationId')) {
+		return value;
+	}
+	const creationId: unknown = Reflect.get(value, 'creationId');
+	return typeof creationId === 'string' && VERSION_4_UUID.test(creationId)
+		? { ...value, creationId: CREATION_ID }
+		: value;
+};
+
 const STUDY_A1: ResourceStanding = {
 	accessLevel: 'grant',
 	countedOwner: false,
@@ -135,11 +151,17 @@ interface World {
 	/** How many counted owners a resource has besides a grant's holder. */
 	countedOwnersBesides: number;
 
+	/** Addresses held verified by more than one account, in lower case. */
+	addressesOfSeveral?: readonly string[];
+
 	/** Whether the directory answers, cannot answer, or is not configured. */
 	directory: 'answering' | 'unavailable' | 'unconfigured';
 
 	/** The people holding a counted owner grant on STUDY-A1. */
 	countedOwners: readonly string[];
+
+	/** How many live administrators the store holds. */
+	liveAdministrators: number;
 
 	/** The grant the store holds, by its id. */
 	grant: StoredGrant | undefined;
@@ -210,6 +232,7 @@ const WORLD: World = {
 		'global.unmarked': 'category-unmarked',
 	},
 	countedOwners: ['person-ana', 'person-dana'],
+	liveAdministrators: 2,
 	countedOwnersBesides: 1,
 	directory: 'answering',
 	grant: PENDING,
@@ -231,7 +254,7 @@ const WORLD: World = {
 // A store answering from the world given, keeping each call made of it in order.
 const fakeStore = (world: World, calls: Call[]): GrantStore => {
 	const called = (method: keyof GrantStore, ...values: unknown[]): void => {
-		calls.push({ method, values });
+		calls.push({ method, values: values.map(withCreationIdMarked) });
 	};
 	return {
 		appendDecision: async (decision: NewDecision) => {
@@ -245,6 +268,10 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 			called('countedOwnersBesides', question);
 			return world.countedOwnersBesides;
 		},
+		countLiveAdministrators: async () => {
+			called('countLiveAdministrators');
+			return world.liveAdministrators;
+		},
 		countedOwnersOf: async (question) => {
 			called('countedOwnersOf', question);
 			return world.countedOwners;
@@ -255,7 +282,8 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 		},
 		findOfferedCategory: async (scopedName, resourceId) => {
 			called('findOfferedCategory', scopedName, resourceId);
-			return world.categories[scopedName];
+			const id = world.categories[scopedName];
+			return id === undefined ? undefined : { id, scopedName };
 		},
 		findOrRecordPerson: async (subject, now) => {
 			called('findOrRecordPerson', subject, now);
@@ -345,8 +373,11 @@ const fakeDirectory = (world: World, lookups: string[]) => ({
 		if (world.directory !== 'answering') {
 			return { kind: world.directory };
 		}
+		if (world.addressesOfSeveral?.includes(address.toLowerCase())) {
+			return { kind: 'several' };
+		}
 		const subject = world.accounts[address.toLowerCase()];
-		return subject === undefined ? { kind: 'unheld' } : { kind: 'resolved', subject };
+		return subject === undefined ? { kind: 'none' } : { kind: 'resolved', subject };
 	},
 });
 
@@ -365,14 +396,19 @@ const tokenOf = (subject: string, extra: Readonly<Record<string, unknown>> = {})
 	kind: 'verified' as const,
 });
 
+// A sign-in at the step-up level a minute ago, which every person here carries but `anaSignedIn`,
+// so a test judges the step-up only where it names that principal.
+const STEPPED_UP = { acr: 'confirmation', auth_time: SECONDS - 60 };
+
 // The bearer credential each caller sends, by the caller's name.
 const TOKENS: Readonly<Record<string, ReturnType<typeof tokenOf>>> = {
-	administrator: tokenOf('subject-administrator'),
-	ana: tokenOf('subject-ana'),
-	bo: tokenOf('subject-bo'),
-	cy: tokenOf('subject-cy'),
-	eli: tokenOf('subject-eli'),
-	secondAdministrator: tokenOf('subject-second-administrator'),
+	administrator: tokenOf('subject-administrator', STEPPED_UP),
+	ana: tokenOf('subject-ana', STEPPED_UP),
+	anaSignedIn: tokenOf('subject-ana', { acr: '1', auth_time: SECONDS - 60 }),
+	bo: tokenOf('subject-bo', STEPPED_UP),
+	cy: tokenOf('subject-cy', STEPPED_UP),
+	eli: tokenOf('subject-eli', STEPPED_UP),
+	secondAdministrator: tokenOf('subject-second-administrator', STEPPED_UP),
 	serviceAccount: tokenOf('subject-service', { realm_access: { roles: ['usher-service-account'] } }),
 };
 
@@ -426,6 +462,8 @@ const standUp = (context: TestContext, world: Partial<World> = {}, autoAccept = 
 				databaseSchema: 'usher',
 				identityProviderIssuer: ISSUER,
 				selfGrantMaximumLifetimeSeconds: 86_400,
+				stepUpLevel: 'confirmation',
+				stepUpWindowSeconds: 300,
 				submitterCategory: 'global.unmarked',
 			},
 			store: {
@@ -535,7 +573,7 @@ const send = (
 	});
 
 const VIEWER_CREATION = {
-	category: 'global.controlled',
+	categories: ['global.controlled'],
 	holder: { subject: 'subject-cy' },
 	resource: 'STUDY-A1',
 	role: 'viewer',
@@ -561,6 +599,13 @@ const revoke = (stand: Stand, caller: string, grantId: string = GRANT_ID, body?:
 const parsed = (answered: { body: string }): Readonly<Record<string, unknown>> =>
 	JSON.parse(answered.body) as Readonly<Record<string, unknown>>;
 
+// The first grant or request a creation's answer holds.
+const firstWritten = (answered: { body: string }): Readonly<Record<string, unknown>> => {
+	const body = parsed(answered);
+	const written = body['grants'] ?? body['requests'];
+	return Array.isArray(written) ? (written[0] as Readonly<Record<string, unknown>>) : body;
+};
+
 const outcomeOf = (answered: { body: string; statusCode: number }): readonly unknown[] => [
 	answered.statusCode,
 	answered.statusCode < 300 ? undefined : parsed(answered)['code'],
@@ -580,7 +625,7 @@ suite('creating a grant', () => {
 		const created = await create(stand, 'ana');
 
 		assert.equal(created.statusCode, 201);
-		assert.deepEqual(parsed(created), {
+		assert.deepEqual(firstWritten(created), {
 			category: 'global.controlled',
 			decision: null,
 			expiresAt: null,
@@ -631,9 +676,11 @@ suite('creating a grant', () => {
 					values: [
 						{
 							...terms,
+							creationId: CREATION_ID,
 							expiresAt: null,
 							grantedAt: new Date(NOW),
 							grantedBy: 'person-ana',
+							origin: 'managementApi',
 							requestedBy: null,
 						},
 					],
@@ -660,18 +707,19 @@ suite('creating a grant', () => {
 		const created = await create(stand, 'ana');
 
 		assert.equal(created.statusCode, 201);
-		assert.deepEqual(parsed(created)['decision'], {
+		assert.deepEqual(firstWritten(created)['decision'], {
 			capabilities: VIEWER.capabilities,
 			decidedAt: '2026-11-12T12:00:00.000Z',
 			decision: 'accepted',
 		});
-		assert.equal(parsed(created)['state'], 'accepted');
+		assert.equal(firstWritten(created)['state'], 'accepted');
 		assert.deepEqual(stand.calls.find(({ method }) => method === 'appendDecision')?.values, [
 			{
 				capabilities: VIEWER.capabilities,
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-cy',
 			},
 		]);
@@ -687,7 +735,7 @@ suite('creating a grant', () => {
 		});
 
 		assert.equal(created.statusCode, 201);
-		assert.equal(parsed(created)['category'], 'global.unmarked');
+		assert.equal(firstWritten(created)['category'], 'global.unmarked');
 		assert.deepEqual(stand.calls.find(({ method }) => method === 'findOfferedCategory')?.values, [
 			'global.unmarked',
 			'resource-a1',
@@ -835,7 +883,7 @@ suite('creating a grant', () => {
 
 		const refused = await create(stand, 'ana', {
 			...VIEWER_CREATION,
-			category: 'resource.internal',
+			categories: ['resource.internal'],
 		});
 
 		assert.deepEqual(outcomeOf(refused), [422, 'categoryNotOffered']);
@@ -874,8 +922,8 @@ suite('creating a grant whose holder is named by address', () => {
 		const created = await create(stand, 'administrator', submitterAt('Sub.Bo@Example.ORG'));
 
 		assert.equal(created.statusCode, 201);
-		assert.equal(parsed(created)['kind'], 'grant');
-		assert.deepEqual(parsed(created)['holder'], {
+		assert.equal(firstWritten(created)['kind'], 'grant');
+		assert.deepEqual(firstWritten(created)['holder'], {
 			hasAccount: true,
 			subject: 'subject-bo',
 		});
@@ -913,14 +961,14 @@ suite('creating a grant whose holder is named by address', () => {
 
 		const answers = [
 			await create(stand, 'ana', { ...viewerAt, role: 'Viewer' }),
-			await create(stand, 'ana', { ...viewerAt, category: undefined }),
+			await create(stand, 'ana', { ...viewerAt, categories: undefined }),
 			await create(stand, 'administrator', viewerAt),
 			await create(stand, 'eli', viewerAt),
 			await create(stand, 'cy', { ...viewerAt, resource: 'STUDY-Z9' }),
 			await create(stand, 'bo', viewerAt),
 			await create(stand, 'ana', {
 				...viewerAt,
-				category: 'resource.internal',
+				categories: ['resource.internal'],
 			}),
 		];
 
@@ -956,6 +1004,26 @@ suite('creating a grant whose holder is named by address', () => {
 		]);
 	});
 
+	test('answers a counted owner the same way, records the same event and writes nothing, whether no account holds the address or several do', async (context) => {
+		const stand = standUp(context, { addressesOfSeveral: ['shared@example.org'] });
+		const viewerAt = (email: string) => ({
+			...VIEWER_CREATION,
+			holder: { email },
+		});
+
+		const none = await create(stand, 'ana', viewerAt('Nobody@Example.org'));
+		const eventsAfterNone = eventsOf(stand);
+		const several = await create(stand, 'ana', viewerAt('Shared@Example.org'));
+		const eventsAfterSeveral = eventsOf(stand).slice(eventsAfterNone.length);
+
+		assert.equal(none.statusCode, 202);
+		assert.equal(several.statusCode, 202);
+		assert.deepEqual(parsed(several), { ...(parsed(none) as object), email: 'Shared@Example.org' });
+		assert.deepEqual(Object.keys(none.headers).toSorted(), Object.keys(several.headers).toSorted());
+		assert.equal(stand.calls.filter(({ method }) => method === 'insertGrant').length, 0);
+		assert.deepEqual(eventsAfterSeveral, eventsAfterNone);
+	});
+
 	test('answers a counted owner 202 alike whether or not an account holds the address, naming the terms and the address as given and neither the grant nor the holder', async (context) => {
 		const stand = standUp(context);
 		const viewerAt = (email: string) => ({
@@ -970,14 +1038,14 @@ suite('creating a grant whose holder is named by address', () => {
 		assert.equal(held.statusCode, 202);
 		assert.equal(unheld.statusCode, 202);
 		assert.deepEqual(parsed(held), {
-			category: 'global.controlled',
+			categories: ['global.controlled'],
 			email: 'Cy@Example.org',
 			kind: 'grantByAddress',
 			resource: 'STUDY-A1',
 			role: 'viewer',
 		});
 		assert.deepEqual(parsed(unheld), {
-			category: 'global.controlled',
+			categories: ['global.controlled'],
 			email: 'Nobody@Example.org',
 			kind: 'grantByAddress',
 			resource: 'STUDY-A1',
@@ -1115,7 +1183,7 @@ suite('creating a grant on a resource without a counted owner', () => {
 		const asked = await create(stand, 'administrator', ORPHANED_VIEWER);
 
 		assert.equal(asked.statusCode, 202);
-		assert.deepEqual(parsed(asked), {
+		assert.deepEqual(firstWritten(asked), {
 			category: 'global.controlled',
 			decidedAt: null,
 			expiresAt: '2026-11-12T14:00:00.000Z',
@@ -1161,6 +1229,7 @@ suite('creating a grant on a resource without a counted owner', () => {
 			{
 				...terms,
 				capabilities: VIEWER.capabilities,
+				creationId: CREATION_ID,
 				expiresAt: new Date(NOW + 2 * HOUR_MS),
 				kind: 'orphanedResource',
 				requestedAt: new Date(NOW),
@@ -1212,7 +1281,7 @@ suite('creating a grant on a resource without a counted owner', () => {
 		});
 
 		assert.equal(asked.statusCode, 202);
-		assert.deepEqual(parsed(asked)['holder'], {
+		assert.deepEqual(firstWritten(asked)['holder'], {
 			hasAccount: true,
 			subject: 'subject-cy',
 		});
@@ -1263,7 +1332,7 @@ suite('creating a grant on a resource without a counted owner', () => {
 			}),
 			await create(stand, 'administrator', {
 				...VIEWER_CREATION,
-				category: 'resource.internal',
+				categories: ['resource.internal'],
 			}),
 			await create(stand, 'administrator', {
 				...ORPHANED_VIEWER,
@@ -1563,6 +1632,7 @@ suite('answering a grant', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-cy',
 			},
 		]);
@@ -1839,7 +1909,7 @@ suite('revoking a grant', () => {
 });
 
 const SELF_VIEWER = {
-	category: 'global.controlled',
+	categories: ['global.controlled'],
 	expiresAt: new Date(NOW + 2 * HOUR_MS).toISOString(),
 	resource: 'STUDY-A1',
 	role: 'viewer',
@@ -1870,7 +1940,7 @@ suite('creating a self-grant', () => {
 		const created = await selfGrant(stand, 'ana');
 
 		assert.equal(created.statusCode, 201);
-		assert.deepEqual(parsed(created), {
+		assert.deepEqual(firstWritten(created), {
 			category: 'global.controlled',
 			decision: {
 				capabilities: VIEWER.capabilities,
@@ -1903,10 +1973,12 @@ suite('creating a self-grant', () => {
 		]);
 		assert.deepEqual(valuesOf(stand, 'insertGrant'), [
 			{
+				creationId: CREATION_ID,
 				expiresAt: new Date(NOW + 2 * HOUR_MS),
 				grantedAt: new Date(NOW),
 				grantedBy: 'person-ana',
 				holderUserId: 'person-ana',
+				origin: 'managementApi',
 				recordCategoryId: 'category-controlled',
 				requestedBy: null,
 				resourceId: 'resource-a1',
@@ -1943,7 +2015,7 @@ suite('creating a self-grant', () => {
 		const asked = await selfGrant(stand, 'administrator');
 
 		assert.equal(asked.statusCode, 202);
-		assert.deepEqual(parsed(asked), {
+		assert.deepEqual(firstWritten(asked), {
 			category: 'global.controlled',
 			decidedAt: null,
 			expiresAt: '2026-11-12T14:00:00.000Z',
@@ -1961,6 +2033,7 @@ suite('creating a self-grant', () => {
 		assert.deepEqual(methodsCalled(stand), [
 			'findRole',
 			'readStanding',
+			'countLiveAdministrators',
 			'findOfferedCategory',
 			'findOrRecordPerson',
 			'holdsLiveGrant',
@@ -1988,6 +2061,7 @@ suite('creating a self-grant', () => {
 			{
 				...terms,
 				capabilities: VIEWER.capabilities,
+				creationId: CREATION_ID,
 				expiresAt: new Date(NOW + 2 * HOUR_MS),
 				kind: 'selfGrant',
 				requestedAt: new Date(NOW),
@@ -2028,6 +2102,34 @@ suite('creating a self-grant', () => {
 		assert.equal(methodsCalled(stand).includes('writeNotifications'), false);
 	});
 
+	test("refuses a counted owner's self-grant 401 stepUpRequired with its challenge when they signed in only at the ordinary level, writing nothing", async (context) => {
+		const stand = standUp(context);
+
+		const refused = await selfGrant(stand, 'anaSignedIn');
+
+		assert.deepEqual(outcomeOf(refused), [401, 'stepUpRequired']);
+		assert.equal(
+			refused.headers['www-authenticate'],
+			'Bearer error="insufficient_user_authentication", error_description="A recent step-up is required", acr_values="confirmation", max_age=300',
+		);
+		assert.deepEqual(methodsCalled(stand), ['findRole', 'readStanding', 'findOfferedCategory']);
+		assert.deepEqual(eventData(stand), [
+			{
+				reason: 'stepUpRequired',
+				resourceId: 'STUDY-A1',
+				result: 'denied',
+				sourceIp: '127.0.0.1',
+				type: 'grant.selfCreation',
+			},
+		]);
+	});
+
+	test('judges the step-up after every other refusal of a self-grant', async (context) => {
+		const refused = await selfGrant(standUp(context), 'anaSignedIn', { ...SELF_VIEWER, role: 'Viewer' });
+
+		assert.deepEqual(outcomeOf(refused), [422, 'unknownRole']);
+	});
+
 	test('refuses a live grant held 409 alreadyHolds, and a request pending and unlapsed on the same terms 409 alreadyRequested, writing nothing', async (context) => {
 		const refusals = [
 			await selfGrant(standUp(context, { held: true }), 'ana'),
@@ -2044,7 +2146,7 @@ suite('creating a self-grant', () => {
 
 	test("refuses a control-plane role, an unknown role, and a data-plane role naming no category but submitter, 422 before reading the caller's standing", async (context) => {
 		const stand = standUp(context);
-		const { category: _category, ...uncategorized } = SELF_VIEWER;
+		const { categories: _categories, ...uncategorized } = SELF_VIEWER;
 
 		const refused = [
 			await selfGrant(stand, 'ana', { ...uncategorized, role: 'owner' }),
@@ -2063,7 +2165,7 @@ suite('creating a self-grant', () => {
 		]);
 		assert.equal(methodsCalled(stand).includes('readStanding'), false);
 		assert.equal(submitter.statusCode, 201);
-		assert.equal(parsed(submitter)['category'], 'global.unmarked');
+		assert.equal(firstWritten(submitter)['category'], 'global.unmarked');
 	});
 
 	test('answers a principal who may not see the resource as for one that does not exist, recording a refusal of authority, and one who may see it and owns it not 403 noAuthorityOnResource', async (context) => {
@@ -2159,10 +2261,12 @@ suite('deciding a grant request', () => {
 		]);
 		assert.deepEqual(valuesOf(stand, 'insertGrant'), [
 			{
+				creationId: null,
 				expiresAt: new Date(NOW + 2 * HOUR_MS),
 				grantedAt: new Date(NOW),
 				grantedBy: 'person-ana',
 				holderUserId: 'person-administrator',
+				origin: 'managementApi',
 				recordCategoryId: 'category-controlled',
 				requestedBy: 'person-administrator',
 				resourceId: 'resource-a1',
@@ -2175,6 +2279,7 @@ suite('deciding a grant request', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-administrator',
 			},
 		]);
@@ -2307,10 +2412,12 @@ suite('deciding a grant request', () => {
 		]);
 		assert.deepEqual(valuesOf(stand, 'insertGrant'), [
 			{
+				creationId: null,
 				expiresAt: new Date(NOW + 2 * HOUR_MS),
 				grantedAt: new Date(NOW),
 				grantedBy: 'person-second-administrator',
 				holderUserId: 'person-cy',
+				origin: 'managementApi',
 				recordCategoryId: 'category-controlled',
 				requestedBy: 'person-administrator',
 				resourceId: 'resource-a1',
@@ -2349,6 +2456,7 @@ suite('deciding a grant request', () => {
 				decision: 'accepted',
 				grantId: GRANT_ID,
 				now: new Date(NOW),
+				origin: 'managementApi',
 				userId: 'person-cy',
 			},
 		]);
@@ -2882,6 +2990,33 @@ suite('changing a grant', () => {
 			[422, 'selfGrantExpiryRequired'],
 			[200, undefined],
 		]);
+	});
+
+	test('refuses a counted owner extending or widening a grant they hold 401 stepUpRequired unless they stepped up, and holds no one ending it earlier to that', async (context) => {
+		const stand = standUp(context, {
+			grant: {
+				...ENDING,
+				expiresAt: new Date(NOW + 2 * HOUR_MS),
+				holderSubject: 'subject-ana',
+				holderUserId: 'person-ana',
+			},
+		});
+
+		const answers = [
+			await change(stand, 'anaSignedIn', { expiresAt: new Date(NOW + 3 * HOUR_MS).toISOString() }),
+			await change(stand, 'anaSignedIn', { expiresAt: new Date(NOW + HOUR_MS).toISOString() }),
+			await change(stand, 'ana', { expiresAt: new Date(NOW + 3 * HOUR_MS).toISOString() }),
+		];
+
+		assert.deepEqual(answers.map(outcomeOf), [
+			[401, 'stepUpRequired'],
+			[200, undefined],
+			[200, undefined],
+		]);
+		assert.match(
+			String(answers[0]?.headers['www-authenticate']),
+			/^Bearer error="insufficient_user_authentication"/u,
+		);
 	});
 });
 

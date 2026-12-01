@@ -1,5 +1,5 @@
 import type { AuditEvent } from '../eventLog/index.js';
-import type { GrantStore, GrantTerms, StoredDecision, StoredRole, ViewedGrant } from './types.js';
+import type { GrantOrigin, GrantStore, GrantTerms, StoredDecision, StoredRole, ViewedGrant } from './types.js';
 
 /** One grant to place on its terms, once its holder's person is known. */
 export interface GrantToPlace {
@@ -9,6 +9,9 @@ export interface GrantToPlace {
 	 */
 	acceptance: readonly string[] | undefined;
 
+	/** Shared by every grant one call writes; none for a grant written by deciding a request. */
+	creationId: string | null;
+
 	/** None for a grant that never expires. */
 	expiresAt: Date | null;
 
@@ -17,6 +20,9 @@ export interface GrantToPlace {
 
 	/** The granter's person. */
 	grantedBy: string;
+
+	/** How it came to be written. */
+	origin: GrantOrigin;
 
 	/** The principal who asked for the grant in a request; `null` for any other grant. */
 	requestedBy: string | null;
@@ -36,14 +42,16 @@ export interface GrantToPlace {
  */
 export const placeGrant = async (
 	store: GrantStore,
-	{ acceptance, expiresAt, grantedAt, grantedBy, requestedBy, terms }: GrantToPlace,
+	{ acceptance, creationId, expiresAt, grantedAt, grantedBy, origin, requestedBy, terms }: GrantToPlace,
 ): Promise<{ decision: StoredDecision | null; id: string } | undefined> => {
 	await store.endExpiredGrant(terms, grantedAt);
 	const id = await store.insertGrant({
 		...terms,
+		creationId,
 		expiresAt,
 		grantedAt,
 		grantedBy,
+		origin,
 		requestedBy,
 	});
 	if (id === undefined) {
@@ -59,6 +67,7 @@ export const placeGrant = async (
 						decision: 'accepted',
 						grantId: id,
 						now: grantedAt,
+						origin,
 						userId: terms.holderUserId,
 					}),
 					decision: 'accepted' as const,
@@ -74,6 +83,12 @@ export interface GrantToWrite {
 	/** Its record category, by id and as a payload names it; `null` for the whole resource. */
 	category: { id: string; scopedName: string } | null;
 
+	/** The `id` of the event recording the act that caused it, named on its `grant.creation`; none for a grant written on its own. */
+	causedBy?: string;
+
+	/** Shared by every grant one call writes. */
+	creationId: string;
+
 	/** None for a grant that never expires. */
 	expiresAt: Date | null;
 
@@ -85,6 +100,9 @@ export interface GrantToWrite {
 
 	/** The holder's subject under the trusted issuer. */
 	holderSubject: string;
+
+	/** How it comes to be written. */
+	origin: GrantOrigin;
 
 	/** Its resource, by id and by externalId. */
 	resource: { externalId: string; id: string };
@@ -112,14 +130,29 @@ export interface GrantToWrite {
 export const writeGrant = async (
 	store: GrantStore,
 	record: (event: AuditEvent) => Promise<string>,
-	{ autoAccept, category, expiresAt, grantedAt, granter, holderSubject, resource, role, sourceIp }: GrantToWrite,
+	{
+		autoAccept,
+		category,
+		causedBy,
+		creationId,
+		expiresAt,
+		grantedAt,
+		granter,
+		holderSubject,
+		origin,
+		resource,
+		role,
+		sourceIp,
+	}: GrantToWrite,
 ): Promise<ViewedGrant | undefined> => {
 	const holderUserId = await store.findOrRecordPerson(holderSubject, grantedAt);
 	const placed = await placeGrant(store, {
 		acceptance: autoAccept ? role.capabilities : undefined,
+		creationId,
 		expiresAt,
 		grantedAt,
 		grantedBy: granter.userId,
+		origin,
 		requestedBy: null,
 		terms: {
 			holderUserId,
@@ -135,8 +168,10 @@ export const writeGrant = async (
 	await record({
 		data: {
 			category: category?.scopedName ?? null,
+			...(causedBy === undefined ? {} : { causedBy }),
 			grantId: id,
 			granteeSubject: holderSubject,
+			...(origin === 'egoImport' ? { origin } : {}),
 			resourceId: resource.externalId,
 			result: 'succeeded',
 			role: role.name,

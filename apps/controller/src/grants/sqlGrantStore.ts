@@ -1,8 +1,10 @@
 import pg from 'pg';
 
+import { countLiveAdministrators } from '../administrators/index.js';
 import { ControllerError } from '../failures/index.js';
 import { findOrRecordPerson } from '../findOrRecordPerson.js';
 import { countedOwnerCondition, liveGrantCondition, readResourceStanding } from '../resourceStanding/index.js';
+import { letterCaseKey } from '../store/index.js';
 import { viewedGrantColumns, viewedGrantOf, type ViewedGrantRow } from './grantColumns.js';
 import { requestColumns } from './grantRequestPage.js';
 import type { GrantStore, StoredGrant, StoredGrantRequest, StoredRole } from './types.js';
@@ -38,17 +40,18 @@ export const sqlGrantStore = (
 		(await connection.query<IdRow>(text, [...values])).rows[0]?.id;
 
 	return {
-		appendDecision: async ({ capabilities, decision, grantId, now, userId }) => {
+		appendDecision: async ({ capabilities, decision, grantId, now, origin, userId }) => {
 			const { rows } = await connection.query<{ decidedAt: Date }>(
 				`INSERT INTO ${table('grant_decisions')}
-           (user_id, grant_id, decision, capabilities, decided_at)
+           (user_id, grant_id, decision, capabilities, decided_at, origin)
          SELECT $1::uuid, $2::uuid, $3::text, $4::text[],
                 greatest($5::timestamptz,
                          (SELECT max(earlier.decided_at) + interval '1 millisecond'
                             FROM ${table('grant_decisions')} earlier
-                           WHERE earlier.user_id = $1 AND earlier.grant_id = $2))
+                           WHERE earlier.user_id = $1 AND earlier.grant_id = $2)),
+                $6::text
          RETURNING decided_at AS "decidedAt"`,
-				[userId, grantId, decision, [...capabilities], now],
+				[userId, grantId, decision, [...capabilities], now, origin],
 			);
 			return rows[0]?.decidedAt ?? now;
 		},
@@ -68,6 +71,7 @@ export const sqlGrantStore = (
 			);
 			return rows[0]?.count ?? 0;
 		},
+		countLiveAdministrators: () => countLiveAdministrators(connection, schema),
 		countedOwnersOf: async ({ now, resourceId }) =>
 			(
 				await connection.query<IdRow>(
@@ -94,17 +98,13 @@ export const sqlGrantStore = (
 			if (named === undefined) {
 				return undefined;
 			}
-			return named['scope'] === 'global'
-				? idOf(
-						`SELECT id::text AS id FROM ${table('categories')}
-              WHERE scope = 'global' AND name = $1`,
-						[named['name']],
-					)
-				: idOf(
-						`SELECT id::text AS id FROM ${table('categories')}
-              WHERE scope = 'resource' AND resource_id = $2 AND name = $1`,
-						[named['name'], resourceId],
-					);
+			const { rows } = await connection.query<{ id: string; scopedName: string }>(
+				`SELECT id::text AS id, scope || '.' || name AS "scopedName" FROM ${table('categories')}
+          WHERE scope = $1 AND resource_id IS NOT DISTINCT FROM $2::uuid
+            AND ${letterCaseKey('name')} = ${letterCaseKey('$3::text')}`,
+				[named['scope'], named['scope'] === 'global' ? null : resourceId, named['name']],
+			);
+			return rows[0];
 		},
 		findOrRecordPerson: (subject, now) => findOrRecordPerson(connection, schema, { issuer, subject }, now),
 		findPerson: (subject) =>
@@ -151,10 +151,12 @@ export const sqlGrantStore = (
 				)
 			).rowCount !== 0,
 		insertGrant: ({
+			creationId,
 			expiresAt,
 			grantedAt,
 			grantedBy,
 			holderUserId,
+			origin,
 			recordCategoryId,
 			requestedBy,
 			resourceId,
@@ -163,13 +165,25 @@ export const sqlGrantStore = (
 			idOf(
 				`INSERT INTO ${table('grants')}
            (resource_id, record_category_id, holder_user_id, role_id, granted_by, granted_at,
-            expires_at, requested_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            expires_at, requested_by, creation_id, origin)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT DO NOTHING RETURNING id::text AS id`,
-				[resourceId, recordCategoryId, holderUserId, roleId, grantedBy, grantedAt, expiresAt, requestedBy],
+				[
+					resourceId,
+					recordCategoryId,
+					holderUserId,
+					roleId,
+					grantedBy,
+					grantedAt,
+					expiresAt,
+					requestedBy,
+					creationId,
+					origin,
+				],
 			),
 		insertGrantRequest: async ({
 			capabilities,
+			creationId,
 			expiresAt,
 			holderUserId,
 			kind,
@@ -182,8 +196,8 @@ export const sqlGrantStore = (
 			const id = await idOf(
 				`INSERT INTO ${table('grant_requests')}
            (kind, requested_by, holder_user_id, resource_id, record_category_id, role_id,
-            expires_at, capabilities, requested_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9)
+            expires_at, capabilities, requested_at, creation_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10)
          RETURNING id::text AS id`,
 				[
 					kind,
@@ -195,6 +209,7 @@ export const sqlGrantStore = (
 					expiresAt,
 					[...capabilities],
 					requestedAt,
+					creationId,
 				],
 			);
 			return id ?? requestUnwritten();

@@ -1,0 +1,45 @@
+/*
+ * Preflight is left out so no global reset ships, and every utility carries the usher prefix. Nothing is
+ * in a cascade layer: a host's unlayered rules would otherwise beat every layered one, so a host's
+ * element rules such as `button` would restyle the package's own elements.
+ */
+@import 'tailwindcss/theme.css' prefix(usher);
+
+@source not './**/*.test.ts';
+@source not './**/*.test.tsx';
+
+/* Static, so each default is present for a host to read and override whether or not a utility uses it. */
+@theme static {
+	--color-accent: #60b3e0;
+	--color-error-light: #f7d7d7;
+	--color-grey-2: #f2f3f5;
+	--color-grey-3: #dfdfe1;
+	--color-grey-4: #cecfd3;
+	--color-grey-5: #aeafb3;
+	--color-ink: #282a35;
+	--color-primary: #28519d;
+	--color-primary-dark: #113877;
+	--color-primary-light: #6885ba;
+	--color-success-dark: #009984;
+	--color-success-light: #e6f2f4;
+	--color-surface: #ffffff;
+	--radius-md: 5px;
+}
+
+.usher-root,
+.usher-root *,
+.usher-root::before,
+.usher-root::after,
+.usher-root *::before,
+.usher-root *::after {
+	border: 0 solid;
+	box-sizing: border-box;
+}
+
+.usher-root {
+	color: var(--usher-color-ink);
+	font-family: inherit;
+}
+
+/* After the base rules, so a utility wins over them at equal specificity. */
+@import 'tailwindcss/utilities.css' prefix(usher);

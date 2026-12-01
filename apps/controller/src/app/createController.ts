@@ -4,7 +4,14 @@ import { performance } from 'node:perf_hooks';
 import type { CONTROLLER_EXCHANGE_DEADLINE_MILLISECONDS } from '@overture-stack/usher-types';
 import type pg from 'pg';
 
-import { createAdministratorRoutes, readAdministratorStatus, sqlAdministratorStore } from '../administrators/index.js';
+import {
+	confirmAdministratorAuthority,
+	createAdministratorRoutes,
+	readAdministratorStatus,
+	sqlAdministratorStore,
+} from '../administrators/index.js';
+import { createCategoryRoutes, sqlCategoryStore } from '../categories/index.js';
+import { createRevocationRoutes, sqlRevocationStore } from '../revocations/index.js';
 import {
 	createAdmission,
 	SHARE_EXCEEDED_TALLY_INTERVAL_MILLISECONDS,
@@ -24,6 +31,7 @@ import {
 } from '../channelAssertion/index.js';
 import { type ControllerConfiguration, ENVIRONMENT_VARIABLES } from '../configuration/index.js';
 import { createDirectory } from '../directory/index.js';
+import { createImportRoute } from '../egoImport/index.js';
 import { createAuditTrail, createEventLog } from '../eventLog/index.js';
 import {
 	createExchange,
@@ -41,6 +49,7 @@ import { type AfterCommitStepName, type ManagementDependencies, refusalTallyEven
 import { type Migration, readMigrations, unknownMigrations } from '../migrations/index.js';
 import { createNoticeChannel, createUsedAssertions } from '../noticeChannel/index.js';
 import { createCursorCipher, createNoticeReader } from '../noticeStream/index.js';
+import { createPlannedOperationRoutes } from '../plannedOperations/index.js';
 import { createReadiness } from '../readiness/index.js';
 import { createResourceRoutes } from '../resources/index.js';
 import { createRetentionSweep } from '../retention/index.js';
@@ -201,7 +210,10 @@ export const createController = (configuration: ControllerConfiguration): Contro
 		schema: configuration.databaseSchema,
 	});
 	const settings = liveSettingsOf(configuration, settingsSource);
+	// The control pool's changes confirm the administrator their request was admitted as; the exchange
+	// runs no request of an administrator, so its trail confirms nothing.
 	const trail = createAuditTrail<pg.PoolClient>({
+		confirmAuthority: confirmAdministratorAuthority({ schema: configuration.databaseSchema }),
 		eventLog,
 		settings,
 		store: controlStore,
@@ -419,6 +431,29 @@ export const createController = (configuration: ControllerConfiguration): Contro
 			},
 			management,
 		),
+		...createCategoryRoutes(
+			{
+				categoryStoreOf: (connection) => sqlCategoryStore(connection, configuration.databaseSchema),
+				settings,
+				store: reader,
+				trail: wakingTrail,
+			},
+			management,
+		),
+		...createRevocationRoutes(
+			{
+				administratorStoreOf: (connection) =>
+					sqlAdministratorStore(connection, {
+						issuer: configuration.identityProviderIssuer,
+						schema: configuration.databaseSchema,
+					}),
+				revocationStoreOf: (connection) => sqlRevocationStore(connection, configuration.databaseSchema),
+				settings,
+				store: reader,
+				trail: wakingTrail,
+			},
+			management,
+		),
 		...createSettingsRoutes(
 			{
 				administratorStoreOf: (connection) =>
@@ -433,6 +468,8 @@ export const createController = (configuration: ControllerConfiguration): Contro
 			},
 			management,
 		),
+		createImportRoute({ directory, eventLog, settings, store: reader, trail: wakingTrail }, management),
+		...createPlannedOperationRoutes(management),
 		...channel.routes,
 		exchange.route,
 		createSignOutRoute({
@@ -485,6 +522,7 @@ export const createController = (configuration: ControllerConfiguration): Contro
 				host: bound.address,
 				instance: configuration.instanceName,
 				port: bound.port,
+				...(configuration.revision === '' ? {} : { revision: configuration.revision }),
 			});
 		}
 		return { url };

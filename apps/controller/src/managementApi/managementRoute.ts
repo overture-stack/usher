@@ -6,9 +6,11 @@ import type { UnverifiedReason } from '../identityProvider/index.js';
 import { tokenDigestOf } from '../refusalWindows/index.js';
 import { holdsUnstorableText, isStorableText } from '../store/index.js';
 import { CommitUnconfirmed } from '../storeTimeout/index.js';
+import { AdministratorStatusWithdrawn, withAdministratorAuthority } from './administratorAuthority.js';
 import { queryNamesOf, queryParametersOf, readCredential } from './credential.js';
-import { BODY_LIMIT_BYTES, PROBLEMS, sendProblem, unreadableBody } from './problems.js';
+import { BODY_LIMIT_BYTES, bodyTooLargeAt, PROBLEMS, sendProblem, unreadableBody } from './problems.js';
 import { readManagementClaims } from './readManagementClaims.js';
+import { OperationDefect } from './operationDefect.js';
 import { MERGE_PATCH_MEDIA_TYPE, readJsonBody } from './requestBody.js';
 import type {
 	EventMembers,
@@ -85,11 +87,11 @@ const paramsOf = (request: FastifyRequest): Readonly<Record<string, string>> => 
 // surrogate in any one can be neither, so such a request names no entity the store could hold.
 const holdsStorablePath = (request: FastifyRequest): boolean => Object.values(paramsOf(request)).every(isStorableText);
 
-// A body the framework refused to read, as the refusal it earns: one too large, or any other fault of
-// the request's in reading it.
-const contentFaultOf = (error: FastifyError): Problem | undefined => {
+// Maps a body the framework refused to read to its refusal: too large for the operation, or
+// otherwise unreadable.
+const contentFaultOf = (error: FastifyError, limitBytes: number): Problem | undefined => {
 	if (error.code === BODY_TOO_LARGE) {
-		return PROBLEMS.bodyTooLarge;
+		return bodyTooLargeAt(limitBytes);
 	}
 	return error.code.startsWith(CONTENT_PARSING) && (error.statusCode ?? 500) < 500
 		? unreadableBody('could not be read')
@@ -125,7 +127,10 @@ const codeOf = (failure: unknown): Readonly<Record<string, string>> => {
  * for an operation taking none, and the body are read, and the operation run. What the operation
  * answers is sent once the steps it names to run after its commit have run, as is the answer to a
  * change whose `COMMIT` went unconfirmed; a refusal or any other failure runs none. A success
- * carrying no content is answered with no body.
+ * carrying no content is answered with no body. An operation run for an administrator runs with that
+ * administrator in scope, so each change it makes confirms, in its own transaction, that the
+ * administrator is still a live one; a change whose transaction finds otherwise is answered 403
+ * `administratorOnly` and records the refusal, committing nothing.
  *
  * A refusal from admission on records the operation's own event, `denied`, at warning. Its reason
  * is the code answered, or the reason the operation gives in its place, as where a `404` stands in
@@ -194,7 +199,12 @@ export const managementRoute = <Input>(
 		request: FastifyRequest,
 		reply: FastifyReply,
 		principal: Principal,
-		{ body, problem, recordedReason }: { body: Body; problem: Problem; recordedReason?: string },
+		{
+			body,
+			challenge,
+			problem,
+			recordedReason,
+		}: { body: Body; challenge?: string; problem: Problem; recordedReason?: string },
 	): Promise<FastifyReply> => {
 		await recordOperationEvent(request, principal, {
 			body,
@@ -202,7 +212,7 @@ export const managementRoute = <Input>(
 			result: 'denied',
 			severity: 'warning',
 		});
-		return sendProblem(reply, problem);
+		return sendProblem(reply, problem, challenge === undefined ? {} : { challenge });
 	};
 
 	// The refused subject is left out for a credential that did not verify, a token whose subject is
@@ -342,6 +352,12 @@ export const managementRoute = <Input>(
 		if (operation.administratorOnly && !principal.administrator) {
 			return PROBLEMS.administratorOnly;
 		}
+		if (operation.firstUserUntilAdministrator === true) {
+			if (anyAdministrator) {
+				return principal.administrator ? undefined : PROBLEMS.administratorOnly;
+			}
+			return principal.firstUser ? undefined : PROBLEMS.notFirstUser;
+		}
 		return operation.firstUserOnly === true && !principal.firstUser ? PROBLEMS.notFirstUser : undefined;
 	};
 
@@ -405,9 +421,26 @@ export const managementRoute = <Input>(
 		principal: Principal,
 		{ body, failure }: { body: Body; failure: unknown },
 	): Promise<FastifyReply> => {
+		if (failure instanceof AdministratorStatusWithdrawn) {
+			return refuse(request, reply, principal, { body, problem: PROBLEMS.administratorOnly });
+		}
 		if (failure instanceof CommitUnconfirmed) {
 			await runAfterCommit(operation.afterCommit ?? []);
 			return sendProblem(reply, PROBLEMS.outcomeUnknown);
+		}
+		if (failure instanceof OperationDefect) {
+			eventLog.error(UNEXPECTED_FAILURE, {
+				error: failure.name,
+				method: operation.method,
+				route: operation.route,
+			});
+			await recordOperationEvent(request, principal, {
+				body,
+				reason: PROBLEMS.internalError.code,
+				result: 'failed',
+				severity: 'error',
+			});
+			return sendProblem(reply, PROBLEMS.internalError);
 		}
 		eventLog.error(STORE_FAILED, {
 			...codeOf(failure),
@@ -424,10 +457,10 @@ export const managementRoute = <Input>(
 	};
 
 	return {
-		bodyLimit: BODY_LIMIT_BYTES,
+		bodyLimit: operation.bodyLimitBytes ?? BODY_LIMIT_BYTES,
 		errorHandler: async (error: FastifyError, request, reply) => {
 			const principal = admitted.get(request);
-			const fault = contentFaultOf(error);
+			const fault = contentFaultOf(error, operation.bodyLimitBytes ?? BODY_LIMIT_BYTES);
 			if (principal !== undefined && fault !== undefined) {
 				return refuse(request, reply, principal, {
 					body: undefined,
@@ -454,14 +487,20 @@ export const managementRoute = <Input>(
 					problem: reading.problem,
 				});
 			}
-			const outcome = await operation
-				.run({
+			const run = (): ReturnType<typeof operation.run> =>
+				operation.run({
 					input: reading.input,
 					params: paramsOf(request),
 					principal,
 					sourceIp: request.ip,
-				})
-				.catch((failure: unknown) => ({ failure, kind: 'failed' as const }));
+				});
+			const running = principal.administrator
+				? withAdministratorAuthority(
+						{ issuer: settings.identityProviderIssuer, subject: principal.subject },
+						run,
+					)
+				: run();
+			const outcome = await running.catch((failure: unknown) => ({ failure, kind: 'failed' as const }));
 			if (outcome.kind === 'failed') {
 				return failed(request, reply, principal, {
 					body,
@@ -484,6 +523,7 @@ export const managementRoute = <Input>(
 			return refuse(request, reply, principal, {
 				body,
 				problem: outcome.problem,
+				...(outcome.challenge === undefined ? {} : { challenge: outcome.challenge }),
 				...(outcome.recordedReason === undefined ? {} : { recordedReason: outcome.recordedReason }),
 			});
 		},
@@ -491,7 +531,11 @@ export const managementRoute = <Input>(
 		onRequest: async (request, reply) => {
 			const admission = await authenticate(request);
 			if (admission.kind === 'refused') {
-				return sendProblem(reply, admission.problem, admission.retryAfterSeconds);
+				return sendProblem(
+					reply,
+					admission.problem,
+					admission.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: admission.retryAfterSeconds },
+				);
 			}
 			const problem = authorityProblem(admission.principal, admission.anyAdministrator);
 			if (problem !== undefined) {

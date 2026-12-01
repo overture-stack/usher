@@ -15,8 +15,9 @@ used here. See [security-threat-model.md](security-threat-model.md) for the full
   no sensitive claims in logs.
 - **A07 Authentication Failures:** strict IdP token validation (`aud`, `iss`, `exp`, scope),
   delegation to established IdP infrastructure.
-- **A10 Exceptional Conditions:** fail-secure failure mode; 503 (unavailable) on uncertain
-  revocation state, not 200 or 401.
+- **A10 Exceptional Conditions:** fail-secure failure mode; on uncertain revocation state a
+  principal is suspended to the open tier, and the application answers 503 (unavailable), not 200
+  or 401, to what that tier cannot settle.
 
 ---
 
@@ -114,6 +115,15 @@ anything else it reads. See the decision and the RFC 9068 comparison behind it i
 additional authenticated data (RFC 7516). So `typ` and, once key rotation lands, `kid` are readable by
 anyone holding the token. Neither says anything about grants, which is why they can sit there. Nothing
 that does may be added to the header.
+
+### Decryption key distribution
+
+The Controller generates the key when the application is registered and keeps it, and the
+application receives it once, through its own secrets. A key is rotated by issuing a second one: an
+application holds at most two live keys, so its replicas move to the new key while tokens sealed
+under the old one stay readable, and the old key is revoked once every replica has restarted. Who
+triggers a rotation, and how often, is tracked in the roadmap. See
+[adapter-integration.md](adapter-integration.md).
 
 ---
 
@@ -330,9 +340,9 @@ revocation acts on the grant in the store rather than on anything visible here.
 
 **Every permission is category-scoped, including on unrestricted data.** A resource's open portion
 is a category like any other, named in a grant like any other. There is no separate resource-level
-permission list, and no baseline sitting outside the category system, because a baseline is what the
-superseded subtractive model needed and additive rendering does not. Every record reached by a
-principal is reached through a grant that names why.
+permission list, and no resource-wide default sitting outside the category system, because a
+resource-wide default is what the superseded subtractive model needed and additive rendering does
+not. Every record reached by a principal is reached through a grant that names why.
 
 This is also what makes tier differences expressible: an anonymous principal may hold
 `{ "global.unmarked": { "record": ["view"] } }` where a registered one holds `{ "global.unmarked": { "record": ["view", "update"] } }`, on the same
@@ -610,14 +620,23 @@ drop every token naming it, the anonymous one included. A change to the baseline
 since every signed-in payload carries the baseline's grants too. See
 [decisions.md](decisions.md#a-category-change-is-announced-to-the-applications-that-serve-the-resource).
 
-**Revoking a principal entirely is a row of its own.** A row in `principal_revocations`, lifted to
-reverse it, stops the person at the exchange with `401`, and a principal notice drops their entries
-at every Bridge. See [schema.md](schema.md), decision A, proposed.
+**Revoking a principal entirely is a row of its own.** A row in `principal_revocations` stops the
+person at the exchange with `401` while it stands, and a principal notice drops their entries at
+every Bridge. A lift keeps the row and needs a fresh sign-in: a token issued at or before the lift is
+refused, since the lift is stamped on the store's clock and the token's `iat` on the identity
+provider's, so a sign-in a few seconds after a lift can be refused when the provider's clock runs
+behind, and the person signs in again. See [schema.md](schema.md), decision A.
+
+**An API-key exchange answers to the same revocation.** While a revocation of the person stands,
+every exchange of an API key for them is refused. Each exchange validates the key afresh, and Usher
+keeps no record of a key's validity beyond the lifetime of the Usher token it issues for it. Once
+the revocation is lifted, a key issued before the lift is refused. That rule depends on the service
+issuing the keys reporting each key's issue time.
 
 ### Propagation: push + poll
 
 **One notice stream carries every kind of notice**: a principal's revocation, a category change,
-the baseline change, a global revocation and a sign-out. Each notice holds a position in one
+the baseline change, a sign-out of everyone and a sign-out. Each notice holds a position in one
 sequence the Controller issues, and push and poll serve the same stream.
 
 **Push (primary):** the Controller pushes each notice to connected Bridges, carrying its position as
@@ -698,8 +717,9 @@ no shared in-memory state" row is what catches the ones that do not.
 ### Revocation scope
 
 - **Single user:** the standard case.
-- **All users of a resource:** when a resource is misconfigured or its data compromised.
-- **Global:** break-glass; all active Usher tokens platform-wide are invalidated. The
+- **A resource's access:** when a resource is misconfigured or its data compromised.
+- **Everyone:** a sign-out of everyone, not a revocation; see [glossary.md](glossary.md) § Sign-out. Every
+  sign-in token issued before it is refused and every Bridge drops every Usher token it holds. The
   management UI must require explicit operator confirmation for this action.
 
 ### Interaction with the token refresh fast path
@@ -711,6 +731,14 @@ grants still live. The fast path cannot reissue revoked access, and `generatedAt
 provided a computation that began before the revocation cannot write its payload into the cache after
 the revocation cleared it. That guard is not yet specified; see the payload cache item in
 [to-discuss.md](to-discuss.md).
+
+### Audit logging of revocation events
+
+Every revocation is recorded as an audit event naming who made it, whom it applies to, when, and its
+scope: `grant.revocation` for one grant, `identity.revocation` for one principal entirely,
+`resource.revocation` for a resource's access, and `identity.signOutEveryone` for everyone. The
+events are listed in [audit-events.md](audit-events.md). Reading the audit log through the
+Management API, `GET /admin/audit`, is a planned operation.
 
 ---
 
@@ -828,20 +856,8 @@ integration built to work there would be building against an artifact that is go
 
 ## Open questions
 
-### Decryption key distribution
-
-Receiving it is settled: the Controller generates the key when the application is registered and
-keeps it, and the application receives it once, through its own secrets. Rotation is not: how often, and how a Bridge picks up a new key without dropping tokens still in flight. See
-[adapter-integration.md](adapter-integration.md).
-
 ### Grace period configurability scope
 
 Should the grace period (default 60s) be configurable globally, per-Bridge, or per-resource? A
 resource containing highly sensitive data may warrant a shorter grace period than one with
 lower-sensitivity data.
-
-### Audit logging of revocation events
-
-Every revocation (who triggered it, for which user, at what timestamp, and via which scope:
-single user, resource, or global) should be logged. Where this log lives and how it is
-queryable are not yet designed. See [management-ui.md](management-ui.md).

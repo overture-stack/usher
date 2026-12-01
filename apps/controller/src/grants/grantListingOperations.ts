@@ -1,4 +1,4 @@
-import type { Directory } from '../directory/index.js';
+import { type Directory, heldByNoSingleAccount } from '../directory/index.js';
 import type { JsonValue } from '../eventLog/index.js';
 import { type ManagementOperation, type OperationOutcome, pageOf, type StoreReader } from '../managementApi/index.js';
 import { maySee, readResourceStanding } from '../resourceStanding/index.js';
@@ -210,7 +210,7 @@ export const personGrantListingOperation = ({
 		if (resolution.kind === 'unavailable' || resolution.kind === 'unconfigured') {
 			return unresolvedByDirectory(resolution, 'grantsByResource');
 		}
-		if (resolution.kind === 'unheld') {
+		if (heldByNoSingleAccount(resolution)) {
 			return principal.administrator ? refused(GRANT_PROBLEMS.noHolderOfAddress) : answered(200, NO_GRANTS);
 		}
 		const read = await readGrantPage(store, databaseSchema, {

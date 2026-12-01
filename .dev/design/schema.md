@@ -90,6 +90,7 @@ or display name is stored.
       lifted_by          uuid                   references users
       lifted_at          timestamptz
       check ((lifted_by is null) = (lifted_at is null))
+      check (reason in ('accountClosed', 'credentialCompromise', 'securityIncident', 'termsViolation'))
       unique (user_id) where lifted_at is null
 
 **Decide A: revoking a principal entirely is a history table of its own.** Recommended over the two
@@ -113,10 +114,15 @@ changes to what a principal holds, where this one records that the principal is 
       nominated_at       timestamptz  not null  unique
 
     administrators
-      user_id            uuid         primary key references users
-      nomination_id      uuid         not null  unique
+      nomination_id      uuid         primary key
+      user_id            uuid         not null  references users
       accepted_at        timestamptz  not null
       foreign key (nomination_id, user_id) references nominations (id, nominee_id)
+
+    administrator_removals
+      nomination_id      uuid         primary key references administrators
+      removed_at         timestamptz  not null
+      removed_by         uuid         not null  references users
 
     nomination_declines
       nomination_id      uuid         primary key references nominations
@@ -128,16 +134,25 @@ changes to what a principal holds, where this one records that the principal is 
 
 A nomination is kept as written and is never updated or deleted. Its state is derived from the rows
 naming it, in this order: `accepted` when an administrator row names it, `declined` when a decline
-row does, `revoked` when a revocation row does, `replaced` when a later nomination exists, and
-otherwise `pending`.
+row does, `revoked` when a revocation row does, `replaced` when a later nomination exists and the
+nomination was made before the first acceptance, and otherwise `pending`. A nomination made once an
+administrator has accepted is never `replaced`, so several nominations may be pending together.
+
+**An administrator is keyed by the nomination accepted, and removed by a row of its own.** The
+administrator row is never deleted: a removal is a row in `administrator_removals` naming the
+administrator's nomination, with the instant and the person who removed them. An administrator is live
+while no removal names their nomination. A person removed may be nominated and accepted again, so a
+person can hold more than one administrator row over time, but at most one live row at a time: a
+`BEFORE INSERT` trigger on `administrators` refuses a row for a person whose live row exists, with the
+constraint `administrator_held_once`.
 
 **Each nomination is answered once, and the schema holds that as well as the store.** A
 `BEFORE INSERT` trigger on each of `administrators`, `nomination_declines` and
 `nomination_revocations` refuses an insert whose nomination already has a row in either of the other
 two, with the constraint `nomination_answered_once`. A table's own duplicate is refused by its own
-key, so the trigger on `administrators` leaves a second administrator for one nomination to its
-unique key. The store takes the nominations lock before any answer, which is what keeps the two
-inserts from racing; the trigger is what refuses one that gets through anyway.
+key, and the held-once rule above refuses a second administrator for one nomination first. The store
+takes the administrators lock before any change, which is what keeps the two inserts from racing; the
+triggers are what refuse one that gets through anyway.
 
 **The answers are rows of their own, not columns of `nominations`.** The nominations table
 refuses updates, so a decline or a revocation cannot be written onto the row it answers. Each answer
@@ -171,23 +186,31 @@ resource impossible to write. Groups carry no rows in the first release, so this
 
     resources
       id                 uuid         primary key
-      name               text         not null  unique
+      external_id        text         not null
+      name               text         not null
       description        text
       base_tier          text         not null  check (base_tier in ('open', 'registered', 'grant'))
       suppressed         boolean      not null  default false
       registered_by      uuid         not null  references users
       registered_at      timestamptz  not null
       updated_at         timestamptz  not null
+      retired_at         timestamptz
+      retired_by         uuid                   references users
+      check (external_id is a usable identifier: not empty, not __proto__, holding no filter marker)
+      check ((retired_at is null) = (retired_by is null))
+      unique (lower(external_id collate "und-x-icu"))
 
-`name` is the identifier the data carries and the payload names, so it is unique; what happens when a
-registration collides with an existing one is the roadmap's "Resource identifier collision at
-creation". Registration accepts a name only from an allowed set of characters, by default letters,
-digits, dot, underscore and hyphen, which an instance can widen in configuration. It also refuses a
-name holding a marker that a search application reads as an instruction in a filter value, `*`,
-`__missing__` or `set_id:`, using the list `usher-types` exports, since `__missing__` is made only of
-allowed characters, and a name differing from an existing one only in letter case. The Bridge lists
-resource names in its filters and refuses any such value, so every narrowing naming that resource
-would otherwise fail.
+`external_id` is the identifier the data carries and the payload names, so it is unique in any
+letter case; what happens when a registration collides with an existing one is the roadmap's
+"Resource identifier collision at creation". `name` is the resource's display name, and need not be
+unique. A retired resource keeps its row, `retired_at` and `retired_by` recording the retirement, so
+its `external_id` stays reserved. Registration accepts an identifier only from an allowed set of
+characters, by default letters, digits, dot, underscore and hyphen, which an instance can widen in
+configuration. It also refuses an identifier holding a marker that a search application reads as an
+instruction in a filter value, `*`, `__missing__` or `set_id:`, using the list `usher-types`
+exports, since `__missing__` is made only of allowed characters, and an identifier differing from an
+existing one only in letter case. The Bridge lists resource identifiers in its filters and refuses
+any such value, so every narrowing naming that resource would otherwise fail.
 
     categories
       id                 uuid         primary key
@@ -196,7 +219,7 @@ would otherwise fail.
       name               text         not null
       description        text
       check ((scope = 'resource') = (resource_id is not null))
-      unique nulls not distinct (scope, resource_id, name)
+      unique nulls not distinct (scope, resource_id, lower(name collate "und-x-icu"))
 
     resource_categories
       resource_id        uuid         not null  references resources
@@ -204,7 +227,8 @@ would otherwise fail.
       primary key (resource_id, category_id)
 
 The uniqueness treats a null `resource_id` as equal to another, so two global categories cannot share
-a name; PostgreSQL otherwise counts nulls as distinct. `unmarked` is a seeded global category. A payload names a category with its scope, `global.unmarked`,
+a name; PostgreSQL otherwise counts nulls as distinct. It compares a name in any letter case, as a
+resource's external id is compared, while the name keeps the letter case it was written in. `unmarked` is a seeded global category. A payload names a category with its scope, `global.unmarked`,
 which is `scope` and `name` joined. That every live resource offers at least one category is enforced
 by the Controller when a resource is registered, since a constraint across two tables at commit would
 cost a deferred trigger for a rule the registration path already holds.
@@ -295,6 +319,7 @@ the mapping is open, with resource registration in [admin-model.md](admin-model.
       id                 uuid         primary key
       entity             text         not null
       action             text         not null
+      plane              text         not null  check (plane in ('data', 'control'))
       display_name       text         not null
       description        text
       unique (entity, action)
@@ -332,10 +357,29 @@ to an existing seeded role's matrix reaches it only through a migration.
       expires_at         timestamptz
       revoked_at         timestamptz
       revoked_by         uuid                   references users
+      ended_at           timestamptz
+      requested_by       uuid                   references users
+      creation_id        uuid
+      origin             text         not null  check (origin in ('egoImport', 'managementApi'))
       check (num_nonnulls(holder_user_id, holder_group_id) = 1)
       check ((revoked_at is null) = (revoked_by is null))
       check (field_category_id is null or record_category_id is not null)
+      check (ended_at is null or (expires_at is not null and ended_at >= expires_at))
+      check (requested_by <> granted_by)
       foreign key (holder_group_id, resource_id) references groups (id, resource_id)
+      unique nulls not distinct (holder_user_id, holder_group_id, resource_id, record_category_id, role_id)
+        where revoked_at is null and ended_at is null
+
+A holder holds one live grant on the same resource, category and role: the partial unique index,
+`grants_live_unique`, counts a grant until it is revoked or ended. `ended_at` records a grant on the
+same terms replacing it once it had expired, and `requested_by` names the principal who asked for a
+grant written by granting their request. `creation_id` is shared by every grant one call writes, so they can be
+answered together; a grant written by deciding a request holds none. A run of the EGO import is one
+call, so its grants share the `id` of the `import.run` event recording the run. `origin` says how a
+grant was written: `managementApi` through the Management API, requests and self-grants included,
+or `egoImport` by a run of the EGO import. It has no default, so every writer names it, and a new
+origin is added by a migration of its own. The Controller's role cannot update it, so a grant's origin stays as
+written.
 
 **Decide C: the holder is two columns rather than a type and an id.** The logical model's
 `holder_type` and `holder_id` fail closed either way, as it argues, but a polymorphic id cannot carry
@@ -356,9 +400,14 @@ role carries `record.delete` (case 25) when the grant is written, since both rul
       decision           text         not null  check (decision in ('accepted', 'declined'))
       capabilities       text[]       not null
       decided_at         timestamptz  not null
+      origin             text         not null  check (origin in ('egoImport', 'managementApi'))
+      unique (user_id, grant_id, decided_at)
 
 `capabilities` is the snapshot of what the person was shown, as `entity.action` names, never a cache
-of what the role confers now. Pending is the absence of a row.
+of what the role confers now. Pending is the absence of a row. `origin` says how the decision was
+written, as `grants.origin` does: `egoImport` for an acceptance recorded by an EGO import run on an
+imported submitter's behalf, so it never reads as their own, and `managementApi` for every other,
+with the same rules: no default, and no update by the Controller's role.
 
 ### Invitations
 
@@ -372,19 +421,26 @@ of what the role confers now. Pending is the absence of a row.
       link_token_hash    bytea        not null  unique
       invited_by         uuid         not null  references users
       invited_at         timestamptz  not null
-      expires_at         timestamptz  not null
+      expires_at         timestamptz
+      withdrawn_at       timestamptz
+      withdrawn_by       uuid                   references users
+      check ((withdrawn_at is null) = (withdrawn_by is null))
 
 The link binds the grant to whichever verified account confirms it, so only a hash of its token is
 stored: a leaked table cannot be replayed into grants. `email` is stored lower-cased, since a lookup
-by address must match however the recipient typed it. The row is deleted once its grants are
-written.
+by address must match however the recipient typed it. `expires_at` is the promised grant's expiry,
+and none when empty. The row is deleted once its grants are written. An invitation is pending until
+it is claimed, withdrawn, or seven days pass from `invited_at`. Revoking its resource's access
+withdraws it, setting `withdrawn_at` and `withdrawn_by` together, and the row is kept, so a
+registration that ever held an invitation keeps that history. The Controller's role may update only
+those two columns.
 
 ### The notice stream
 
     notices
       position              bigint       generated always as identity  primary key
       kind                  text         not null  check (kind in ('baseline', 'category',
-                                                   'global', 'principal', 'servedResources'))
+                                                   'principal', 'servedResources', 'signOutEveryone'))
       idp_subject_id        text         check (idp_subject_id <> '')
       resource_external_id  text         check (resource_external_id <> '')
       audience              uuid         references applications
@@ -397,7 +453,7 @@ One table carries every kind the Bridge's notice stream does. A principal's revo
 relayed from the identity provider are both `principal` notices naming the subject, since a Bridge
 treats them alike. A category change names the resource by its external id, as the payload names it.
 A change to the set served by an application names that application as `audience`, and the
-baseline and global kinds name nothing.
+baseline and signOutEveryone kinds name nothing.
 
 **Positions follow commit order, by serializing the writes.** An identity value is assigned at
 insert, so two transactions can commit out of order and a poll reading between them would skip the
@@ -411,10 +467,10 @@ may lag and still act on them: the token lifetime plus the grace period, with a 
 records how far it reached, so the answer is judged against that watermark rather than against the
 oldest notice left, and the epoch changes whenever history restarts, as after a restore, so restored
 positions are never read as the old ones. A cursor also carries the creation time of the notice at
-its position, so a position a restore gave to another notice answers `410` even where a runbook
-kept the epoch. A `410` drops every cached entry, which fails closed: the
-Bridge exchanges again for everyone, and nothing revoked survives. How a restore changes the epoch is
-a step for the deployment runbook.
+its position, so a position a restore gave to another notice answers `410` even where a standard
+operating procedure (SOP) kept the epoch. A `410` drops every cached entry, which fails closed: the
+Bridge exchanges again for everyone, and nothing revoked survives. How a restore changes the epoch
+is a step for the deployment's SOPs.
 
     notice_stream
       singleton          boolean      primary key  default true  check (singleton)
@@ -429,6 +485,8 @@ a step for the deployment runbook.
 Each migration run stores it, and a change to `tokenLifetimeSeconds`, `retentionGraceSeconds` or
 `retentionMarginSeconds` sets it in that change's own transaction. The Controller's role may read it and not
 write it, so a defect in the Controller can never trim a notice a Bridge may still act on.
+The trim itself is `trim_notices(max_rows)`, owned by the migration role, which reads the floor and
+deletes at most that many notices below it; beside its owner, only the Controller's role may run it.
 
 **Decide E: category notices are filtered by audience, and principal notices are tagged per
 audience.** The Controller holds which applications serve which resources, since a token names only
@@ -492,6 +550,19 @@ table writes the operation, the row's key, its values before and after, and the 
 transaction declared, so a change made outside the Controller's code still leaves a record. The
 audit log says what a person did; the change record says what each row became. A secret column is
 never copied: an application key's record leaves out `encrypted_key`.
+
+**The changing transaction declares its actor**, with `set_config('usher.actor_type', ..., true)`,
+one of `human`, `serviceAccount`, `anonymous` or `system`, and `set_config('usher.actor_id', ...,
+true)`, the subject, or empty for nobody. A change declaring no actor is refused, and a start's
+seeding declares the system.
+
+**The policy tables are the ones whose rows decide what a token holds**: `resources`, `categories`,
+`resource_categories`, `application_resources`, `resource_fields`, `resource_field_values`,
+`capabilities`, `roles`, `role_permissions`, `grants`, `grant_decisions`, `groups`, `group_users`,
+`principal_revocations` and `everyone_sign_outs`. A trigger on each raises the policy generation in
+the changing transaction, so a value computed before a change can be told from one computed after
+it. Other tables, such as `applications` and `application_keys`, are recorded but raise no
+generation.
 
 ### Instance settings
 
@@ -629,8 +700,8 @@ writes every table or reaches the server itself: `pg_write_all_data`, `pg_execut
 `pg_read_server_files` and `pg_write_server_files`. It also refuses ownership of anything in the
 schema, `CREATE` on the schema or the database, any grant option, `TRUNCATE`, `TRIGGER`, and any
 write on an append-only table beyond what the migrations grant, `INSERT` included. The append-only
-tables are `audit_log`, `change_records`, `grant_decisions`, `key_fingerprints`, `nomination_declines`,
-`nomination_revocations`, `nominations` and `notices`. `change_records` is written only by its trigger, so a role able to insert
+tables are `administrator_removals`, `audit_log`, `change_records`, `grant_decisions`, `key_fingerprints`,
+`nomination_declines`, `nomination_revocations`, `nominations` and `notices`. `change_records` is written only by its trigger, so a role able to insert
 into it could forge history. Any other grant the release does not use, `pg_read_all_data` among
 them, is tolerated and logged at `warning`, naming the privilege and the table. So an instance of one
 release keeps running after the next release's migration adds a grant. A role that may write

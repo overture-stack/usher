@@ -76,7 +76,7 @@ import {
 	nominate,
 	personCaller,
 	revokeNomination,
-	PLATFORM_REVOCATION_REASONS,
+	SIGN_OUT_EVERYONE_REASONS,
 	postBackChannelLogout,
 	type ProblemDetails,
 	PROBLEMS,
@@ -100,7 +100,7 @@ import {
 	retireResource,
 	revokeApplicationKey,
 	revokedApplicationKeyOf,
-	revokeGlobally,
+	signOutEveryone,
 	revokeGrant,
 	revokeIdentity,
 	revokeResourceUsers,
@@ -305,7 +305,7 @@ const OPERATIONS: readonly Expected[] = [
 	},
 	{
 		body: {
-			category: 'global.controlled',
+			categories: ['global.controlled'],
 			expiresAt: '2027-01-01T00:00:00-05:00',
 			holder: { email: 'gil@example.org' },
 			resource: 'STUDY-A1',
@@ -313,7 +313,7 @@ const OPERATIONS: readonly Expected[] = [
 		},
 		call: (caller) =>
 			createGrant(caller, {
-				category: 'global.controlled',
+				categories: ['global.controlled'],
 				expiresAt: '2027-01-01T00:00:00-05:00',
 				holder: { email: 'gil@example.org' },
 				resource: 'STUDY-A1',
@@ -465,10 +465,10 @@ const OPERATIONS: readonly Expected[] = [
 		target: `/admin/nominations/${GRANT}`,
 	},
 	{
-		body: { reason: 'compromised account', subject: 'auth0|bo+test/=' },
+		body: { reason: 'credentialCompromise', subject: 'auth0|bo+test/=' },
 		call: (caller) =>
 			revokeIdentity(caller, {
-				reason: 'compromised account',
+				reason: 'credentialCompromise',
 				subject: 'auth0|bo+test/=',
 			}),
 		method: 'POST',
@@ -491,10 +491,10 @@ const OPERATIONS: readonly Expected[] = [
 	},
 	{
 		body: { confirm: true, reason: 'key compromise' },
-		call: (caller) => revokeGlobally(caller, { reason: 'key compromise' }),
+		call: (caller) => signOutEveryone(caller, { reason: 'key compromise' }),
 		method: 'POST',
-		name: 'revokeGlobally',
-		target: '/admin/revocations/global',
+		name: 'signOutEveryone',
+		target: '/admin/sign-outs',
 	},
 	{
 		body: { capabilities: ['record.view'] },
@@ -516,8 +516,13 @@ const OPERATIONS: readonly Expected[] = [
 		target: '/admin/audit?actorId=admin-0001&from=2026-10-22T10%3A00%3A00%2B05%3A00&limit=100&type=bio.overture.grant.creation',
 	},
 	{
-		body: { audiences: [APPLICATION], export: { policies: [] } },
-		call: (caller) => importFromEgo(caller, { policies: [] }, { audiences: [APPLICATION] }),
+		body: { audiences: [APPLICATION], configuration: { policyPrefixes: ['WW-'] }, export: { policies: [] } },
+		call: (caller) =>
+			importFromEgo(
+				caller,
+				{ policies: [] },
+				{ audiences: [APPLICATION], configuration: { policyPrefixes: ['WW-'] } },
+			),
 		method: 'POST',
 		name: 'importFromEgo, a dry run',
 		target: '/admin/imports/ego',
@@ -526,9 +531,15 @@ const OPERATIONS: readonly Expected[] = [
 		body: {
 			apply: true,
 			audiences: [APPLICATION],
+			configuration: { policyPrefixes: ['WW-'] },
 			export: { policies: [] },
 		},
-		call: (caller) => importFromEgo(caller, { policies: [] }, { apply: true, audiences: [APPLICATION] }),
+		call: (caller) =>
+			importFromEgo(
+				caller,
+				{ policies: [] },
+				{ apply: true, audiences: [APPLICATION], configuration: { policyPrefixes: ['WW-'] } },
+			),
 		method: 'POST',
 		name: 'importFromEgo, applied',
 		target: '/admin/imports/ego',
@@ -683,7 +694,7 @@ suite("the Management API's routes", () => {
 		assert.deepEqual(
 			await managementRouteOfOperation((caller) =>
 				createSelfGrant(caller, {
-					category: 'global.controlled',
+					categories: ['global.controlled'],
 					expiresAt: '2026-11-04T12:00:00Z',
 					resource: 'STUDY-A1',
 					role: 'viewer',
@@ -773,10 +784,10 @@ suite('management tokens', () => {
 });
 
 suite('reading what an operation answered', () => {
-	test("carries a created grant's id from the answer's body, and none when the body names none", async (context) => {
+	test("carries the first created grant's id from the answer's body, and none when the body names none", async (context) => {
 		const answers: ScriptedAnswer[] = [
 			{
-				body: JSON.stringify({ id: GRANT, role: 'viewer' }),
+				body: JSON.stringify({ grants: [{ id: GRANT, role: 'viewer' }] }),
 				headers: { 'content-type': 'application/json' },
 				status: 201,
 			},
@@ -789,7 +800,7 @@ suite('reading what an operation answered', () => {
 		const server = await recording(context, () => answers.shift() ?? { status: 500 });
 		const caller: AdminCaller = { token: 'management-token', url: server.url };
 		const creation = {
-			category: 'global.controlled',
+			categories: ['global.controlled'],
 			holder: { subject: 'gil' },
 			resource: 'STUDY-A1',
 			role: 'viewer',
@@ -922,6 +933,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'serviceAccountNotPermitted',
 			],
 			404: [
+				'administratorNotFound',
 				'applicationKeyNotFound',
 				'applicationNotFound',
 				'grantNotFound',
@@ -935,15 +947,19 @@ suite('the problem codes and reason vocabularies', () => {
 				'alreadyExists',
 				'alreadyHolds',
 				'alreadyRequested',
+				'alreadyRevoked',
 				'applicationKeyLimit',
 				'doesNotHold',
-				'firstAdministratorAccepted',
 				'grantReplaced',
 				'grantsOrInvitationsRemain',
 				'importInProgress',
+				'lastAdministrator',
 				'nominationAlreadyDecided',
 				'nominationReplaced',
 				'nominationRevoked',
+				'nomineeAlreadyAdministrator',
+				'nomineeAlreadyNominated',
+				'notRevoked',
 				'requestDecided',
 				'requestLapsed',
 				'resourceNeedsAnOwner',
@@ -952,6 +968,10 @@ suite('the problem codes and reason vocabularies', () => {
 			415: ['unsupportedMediaType'],
 			422: [
 				'importNeedsAnAudience',
+				'invalidResourceRevocationReason',
+				'invalidRevocationReason',
+				'invalidSignOutReason',
+				'notConfirmed',
 				'orphanedResourceExpiryRequired',
 				'orphanedResourceGrantTooLong',
 				'ownerGrantsDoNotExpire',
@@ -961,7 +981,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'unknownApplication',
 				'unknownDecision',
 			],
-			503: ['directoryNotConfigured', 'directoryUnavailable', 'importNotConfigured', 'storeUnavailable'],
+			503: ['directoryNotConfigured', 'directoryUnavailable', 'storeUnavailable'],
 		});
 		assert.ok(Object.entries(PROBLEMS).every(([name, { code }]) => name === code));
 	});
@@ -971,9 +991,9 @@ suite('the problem codes and reason vocabularies', () => {
 			applicationKey: APPLICATION_KEY_REVOCATION_REASONS,
 			grant: GRANT_REVOCATION_REASONS,
 			identity: IDENTITY_REVOCATION_REASONS,
-			platform: PLATFORM_REVOCATION_REASONS,
 			resource: RESOURCE_REVOCATION_REASONS,
 			restoration: RESTORATION_REASONS,
+			signOutEveryone: SIGN_OUT_EVERYONE_REASONS,
 			suppression: SUPPRESSION_REASONS,
 		};
 		const accepted = Object.fromEntries(
@@ -992,9 +1012,9 @@ suite('the problem codes and reason vocabularies', () => {
 				'termsViolation',
 			],
 			identity: ['accountClosed', 'credentialCompromise', 'securityIncident', 'termsViolation'],
-			platform: ['credentialCompromise', 'keyCompromise', 'securityIncident'],
-			resource: ['credentialCompromise', 'custodianRequest', 'keyCompromise', 'securityIncident'],
+			resource: ['credentialCompromise', 'custodianRequest', 'securityIncident'],
 			restoration: ['custodianRequest', 'issueResolved'],
+			signOutEveryone: ['credentialCompromise', 'securityIncident'],
 			suppression: [
 				'consentWithdrawn',
 				'custodianRequest',
@@ -1293,7 +1313,7 @@ suite('comparing two answers', () => {
 	});
 });
 
-suite("C2's refusals, asserted", () => {
+suite("the contract's refusals, asserted", () => {
 	test('accepts each refusal of its status and code, and fails one of another', async (context) => {
 		const answers = await answersTo(context, [
 			refusal(400, { code: 'unreadableBody' }),
@@ -1478,7 +1498,7 @@ const bodyReader = async (
 suite('a large body sent slowly', () => {
 	const body = new Uint8Array(512 * 1024).fill(0x20);
 	const importRequest = (recorded: AdminCaller): Promise<AdminResponse> =>
-		importFromEgo(recorded, { formatVersion: 1 }, { audiences: [APPLICATION] });
+		importFromEgo(recorded, { formatVersion: 1 }, { audiences: [APPLICATION], configuration: {} });
 
 	test("sends the operation's headers at once, and tells an answer arriving before the body ended", async (context) => {
 		const server = await bodyReader(context, 'atOnce');
@@ -1543,7 +1563,7 @@ suite('a large body sent slowly', () => {
 		assert.equal(PROBLEMS.bodyTooLarge.status, 413);
 	});
 
-	test('holds the longest externalId #211 allows in one place: 128 characters', () => {
+	test('holds the longest externalId the contract allows in one place: 128 characters', () => {
 		assert.equal(EXTERNAL_ID_MAXIMUM_LENGTH, 128);
 	});
 });

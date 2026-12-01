@@ -11,12 +11,13 @@ import {
 	assertSucceeded,
 	changeGrantExpiry,
 	comparableRefusal,
+	steppedUpSignIn,
 	createGrant,
 	createSelfGrant,
 	decideGrantRequest,
 	deniedEventReason,
-	type GrantCreated,
 	GRANT_REVOCATION_REASONS,
+	type GrantCreated,
 	personCaller,
 	PROBLEMS,
 	revokeGrant,
@@ -59,7 +60,7 @@ const viewerGrant = async (
 	expiresAt?: string,
 ): Promise<GrantCreated> =>
 	createGrant(caller, {
-		category: CONTROLLED,
+		categories: [CONTROLLED],
 		holder: { subject: person.subject },
 		resource,
 		role: 'viewer',
@@ -259,7 +260,7 @@ suite('grant events', () => {
 
 		const requestId = createdId(
 			await createSelfGrant(await administratorCaller(harness), {
-				category: CONTROLLED,
+				categories: [CONTROLLED],
 				expiresAt: instantIn(2 * HOUR_MS),
 				resource: RESOURCES.a1,
 				role: 'viewer',
@@ -302,8 +303,8 @@ suite('grant events', () => {
 		const since = markOf(log);
 
 		const grantId = createdId(
-			await createSelfGrant(await personCaller(harness, PEOPLE.owner), {
-				category: CONTROLLED,
+			await createSelfGrant(await personCaller(harness, PEOPLE.owner, { mint: steppedUpSignIn() }), {
+				categories: [CONTROLLED],
 				expiresAt: instantIn(2 * HOUR_MS),
 				resource: RESOURCES.b2,
 				role: 'viewer',

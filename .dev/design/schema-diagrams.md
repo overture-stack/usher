@@ -29,9 +29,14 @@ erDiagram
 ```mermaid
 erDiagram
   administrators {
-    uuid user_id PK, FK
-    uuid nomination_id FK
+    uuid user_id FK
+    uuid nomination_id PK, FK
     timestamptz accepted_at
+  }
+  administrator_removals {
+    uuid nomination_id PK, FK
+    timestamptz removed_at
+    uuid removed_by FK
   }
   nominations {
     uuid id PK
@@ -48,7 +53,9 @@ erDiagram
     timestamptz revoked_at
   }
   nominations ||--o{ administrators : "nomination_id, user_id"
-  users ||--o| administrators : "user_id"
+  users ||--o{ administrators : "user_id"
+  administrators ||--o| administrator_removals : "nomination_id"
+  users ||--o{ administrator_removals : "removed_by"
   users ||--o{ nominations : "nominated_by"
   users ||--o{ nominations : "nominee_id"
   nominations ||--o| nomination_declines : "nomination_id"
@@ -207,6 +214,8 @@ erDiagram
     uuid revoked_by FK "nullable"
     timestamptz ended_at "nullable"
     uuid requested_by FK "nullable"
+    uuid creation_id "nullable"
+    text origin
   }
   grant_decisions {
     uuid id PK
@@ -215,6 +224,7 @@ erDiagram
     text decision
     text_array capabilities
     timestamptz decided_at
+    text origin
   }
   grant_requests {
     uuid id PK
@@ -231,6 +241,7 @@ erDiagram
     timestamptz decided_at "nullable"
     text decision "nullable"
     uuid grant_id FK "nullable"
+    uuid creation_id "nullable"
   }
   grant_operations {
     uuid id PK
@@ -250,6 +261,8 @@ erDiagram
     uuid invited_by FK
     timestamptz invited_at
     timestamptz expires_at "nullable"
+    timestamptz withdrawn_at "nullable"
+    uuid withdrawn_by FK "nullable"
   }
   categories |o--o{ grants : "field_category_id"
   users ||--o{ grants : "granted_by"
@@ -274,6 +287,7 @@ erDiagram
   categories |o--o{ invitations : "record_category_id"
   resources ||--o{ invitations : "resource_id"
   roles ||--o{ invitations : "role_id"
+  users |o--o{ invitations : "withdrawn_by"
 ```
 
 ## Revocations and sign-outs
@@ -289,10 +303,10 @@ erDiagram
     uuid lifted_by FK "nullable"
     timestamptz lifted_at "nullable"
   }
-  global_revocations {
+  everyone_sign_outs {
     uuid id PK
-    uuid revoked_by FK
-    timestamptz revoked_at
+    uuid signed_out_by FK
+    timestamptz signed_out_at
     text reason_code
   }
   sid_sign_outs {
@@ -317,7 +331,7 @@ erDiagram
   users |o--o{ principal_revocations : "lifted_by"
   users ||--o{ principal_revocations : "revoked_by"
   users ||--o{ principal_revocations : "user_id"
-  users ||--o{ global_revocations : "revoked_by"
+  users ||--o{ everyone_sign_outs : "signed_out_by"
 ```
 
 ## The notice stream

@@ -81,8 +81,8 @@ const person = (email: string, subject: string): Person => Object.freeze({ email
  * address. The subjects take the forms a provider can send: Keycloak's UUIDs (Ana, Dana, Eli, Fen),
  * characters needing escaping (Bo), a pair differing only in letter case (Cy and Cy2), non-ASCII text
  * beyond what OpenID Connect allows, as a hostile provider could send (Émile), and the 255 ASCII
- * characters OpenID Connect allows at most (Long). The administrator is one by the management token's
- * realm role alone; Fen is for a subject the Controller has never seen, so no fixture seeds Fen.
+ * characters OpenID Connect allows at most (Long). The administrator is one the harness seeds into the
+ * store, since a token makes none; Fen is for a subject the Controller has never seen, so no fixture seeds Fen.
  *
  * Four more carry subjects a generic provider can issue and an encoder or a query can mishandle: a
  * quote and a backslash (`quoted`); a quote, a backslash, a line break, U+2028 and markup (`markup`);
@@ -255,12 +255,12 @@ export interface ComparableWireRefusal {
 }
 
 /**
- * A refusal at the exchange or the channel as two that must be identical are compared (#209, #210,
- * #215): the same status, the same body text, and the same headers, every name compared and every
- * value but those of {@link PER_ANSWER_HEADERS}, whose names alone are compared. A header one refusal
- * carries and the other lacks tells them apart, and so does a connection header's value, since it is
- * on the wire too and a Controller sets it alike for every refusal; only a value that differs between
- * any two answers by its nature is left out.
+ * A refusal at the exchange or the channel as two that must be identical are compared
+ * (`.dev/docs/controller-tests.md` § Refusals): the same status, the same body text, and the same
+ * headers, every name compared and every value but those of {@link PER_ANSWER_HEADERS}, whose names
+ * alone are compared. A header one refusal carries and the other lacks tells them apart, and so
+ * does a connection header's value, since it is on the wire too and a Controller sets it alike for
+ * every refusal; only a value that differs between any two answers by its nature is left out.
  *
  * @param answer the exchange's or the poll's answer.
  */

@@ -14,6 +14,8 @@ export {
 	CONTROLLER_EXCHANGE_DEADLINE_MILLISECONDS,
 	EXCHANGE_DEADLINE_MARGIN_MILLISECONDS,
 } from './exchangeDeadline.js';
+export type { ManagementMethod, ManagementOperation } from './managementOperations.js';
+export { MANAGEMENT_OPERATIONS } from './managementOperations.js';
 export type { Notice, NoticeValidationResult, PollAnswer, PollAnswerValidationResult } from './notice.js';
 export { validateNotice, validatePollAnswer } from './notice.js';
 export type {
@@ -32,7 +34,13 @@ export type {
 	ResourcePermissions,
 	RevisionAction,
 } from './payload.js';
-export { isCategoryName, PAYLOAD_MEMBER_NAMES, PAYLOAD_VERSION, validatePayload } from './payload.js';
+export {
+	isCategoryName,
+	isConcreteGlobalCategory,
+	PAYLOAD_MEMBER_NAMES,
+	PAYLOAD_VERSION,
+	validatePayload,
+} from './payload.js';
 export type { ValidationProblem } from './problems.js';
 export { keySegment, UsherContractError } from './problems.js';
 export type { HeldResource, RecordNarrowingDescription } from './recordNarrowing.js';

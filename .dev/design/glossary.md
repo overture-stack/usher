@@ -191,6 +191,15 @@ Contrast with JWS (signed but readable by anyone holding the token).
 The container format for both IdP tokens (signed JWS) and permissions payloads (encrypted JWE).
 The two are structurally similar but serve different purposes and must not be confused.
 
+**Step-up**
+A sign-in at a stronger level, recent enough to count.
+
+The Controller reads it from a management token: its `acr` equals the `stepUpLevel` setting and its
+`auth_time` falls within `stepUpWindowSeconds`. A self-grant granted at once needs one, as does a
+counted owner extending or widening a grant they hold; a request refused without one is answered
+`401` `stepUpRequired`. See [admin-model.md](admin-model.md) § Self-grant step-up authentication,
+and § Step-up and the realm's confirmation level below. Not the **Confirmed** state of a credential.
+
 **TTL (time-to-live)**
 How long a cached Usher token is considered valid before the adapter must request a fresh one
 from Usher's exchange endpoint.
@@ -316,7 +325,7 @@ to whichever service offers it, so Usher ships a vocabulary of them as defaults 
 add to it.
 
 **The entity decides the plane, not the action.** `record.update` is data plane and
-`resource.update` is control plane, and both are "update". The baseline vocabulary and the reasoning
+`resource.update` is control plane, and both are "update". The shipped vocabulary and the reasoning
 behind each entry are in [permissions-model.md](permissions-model.md).
 
 **Capability group**
@@ -564,9 +573,10 @@ One vocabulary, reached two ways. A **role** bundles permissions and is how acce
 **grant entry** names the ones held on one category and is how access is enforced. The Controller
 resolves the first into the second at issuance, which is why no role name reaches an adapter.
 
-**Which permissions each role carries is an open design item**, so the resolution above describes a
-mechanism with nothing behind it today: roles are currently names carrying no verbs, and so far
-permissions are recorded only in a grant's `permissions` column. See
+**Each role Usher seeds carries a fixed set of permissions.** In the data plane, `viewer` reads
+and makes sets from what it reads, `editor` also creates and updates, `curator` also deletes, and
+`submitter` creates and updates, and reads nothing and makes no set. In the control plane, `owner` administers access to one resource, and `admin` holds
+an owner's permissions and the platform-wide ones beside them. See
 [RABAC alignment](../docs/atlas/roadmap/rabac-alignment.md).
 
 **Policy**
@@ -602,6 +612,11 @@ A list of the grants held by a principal on that resource, each naming one categ
 permissions it carries, such as `{ "global.controlled": { "record": ["view"] } }`. Only grants held by the principal appear, so a category they lack is absent rather than named, revealing nothing about what exists.
 The list never appears empty: holding no grant on a resource means what the resource being absent
 already means, which is no access.
+
+**Resource-wide default**
+The resource-wide permission set the superseded subtractive model subtracted from.
+
+It is kept apart from the baseline, which is a grant rule, and additive rendering has none.
 
 **Revision**
 A prior state of a record, where the service keeps them, and an entity on the data plane.
@@ -726,10 +741,16 @@ role, though a single person can hold both.
 
 **Viewer**
 The data-plane role every other data-plane role is defined against: read on the records reached by
-its grant, and no authority over anyone else's access.
+its grant, making saved sets from them (`artifact.create`), and no authority over anyone else's
+access.
+
+**Editor**
+The data-plane role carrying read, create and update on the records reached by its grant, and
+making saved sets from them.
 
 **Curator**
-The data-plane role carrying create, read, update and delete on the records reached by its grant.
+The data-plane role carrying create, read, update and delete on the records reached by its grant,
+and making saved sets from them: everything an editor carries, and delete.
 
 _It sits beside Owner rather than under it, and the pairing is the clearest statement of the two
 planes._ Both carry the same four acts and they act on different objects: a curator creates, updates
@@ -738,10 +759,12 @@ a rung above the other, and no role is a point on a scale running from viewer to
 hold one, the other, both, or each on a different category of the same resource.
 
 **Admin (PAP admin)**
-A user identified by an OIDC token claim (`usher_roles: platform_admin`) who can manage all
-grants platform-wide. Does not have implicit data access; must explicitly self-grant access to any
-resource they want to read, with a mandatory TTL and a logged audit event. See
-[admin-model.md](admin-model.md).
+A user Usher records as an administrator: nominated by an existing admin, or the first one by the
+first user, and accepting the nomination. Can manage all grants platform-wide. Does not have
+implicit data access; must explicitly self-grant access to any resource they want to read, with a
+mandatory TTL and a logged audit event. On a resource they do not own, a counted owner of it or
+another admin approves the self-grant, unless they are the only live administrator and the resource
+has no counted owner, since nobody else could. See [admin-model.md](admin-model.md).
 
 ---
 
@@ -791,7 +814,9 @@ at the application and none is an absent filter, so an omission never reads as c
 
 **Exchange connections** and **control connections** _(two of a Controller instance's store pools)_
 **Exchange connections** serve the token exchange alone: its own transactions, its key confirmations
-and its recordings of refused channel assertions. Each application's admission share divides them.
+and its recordings of refused channel assertions. Each application's admission share is them
+divided by the registered applications, rounded down and never below one, so with more applications
+than connections the shares together exceed them.
 **Control connections** serve everything else: the Management API, the back-channel logout, the
 notice channel, the key reloads, the tallies and the start. Readiness holds one connection of its own
 beside both. See [deployment.md](../../docs/deployment.md) § Connections and poolers.
@@ -873,8 +898,8 @@ Two acts withdraw a person's access early, and they reach the person differently
 grant's `revoked_at`, so it leaves every token issued from then on: like a grant's expiry, it
 narrows, and a data request answers as though the grant had never been held. **Revoking a principal**
 is a row in `principal_revocations`, which the exchange refuses even while the person still has
-grants, so every request from them is answered `401` until the row is lifted, and lifting it keeps
-the history.
+grants, so every request from them is answered `401` until the row is lifted and they sign in again, and
+lifting it keeps the history.
 Both are announced on the revocation channel, so each takes effect at the next request rather than
 when a cached token expires. See [security-workflow.md](security-workflow.md) and
 [schema.md](schema.md).
@@ -883,6 +908,8 @@ when a cached token expires. See [security-workflow.md](security-workflow.md) an
 or within 30 seconds. It is not announced on the revocation channel, so Usher tokens already issued
 under the key stay readable to that application's Bridges until they expire. See
 [schema.md](schema.md) § Applications.
+A **sign-out of everyone** is not a revocation: it withdraws no grant and names no principal. See
+Sign-out.
 
 **Disambiguation note:** A data request never says which of these happened. Every refused identity,
 expired, invalid or revoked, gets one `401` and one text, and a narrowed answer says nothing of what
@@ -893,8 +920,8 @@ is the [profile view](profile-view.md)'s job.
 
 **Revocation channel**
 The notice stream from the Controller to each Bridge: one sequence of positions carrying every kind
-of notice, a principal's revocation, a category change, the baseline change, a global revocation and
-a sign-out. Two ways to read it: push (SSE or WebSocket, positions as event ids), for speed, and a
+of notice, a principal's revocation, a category change, the baseline change, a sign-out of everyone and
+a sign-out relayed from the identity provider. Two ways to read it: push (SSE or WebSocket, positions as event ids), for speed, and a
 poll for the notices after a position, which recovers what push missed and is the only liveness
 check. Bridges maintain both.
 
@@ -914,6 +941,26 @@ embedding Arranger may supply its own for reasons unrelated to principals, such 
 of its data. Usher's is built additively: each grant in the token renders one positive predicate,
 and those compose with `or`, so a record matching no predicate is simply never returned. Nothing is
 subtracted and no exclusion is computed.
+
+**Sign-out** _(relayed from the identity provider, and of everyone)_
+Usher refusing every sign-in token issued before a moment. A sign-out ends no session at the identity
+provider: a session still live there gets a fresh sign-in token, issued after the moment, and Usher
+accepts it.
+**A sign-out relayed from the identity provider** follows the end of one session there. The
+Controller receives the provider's back-channel logout, refuses the tokens issued for that session
+before it, and announces it on the revocation channel as a principal notice.
+**A sign-out of everyone** is recorded by a platform administrator, and refuses every sign-in token
+issued before it, for every principal, keeping every grant. Its own notice makes every Bridge drop
+every Usher token it holds. It answers sign-in tokens that may have leaked, and not a stolen refresh
+token, a hijacked provider session or a stolen signing key. It is meant to follow an operator ending
+every session at the identity provider, as the standard operating procedure (SOP)
+[Signing everyone out](../../docs/sops/signing-everyone-out.md) sets out. See
+[security-workflow.md](security-workflow.md) § Revocation scope.
+
+**SOP (standard operating procedure)**
+A sequence of steps an operator follows for one task on any instance of Usher, naming the identity
+provider's features and the Controller's operations it uses. Each SOP is one file in `docs/sops/`;
+see [Standard operating procedures](../../docs/sops/README.md).
 
 **SQON (Structured Query Object Notation)** _(Arranger-specific)_
 Arranger's filter expression format, and the wire format emitted by the Bridge. The Bridge builds the
@@ -1095,6 +1142,16 @@ administrator.
 **Here:** a role is named on a `grants` row, `viewer` or `owner`, living in Usher's own store. The
 Controller resolves it to permissions before writing an Usher token, so no role name ever reaches an
 adapter. The two are unrelated beyond sharing a word.
+
+### Step-up and the realm's confirmation level
+
+**In the identity provider**, the stronger sign-in level is named `confirmation`, the `acr` its
+tokens carry once a person signs in at that level, beside `signin` for the ordinary one.
+
+**Here:** signing in again at that level is a step-up, the word RFC 9470 and NIST use, and
+`confirmation` is only the value `stepUpLevel` holds by default. A step-up is unrelated to a
+**Confirmed** credential, which the Bridge vouched for through an exchange, and to a signing key's
+confirmation.
 
 ### Subject
 

@@ -18,6 +18,8 @@ import type {
 	FieldAction,
 	HeldResource,
 	KeyRegistration,
+	ManagementMethod,
+	ManagementOperation,
 	NonEmpty,
 	Notice,
 	NoticeValidationResult,
@@ -90,6 +92,7 @@ suite('the package root', () => {
 			usherTypes.canonicalRecordNarrowing,
 			usherTypes.fieldNamesReadBy,
 			usherTypes.isCategoryName,
+			usherTypes.isConcreteGlobalCategory,
 			usherTypes.isLiteralValue,
 			usherTypes.keySegment,
 			usherTypes.normalizedCondition,
@@ -154,6 +157,17 @@ suite('the package root', () => {
 		const deadlineIsLiteral: IsNumberLiteral<typeof usherTypes.CONTROLLER_EXCHANGE_DEADLINE_MILLISECONDS> = true;
 
 		assert.equal(deadlineIsLiteral, true);
+	});
+
+	test("exports the Management API's operations for a host's allowlist, each a path and its methods, frozen", () => {
+		const operations = usherTypes.MANAGEMENT_OPERATIONS;
+		const grants: ManagementOperation | undefined = operations.find(
+			({ path }) => path === '/admin/resources/{externalId}/grants',
+		);
+		const listing: ManagementMethod = 'GET';
+
+		assert.equal(grants?.methods.includes(listing), true);
+		assert.equal(Object.isFrozen(operations), true);
 	});
 
 	test('exports the markers read specially in a value, frozen so no caller can narrow what is refused', () => {

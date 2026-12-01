@@ -8,6 +8,14 @@ export const BODY_LIMIT_BYTES = 65_536;
 // The media type every refusal is answered in: RFC 9457's problem details.
 const PROBLEM_MEDIA_TYPE = 'application/problem+json';
 
+/**
+ * The refusal of a body larger than an operation reads, naming its limit.
+ *
+ * @param limitBytes the most bytes the operation reads.
+ */
+export const bodyTooLargeAt = (limitBytes: number): Problem =>
+	problem('bodyTooLarge', 413, 'Body too large', `A request body holds at most ${limitBytes} bytes.`);
+
 /** The refusals the management API answers whatever the operation. */
 export const PROBLEMS = Object.freeze({
 	administratorOnly: problem(
@@ -16,12 +24,7 @@ export const PROBLEMS = Object.freeze({
 		'For platform administrators alone',
 		'This operation is for platform administrators alone.',
 	),
-	bodyTooLarge: problem(
-		'bodyTooLarge',
-		413,
-		'Body too large',
-		`A request body holds at most ${BODY_LIMIT_BYTES} bytes.`,
-	),
+	bodyTooLarge: bodyTooLargeAt(BODY_LIMIT_BYTES),
 	credentialRefused: problem(
 		'credentialRefused',
 		401,
@@ -38,7 +41,7 @@ export const PROBLEMS = Object.freeze({
 		'internalError',
 		500,
 		'Internal error',
-		'The controller failed to answer this request, and nothing of it was written.',
+		'The Controller failed to answer this request, and nothing of it was written.',
 	),
 	malformedCredential: problem(
 		'malformedCredential',
@@ -57,6 +60,12 @@ export const PROBLEMS = Object.freeze({
 		403,
 		'Not the first user',
 		"Only the first user nominates Usher's first administrator: the principal the configured first user names.",
+	),
+	notImplemented: problem(
+		'notImplemented',
+		501,
+		'Not implemented',
+		'This operation is not implemented yet. The contract lists it as planned.',
 	),
 	outcomeUnknown: problem(
 		'outcomeUnknown',
@@ -121,20 +130,25 @@ export const unreadableBody = (rule: string): Problem =>
 	problem('unreadableBody', 400, 'Body unreadable', `The body ${rule}.`);
 
 /**
- * Answers a refusal: its status, its problem details as JSON, for a refused credential the
- * `WWW-Authenticate` naming the Bearer scheme alone, so every refused credential is answered alike,
- * and `Retry-After` when the refusal names a time to wait.
+ * Answers a refusal: its status, its problem details as JSON, for a 401 the `WWW-Authenticate`
+ * naming the Bearer scheme alone, so every refused credential is answered alike, unless the refusal
+ * names a challenge of its own, and `Retry-After` when the refusal names a time to wait.
  *
  * @param reply the reply.
  * @param refusal the problem.
- * @param retryAfterSeconds the whole seconds to wait before trying again, for a refusal naming them.
+ * @param options the challenge a 401 names in place of the bare `Bearer`, as a refused step-up's
+ *   does, and the whole seconds to wait before trying again, for a refusal naming them.
  */
-export const sendProblem = (reply: FastifyReply, refusal: Problem, retryAfterSeconds?: number): FastifyReply =>
+export const sendProblem = (
+	reply: FastifyReply,
+	refusal: Problem,
+	{ challenge, retryAfterSeconds }: { challenge?: string; retryAfterSeconds?: number } = {},
+): FastifyReply =>
 	reply
 		.code(refusal.status)
 		.headers({
 			'content-type': PROBLEM_MEDIA_TYPE,
 			...(retryAfterSeconds === undefined ? {} : { 'retry-after': String(retryAfterSeconds) }),
-			...(refusal.status === 401 ? { 'www-authenticate': 'Bearer' } : {}),
+			...(refusal.status === 401 ? { 'www-authenticate': challenge ?? 'Bearer' } : {}),
 		})
 		.send(JSON.stringify(refusal));

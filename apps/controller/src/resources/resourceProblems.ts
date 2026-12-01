@@ -47,11 +47,29 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Display name too long',
 		`displayName holds at most ${DISPLAY_NAME_MAXIMUM_LENGTH} characters once normalized to NFC.`,
 	),
+	grantsOrInvitationsRemain: problem(
+		'grantsOrInvitationsRemain',
+		409,
+		'Grants or invitations remain',
+		"A resource can be retired only when its owner grants are its only live grants and no invitation to it is pending. Revoke the other grants first; revoking the resource's access revokes them and withdraws its pending invitations at once.",
+	),
+	invalidResourceRevocationReason: problem(
+		'invalidResourceRevocationReason',
+		422,
+		'Reason not accepted',
+		'reason is one of credentialCompromise, custodianRequest or securityIncident.',
+	),
 	ownerNamedTwice: problem(
 		'ownerNamedTwice',
 		422,
 		'Owner named twice',
 		'owners names each person once, by one subject or one address.',
+	),
+	registrationHasHistory: problem(
+		'registrationHasHistory',
+		422,
+		'Registration has history',
+		'Only a registration that never held a grant, an invitation, a grant request or a group, and was never retired, can be deleted. Retire the resource instead.',
 	),
 	resourceNotFound: STANDING_PROBLEMS.resourceNotFound,
 	retiredListedToAdministrators: problem(

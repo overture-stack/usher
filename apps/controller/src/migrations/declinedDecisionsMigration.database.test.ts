@@ -16,6 +16,12 @@ import { POLICY_TABLES, qualified, SELF_GRANT_REQUEST, seededId, seedPolicy } fr
 
 const { grantDecisions, grantRequests } = POLICY_TABLES;
 
+// A decision as a store from before the origin columns holds one: with no origin.
+const beforeOrigins = (row: Row): Row => {
+	const { [grantDecisions.columns.origin]: _origin, ...earlier } = row;
+	return earlier;
+};
+
 const HOUR_MS = 3_600_000;
 
 interface ChangeRecord {
@@ -40,22 +46,26 @@ suite('the declined-decisions migration on a store holding answers and requests 
 		const rejected = await committedInsert(
 			owner,
 			grantDecisions,
-			decisionRow({
-				decidedAt: new Date('2026-10-01T12:00:00Z'),
-				decision: 'rejected',
-				grantId: boOwns,
-				userId: bo,
-			}),
+			beforeOrigins(
+				decisionRow({
+					decidedAt: new Date('2026-10-01T12:00:00Z'),
+					decision: 'rejected',
+					grantId: boOwns,
+					userId: bo,
+				}),
+			),
 		);
 		const accepted = await committedInsert(
 			owner,
 			grantDecisions,
-			decisionRow({
-				decidedAt: new Date('2026-10-02T12:00:00Z'),
-				decision: 'accepted',
-				grantId: boOwns,
-				userId: bo,
-			}),
+			beforeOrigins(
+				decisionRow({
+					decidedAt: new Date('2026-10-02T12:00:00Z'),
+					decision: 'accepted',
+					grantId: boOwns,
+					userId: bo,
+				}),
+			),
 		);
 		const asking: Row = {
 			[grantRequests.columns.capabilities]: ['record.count', 'record.export', 'record.view'],

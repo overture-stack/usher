@@ -575,14 +575,23 @@ recorded, which asks for authority over every one of an artifact's sources rathe
 A list of role names says nothing about who can do what. The matrix does, and it is the canonical
 view: a role is a row, a capability is a column, and the columns run in order of increasing reach.
 
-| Role        | `count` | `view` | `export` | `create` | `update` | `delete` |
-| ----------- | ------- | ------ | -------- | -------- | -------- | -------- |
-| `viewer`    | ●       | ●      | ●        |          |          |          |
-| `editor`    | ●       | ●      | ●        | ●        | ●        |          |
-| `curator`   | ●       | ●      | ●        | ●        | ●        | ●        |
-| `submitter` |         |        |          | ●        | ●        |          |
+| Role        | `count` | `view` | `export` | `create` | `update` | `delete` | `artifact.create` |
+| ----------- | ------- | ------ | -------- | -------- | -------- | -------- | ----------------- |
+| `viewer`    | ●       | ●      | ●        |          |          |          | ●                 |
+| `editor`    | ●       | ●      | ●        | ●        | ●        |          | ●                 |
+| `curator`   | ●       | ●      | ●        | ●        | ●        | ●        | ●                 |
+| `submitter` |         |        |          | ●        | ●        |          |                   |
 
-The first three columns are `read`, and every seeded role holding any of them holds all three.
+The first six columns are record actions, and the first three are `read`: every seeded role holding
+any of them holds all three.
+
+**Every seeded role that reads makes sets from what it reads.** `artifact.create` sits beside `read`
+in `viewer`, `editor` and `curator`, so whoever reads a category's records may save a set from them,
+since a saved set is how a reader later shares what they found; each person it is shared with still
+reaches its records through their own grants. `submitter` reads nothing, and makes no set. A grant
+confers only what its holder accepted, so when a role gains a capability, a holder of an existing
+grant takes it on by answering the grant again. See the decision in [decisions.md](decisions.md), §
+Whoever may read a category may make sets from it.
 
 **The containment is a staircase and it is not a hierarchy.** `viewer`, `editor` and `curator`
 each add to the one before, which is what makes the table readable at a glance, and the
@@ -662,8 +671,9 @@ not capabilities: the self-grant endpoint requires a TTL, and it sets the flag t
 unqualified, so they may write themselves a grant on their own resource. That is recorded, visible
 and revocable like any other, and where a category carries a custodian, that custodian sees the
 grant and can revoke it. It softens "owning a resource says who may reach it, not that the owner
-may" into "an owner reaches it by an act visible to anyone", which the first release also accepts
-for an administrator until approvals arrive.
+may" into "an owner reaches it by an act visible to anyone". An administrator's self-grant takes
+that path only where they are a counted owner of the resource, or the only live administrator on a
+resource with no counted owner; otherwise it is a request someone else decides.
 
 **Most of these are already implied by the audit events**, since an event type and the permission
 whose exercise produces it differ only verb to noun. Where an event has no capability the reason is
@@ -970,9 +980,9 @@ than their omission reading as oversight:
   timestamp was rejected earlier because a principal-scoped marker cannot see a resource gaining a
   category. See the fast-path decision in [decisions.md](decisions.md).
 
-**Every resource carries at least one category, so `resource_categories` is never empty for a
-live resource.** A resource's unrestricted portion is a category like any other, which is what
-removes the need for a baseline outside the category system. The consequence is that a resource
+**Every resource carries at least one category, so `resource_categories` is never empty for a live
+resource.** A resource's unrestricted portion is a category like any other, which is what removes
+the need for a resource-wide default outside the category system. The consequence is that a resource
 with no categories is ungrantable, since a grant would have nothing to name.
 
 **`base_tier` and `suppressed` on `resources`.** The base tier is the least access to a resource's
@@ -1330,13 +1340,17 @@ residual means.
 {
 	"payloadVersion": 1,
 	"sub": "user-a",
+	"iss": "usher.example.org",
 	"aud": "example-service",
 	"iat": 1720000000,
 	"exp": 1720000300,
 	"generatedAt": 1720000000,
 	"permissions": {
 		"RESOURCE_X": { "global.unmarked": { "record": ["view"] } }
-	}
+	},
+	"globalCategories": ["global.indigenous_data"],
+	"resourceCategories": { "RESOURCE_X": [] },
+	"servedResources": ["RESOURCE_X", "RESOURCE_Y"]
 }
 ```
 
@@ -1355,6 +1369,7 @@ results, counts and aggregations rather than filtered out of them.
 {
 	"payloadVersion": 1,
 	"sub": "user-b",
+	"iss": "usher.example.org",
 	"aud": "example-service",
 	"iat": 1720000000,
 	"exp": 1720000300,
@@ -1363,7 +1378,10 @@ results, counts and aggregations rather than filtered out of them.
 		"RESOURCE_X": { "global.unmarked": { "record": ["view"] },
 		                "global.indigenous_data": { "record": ["view"] } },
 		"RESOURCE_Y": { "global.unmarked": { "record": ["view"] } }
-	}
+	},
+	"globalCategories": ["global.indigenous_data"],
+	"resourceCategories": { "RESOURCE_X": [], "RESOURCE_Y": [] },
+	"servedResources": ["RESOURCE_X", "RESOURCE_Y"]
 }
 ```
 
@@ -1380,8 +1398,8 @@ unreachable because no clause selects it, which is what additive rendering means
 the rule. There is no full category set to subtract from, and a permission list is never read as an
 exemption from a default.
 
-The token examples above use the canonical `permissions` map structure. For the full token schema,
-standard JWT claims, and anonymous token form, see
+The token examples above are whole payloads, every member present. For the token schema and the
+anonymous token form, see
 [security-workflow.md: Token structure](security-workflow.md#token-structure).
 
 ### Composition across categories
@@ -1406,6 +1424,28 @@ them. This is the intended MVP behaviour: per-resource scoping ensures each
 grant was approved by the relevant governance body for that specific resource, so holding both is
 sufficient. SQON-scoped grants (post-MVP) can narrow further within a category if compound-access
 governance requires it. See the resolved question in Open questions.
+
+### Multi-category intersection access
+
+**A record needs a grant for every category it carries.** Per-resource scoping dissolves the
+primary concern: a `controlled` grant for COHORT_A and an `indigenous` grant
+for COHORT_A are distinct entity records, each approved by the relevant governance body for that
+specific resource. Holding both within the same resource means both bodies have approved access to
+their respective category within that resource. No special intersection grant is needed.
+
+Categories attach to resources rather than to individual records, so a resource carrying both
+categories requires both grants and the question does not reach record level at all.
+
+The community-governance concern (was each governance body's grant intended to cover the
+intersection?) is addressed by the per-resource scoping: each grant is scoped to the resource, not
+to a category in isolation. A record in that resource tagged with multiple categories requires all
+corresponding grants.
+
+**Post-MVP extension: SQON-scoped grants.** If a governance body needs to approve access to a
+specific subset of their category (e.g. "indigenous records from community X only"), a grant can
+optionally carry a SQON filter expression that further narrows the records it covers within the
+category. This is a data model extension (an optional `sqon` field on `grants`); it
+requires SQON evaluation permission in the Bridge and is deferred to post-MVP.
 
 ---
 
@@ -1626,8 +1666,10 @@ and revocable on its own.
 
 Ownership is optional and per-resource. An Owner need not be the submitter: a Principal
 Investigator may be designated as owner for data submitted by a lab technician on their team.
-An Admin holds no standing data access and may grant it to themselves explicitly, which needs no
-approval in MVP and will need one once community custodianship exists. Granting access to _others_
+An Admin holds no standing data access and may grant it to themselves explicitly. On a resource
+they do not own that self-grant is a request, decided by a counted owner of the resource or another
+Admin, unless the only live administrator asks on a resource with no counted owner, which is granted
+at once and marked as such. Granting access to _others_
 is a control-plane act and belongs to these management roles, never to a data-plane role like
 `viewer` or `curator`. See the admin-authority decision in [decisions.md](decisions.md).
 
@@ -1983,28 +2025,6 @@ Where private data sharing is the primary access gate, the any rule may be accep
 are the real enforcement mechanism. The question needs a deliberate answer before the first
 instance where overlap is structurally possible, and confirming that a given instance's records
 cannot overlap is part of onboarding it rather than something to assume.
-
-### Multi-category intersection access
-
-**Resolved for MVP, re-checked against the resource-level decision.** Per-resource
-scoping dissolves the primary concern: a `controlled` grant for COHORT_A and an `indigenous` grant
-for COHORT_A are distinct entity records, each approved by the relevant governance body for that
-specific resource. Holding both within the same resource means both bodies have approved access to
-their respective category within that resource. No special intersection grant is needed.
-
-Categories attach to resources rather than to individual records, so a resource carrying both
-categories requires both grants and the question does not reach record level at all.
-
-The community-governance concern (was each governance body's grant intended to cover the
-intersection?) is addressed by the per-resource scoping: each grant is scoped to the resource, not
-to a category in isolation. A record in that resource tagged with multiple categories requires all
-corresponding grants.
-
-**Post-MVP extension: SQON-scoped grants.** If a governance body needs to approve access to a
-specific subset of their category (e.g. "indigenous records from community X only"), a grant can
-optionally carry a SQON filter expression that further narrows the records it covers within the
-category. This is a data model extension (an optional `sqon` field on `grants`); it
-requires SQON evaluation permission in the Bridge and is deferred to post-MVP.
 
 ### Role permissions
 

@@ -1,3 +1,4 @@
+import type { CategoryNaming } from './grantCategory.js';
 import type pg from 'pg';
 
 import type { Directory } from '../directory/index.js';
@@ -21,8 +22,8 @@ export interface AddressLookup {
 
 /** A grant's creation as read from its body, every rule of its form kept. */
 export interface GrantCreation {
-	/** The scoped record category named, as sent; none when left out. */
-	category: string | undefined;
+	/** The scoped record categories named, as sent and in order; none when left out. */
+	categories: readonly string[] | undefined;
 
 	/** None for a grant that never expires. */
 	expiresAt: Date | undefined;
@@ -38,8 +39,8 @@ export interface GrantCreation {
 
 /** A self-grant's creation as read from its body, every rule of its form kept. */
 export interface SelfGrantCreation {
-	/** The scoped record category named, as sent; none when left out. */
-	category: string | undefined;
+	/** The scoped record categories named, as sent and in order; none when left out. */
+	categories: readonly string[] | undefined;
 
 	/** When the self-grant ends, in the future and within the longest self-grant life. */
 	expiresAt: Date;
@@ -210,17 +211,25 @@ export interface SelfGrantAuthorityQuestion {
 	/** Whether the caller is a platform administrator. */
 	administrator: boolean;
 
+	/**
+	 * Whether nobody else could approve a platform administrator's request: the caller is the only live
+	 * administrator, and the resource has no counted owner.
+	 */
+	unapprovable: boolean;
+
 	/** Where the caller stands on the resource named, or none for a resource that does not exist. */
 	standing: ResourceStanding | undefined;
 }
 
 /**
- * The decision of a self-grant's authority, by its kind: issue the grant at once, take it as a
- * request someone else decides, or refuse it with its problem and, where it differs from the code
- * answered, the reason its event records.
+ * The decision of a self-grant's authority, by its kind: issue the grant at once, marked where it is
+ * issued because nobody else could approve it, take it as a request someone else decides, or refuse
+ * it with its problem and, where it differs from the code answered, the reason its event records.
  */
 export type SelfGrantAuthority =
-	{ kind: 'issue' } | { kind: 'refuse'; problem: Problem; recordedReason?: string } | { kind: 'request' };
+	| { kind: 'issue'; soleAdministrator: boolean }
+	| { kind: 'refuse'; problem: Problem; recordedReason?: string }
+	| { kind: 'request' };
 
 /** A grant's latest answer by its holder, as an answer shows it. */
 export interface StoredDecision {
@@ -341,6 +350,9 @@ export interface NewGrantRequest extends GrantTerms {
 	/** What the principal asking was shown of the role's capabilities, as `entity.action` names. */
 	capabilities: readonly string[];
 
+	/** Shared by every grant and request one call writes. */
+	creationId: string;
+
 	/** When the grant would end, and when the request lapses while undecided. */
 	expiresAt: Date;
 
@@ -423,7 +435,13 @@ export interface GrantTerms {
 }
 
 /** A grant to write. */
+/** How a grant came to be written: through the Management API, or by a run of the EGO import. */
+export type GrantOrigin = 'egoImport' | 'managementApi';
+
 export interface NewGrant extends GrantTerms {
+	/** Shared by every grant and request one call writes; none for a grant written by deciding a request. */
+	creationId: string | null;
+
 	/** None for a grant that never expires. */
 	expiresAt: Date | null;
 
@@ -431,6 +449,9 @@ export interface NewGrant extends GrantTerms {
 
 	/** The granter's person: for a grant asked for in a request, the person who granted it. */
 	grantedBy: string;
+
+	/** How it came to be written. */
+	origin: GrantOrigin;
 
 	/** The principal who asked for the grant in a request; `null` for any other grant. */
 	requestedBy: string | null;
@@ -448,6 +469,9 @@ export interface NewDecision {
 	 * The configured clock's instant: the answer's own, unless an earlier answer is not before it.
 	 */
 	now: Date;
+
+	/** How it came to be written: by the person, or by an EGO import run on their behalf. */
+	origin: GrantOrigin;
 
 	/** The person answering. */
 	userId: string;
@@ -476,6 +500,13 @@ export interface GrantStore {
 	countedOwnersOf(question: { now: Date; resourceId: string }): Promise<readonly string[]>;
 
 	/**
+	 * How many live administrators the store holds: accepted, not removed and not revoked. Read under
+	 * the administrators' lock an administrator's change holds, so no acceptance or removal
+	 * interleaves with it.
+	 */
+	countLiveAdministrators(): Promise<number>;
+
+	/**
 	 * Ends the grant on the terms given that is neither revoked nor ended and has expired at the
 	 * instant given, setting its end to that instant; it matches nothing once another change has
 	 * ended it.
@@ -485,10 +516,14 @@ export interface GrantStore {
 	endExpiredGrant(terms: GrantTerms, now: Date): Promise<boolean>;
 
 	/**
-	 * The id of the category a scoped name names that a resource offers: any global category, and the
-	 * resource's own categories; `undefined` for any other name.
+	 * The category a scoped name names that a resource offers, its name compared in any letter case:
+	 * any global category, and the resource's own categories, with its id and its scoped name as
+	 * registered; `undefined` for any other name.
 	 */
-	findOfferedCategory(scopedName: string, resourceId: string): Promise<string | undefined>;
+	findOfferedCategory(
+		scopedName: string,
+		resourceId: string,
+	): Promise<{ id: string; scopedName: string } | undefined>;
 
 	/**
 	 * The person holding a subject's identity under the trusted issuer, recorded on first meeting
@@ -608,8 +643,11 @@ export interface JudgedCreation {
 	 */
 	authority: { expiresAt: Date; kind: 'request' } | { kind: 'issue' };
 
-	/** Its record category, by id and as a payload names it; `null` for the whole resource. */
-	category: { id: string; scopedName: string } | null;
+	/**
+	 * Each grant's record category, by id and as a payload names it, `null` for the whole resource, in
+	 * the order the request named them, with the naming each came from.
+	 */
+	categories: readonly JudgedCategory[];
 
 	kind: 'judged';
 
@@ -617,6 +655,14 @@ export interface JudgedCreation {
 	resource: ResourceStanding;
 
 	role: StoredRole;
+}
+
+/** One grant's record category, once the resource is read, with the naming it came from. */
+export interface JudgedCategory {
+	/** By id and as a payload names it; `null` for the whole resource. */
+	category: { id: string; scopedName: string } | null;
+
+	naming: CategoryNaming;
 }
 
 /** What the grant operations are created from. */
@@ -643,8 +689,8 @@ export interface GrantOperationsSettings {
 
 	/**
 	 * Whether a grant is accepted at its creation, the clock each time written is read from, the
-	 * schema, the trusted issuer, the longest a self-grant or a grant asked for on a resource with no
-	 * counted owner lives, and the instance's submitter category.
+	 * step-up's level and window, the schema, the trusted issuer, the longest a self-grant or a
+	 * grant asked for on a resource with no counted owner lives, and the instance's submitter category.
 	 */
 	settings: Pick<
 		ControllerSettings,
@@ -653,6 +699,8 @@ export interface GrantOperationsSettings {
 		| 'grantAutoAccept'
 		| 'identityProviderIssuer'
 		| 'selfGrantMaximumLifetimeSeconds'
+		| 'stepUpLevel'
+		| 'stepUpWindowSeconds'
 		| 'submitterCategory'
 	>;
 

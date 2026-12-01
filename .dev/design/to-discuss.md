@@ -243,6 +243,11 @@ or a rule otherwise invented at the keyboard.
 
 ## Adapter contract
 
+**How an instance verifies its authorization unit chain.** A resource's id has to trace from the
+submission unit through the data service and the index to the field an adapter filters on, and how
+an instance checks that chain is not settled. See [adapter-integration.md](adapter-integration.md) §
+Authorization unit chain.
+
 **[HIGH] The reindex-lag dissolution covers a grant changing, not the data changing, and consent
 withdrawal is the case that falls through.**
 
@@ -507,6 +512,10 @@ configuration.
 
 ## Security model
 
+**How far the grace period is configurable.** Globally, per Bridge, or per resource: a resource
+holding highly sensitive data may warrant a shorter one. See
+[security-workflow.md](security-workflow.md) § Grace period configurability scope.
+
 **[HIGH] A payload computed before a change can be written to the cache after the change cleared
 it.**
 The fast path's promise, that a revoked grant is never reissued, holds only if a computation cannot
@@ -598,6 +607,10 @@ of each migration checks it, so it belongs beside the migrations, where a review
 
 ## Permissions and roles
 
+**Who holds authority over which relations.** A relation gets an entity of its own when it has its
+own identity and lifecycle, and who may act on `resource_categories`, which has none, is not settled.
+See [permissions-model.md](permissions-model.md) § Which relations earn an entity of their own.
+
 **[INFO] Overlapping cohort access is moot where records cannot overlap, and open otherwise.**
 An instance whose data model gives each record exactly one resource makes overlap structurally
 impossible, so neither the any rule nor the all rule produces a different result there. That holds for the
@@ -647,9 +660,10 @@ same question asked twice.
 
 **[HIGH] Self-grant prevention is not specified in the permissions model.**
 **Still open, and the grant-gating decision makes it sharper rather than answering it.** An
-administrator may self-grant, and from a later release needs an owner's or a custodian's approval
-to do so. An
-administrator who may appoint custodians can appoint themselves and then satisfy that gate, so the
+administrator may self-grant, and on a resource they do not own needs the approval of a counted
+owner of the resource or of another administrator, never their own, unless they are the only live
+administrator and the resource has no counted owner. Custodian approval joins those post-MVP, and an
+administrator who may appoint custodians could then appoint themselves and satisfy that gate, so the
 rule below and the gating decision have to be reconciled: either appointment is constrained, or
 grant must reject an approver who is also the grantee, or both. The audit event on appointment is
 the minimum and is not by itself a control.
@@ -792,7 +806,7 @@ creation is different, because nothing tells Usher that an account changed.
 | a realm exported and imported, or a person moved to another realm or provider                     | their subject can change, with the same effect as a recreated account                                                                    |
 
 **Access already has a bound; Usher's records don't.** A sign-in token lives about five minutes, the
-portal renews it before it expires and ends the session when renewal fails (#182), and an Usher token
+portal renews it before it expires and ends the session when renewal fails ([#182](https://github.com/imicroseq/roadmap/issues/182)), and an Usher token
 expires no later than the sign-in token it came from. So whatever happens in Keycloak, a person who can
 no longer sign in loses access within one token lifetime, with nothing sent to Usher. What the bound
 does not reach is what Usher records: grants, owners, group members and the audit trail keep describing
@@ -809,7 +823,7 @@ Keycloak is lost, so it deserves an end-to-end test of its own.
 | **An operating rule**: accounts are disabled rather than deleted, except to carry out an erasure request, which goes through Usher first                                                       | keeps every subject resolvable                                 | a rule for operators, enforced by review rather than software                                                  |
 
 Recommended: the first and third together, the poll for timeliness and the nightly check as its
-backstop, with the operating rule written into the runbook.
+backstop, with the operating rule written into a standard operating procedure (SOP).
 
 **How identities relate: a direction for after the first release.** A person can hold more than one
 identity over time: accounts at a second identity provider, or a new account in a provider that can't
@@ -835,7 +849,7 @@ which is what lets the EGO import resolve a member by subject first. The directi
   is confirmed, and invitations' seven-day lapse as the outer bound.
 - Who may link identities, what evidence a link needs, and whether a link can be undone.
 
-**Realm settings this depends on**, for the deployment standard (#193): admin events stored with enough
+**Realm settings this depends on**, for the deployment standard ([#193](https://github.com/imicroseq/roadmap/issues/193)): admin events stored with enough
 retention; brokered sign-ins linked to an existing account rather than creating a second one; a
 back-channel logout address on every client whose sign-ins reach Usher, with that client's front-channel
 logout off, since Keycloak sends no back-channel logout to a client with front-channel logout on; and the
@@ -848,4 +862,4 @@ with a refresh token, on a password reset, on a "not before" revocation, and whe
 Related: the erasure item above, which decides what may be kept about a person; the "revoke user
 everywhere" item above, which a deletion's revocation would use; the identity provider features table in
 [admin-model.md](admin-model.md), whose admin events row anticipates learning of a deleted account
-without designing it; and the EGO import (#216), which resolves members by subject first.
+without designing it; and the EGO import, which resolves members by subject first.

@@ -36,8 +36,14 @@ export interface AdminOverrides {
 	query?: Readonly<Record<string, string>>;
 }
 
-/** An RFC 9457 problem details object, as the API answers a refusal, carrying a `code` (C2). */
+/**
+ * An RFC 9457 problem details object, as the API answers a refusal, carrying a `code` (the
+ * contract's `ProblemDetails`).
+ */
 export interface ProblemDetails {
+	/** The place in the request's `categories`, counted from 0, of the category a refusal names. */
+	categoryIndex?: number;
+
 	code: string;
 	detail?: string;
 	instance?: string;
@@ -64,7 +70,7 @@ export interface AdminResponse {
 
 /** An answer to a grant's creation, carrying the new grant's id when the API answered with one. */
 export interface GrantCreated extends AdminResponse {
-	/** The body's `id`, the grant's opaque id, when it is a string; `undefined` otherwise. */
+	/** The id of the first grant or request a creation wrote, or the body's own `id`, when it is a string; `undefined` otherwise. */
 	grantId: string | undefined;
 }
 
@@ -117,8 +123,9 @@ export interface ResourceRegistration {
 }
 
 /**
- * The longest a resource's externalId may be, in characters after NFC (#211 Q3): a registration with a
- * longer one is refused, and the EGO import reports a study whose id is longer as `tooLong`.
+ * The longest a resource's externalId may be, in characters after NFC (`docs/deployment.md`
+ * § Registering resources): a registration with a longer one is refused, and the EGO import reports
+ * a study whose id is longer as `tooLong`.
  */
 export const EXTERNAL_ID_MAXIMUM_LENGTH = 128;
 
@@ -153,8 +160,8 @@ export interface ResourceFieldDefinition {
 
 /** What creating a grant sends. */
 export interface GrantCreation {
-	/** A scoped category name, `global.controlled`; absent on an owner's grant, and on a submitter's, which takes the instance's. */
-	category?: string;
+	/** Scoped category names, `global.controlled`, one grant each; absent on an owner's grant, and on a submitter's, which takes the instance's. */
+	categories?: readonly string[];
 
 	/** An instant with an offset; the grant never expires when absent. */
 	expiresAt?: string;
@@ -169,7 +176,9 @@ export interface GrantCreation {
 
 /** What an administrator's self-grant sends: the caller is the holder, and the expiry is required. */
 export interface SelfGrantCreation {
-	category?: string;
+	/** Scoped category names, one grant or request each. */
+	categories?: readonly string[];
+
 	expiresAt: string;
 	resource: string;
 	role: string;
@@ -183,7 +192,7 @@ export interface GrantDecision {
 	decision: 'accept' | 'decline';
 }
 
-/** The audit log's query parameters (#214 Q13), each optional. */
+/** The audit log's query parameters (the contract's `readAudit`), each optional. */
 export interface AuditQuery {
 	actorId?: string;
 
@@ -251,6 +260,8 @@ const ACCESS_TOKEN_ONLY_CLAIMS = Object.freeze({
 const segment = (value: string): string => encodeURIComponent(value);
 
 const PATHS = {
+	administrator: (subject: string): string => `admin/administrators/${segment(subject)}`,
+	administrators: 'admin/administrators',
 	apiDocs: 'api-docs',
 	apiDocsContract: 'api-docs/openapi.json',
 	application: (applicationId: string): string => `admin/applications/${segment(applicationId)}`,
@@ -263,7 +274,7 @@ const PATHS = {
 	categories: 'admin/categories',
 	category: (scopedName: string): string => `admin/categories/${segment(scopedName)}`,
 	egoImport: 'admin/imports/ego',
-	globalRevocation: 'admin/revocations/global',
+	signOutEveryone: 'admin/sign-outs',
 	grant: (grantId: string): string => `admin/grants/${segment(grantId)}`,
 	grantDecisions: (grantId: string): string => `admin/grants/${segment(grantId)}/decisions`,
 	grantRequestDecisions: (grantRequestId: string): string =>
@@ -309,6 +320,8 @@ const routes = (route: string, methods: readonly ManagementRoute['method'][]): r
  * matched (ruled), never anything taken from the request line.
  */
 export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
+	...routes('/admin/administrators', ['GET']),
+	...routes('/admin/administrators/{subject}', ['DELETE']),
 	...routes('/admin/applications', ['POST']),
 	...routes('/admin/applications/{applicationId}', ['GET']),
 	...routes('/admin/applications/{applicationId}/keys', ['POST']),
@@ -341,7 +354,7 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/resources/{externalId}/revocations', ['POST']),
 	...routes('/admin/resources/{externalId}/submitters/removal', ['POST']),
 	...routes('/admin/resources/{externalId}/suppression', ['POST']),
-	...routes('/admin/revocations/global', ['POST']),
+	...routes('/admin/sign-outs', ['POST']),
 	...routes('/admin/roles/{roleName}/capabilities', ['PUT']),
 	...routes('/admin/settings', ['GET', 'PATCH']),
 	...routes('/admin/settings/grant-rules', ['GET', 'PUT']),
@@ -479,9 +492,18 @@ const send = async (
 	return responseOf(response);
 };
 
+// The id an answer names: the first of the grants or requests a creation wrote, or the body's own.
+const firstIdIn = (body: unknown): unknown => {
+	if (typeof body !== 'object' || body === null) {
+		return undefined;
+	}
+	const written: unknown = Reflect.get(body, 'grants') ?? Reflect.get(body, 'requests');
+	const first: unknown = Array.isArray(written) ? written[0] : body;
+	return typeof first === 'object' && first !== null ? Reflect.get(first, 'id') : undefined;
+};
+
 const withGrantId = (response: AdminResponse): GrantCreated => {
-	const id: unknown =
-		typeof response.body === 'object' && response.body !== null ? Reflect.get(response.body, 'id') : undefined;
+	const id = firstIdIn(response.body);
 	return { ...response, grantId: typeof id === 'string' ? id : undefined };
 };
 
@@ -502,8 +524,8 @@ export const assertSucceeded = (response: AdminResponse, operation: string): voi
 };
 
 /**
- * The back-channel logout endpoint's URL (#210 Q8), as an identity provider is configured with it:
- * `backchannel-logout`, relative to the Controller's URL.
+ * The back-channel logout endpoint's URL (the contract's `relayBackChannelLogout`), as an identity
+ * provider is configured with it: `backchannel-logout`, relative to the Controller's URL.
  *
  * @param controllerUrl the Controller's URL, ending in `/`.
  */
@@ -701,7 +723,8 @@ export const restoreResource = (
 	);
 
 /**
- * Retires a resource no live grant or pending invitation names (#320 B):
+ * Retires a resource whose only live grants are its owners', ending them, and that no pending
+ * invitation names (the contract's `retireResource`):
  * `POST /admin/resources/{externalId}/retirement`.
  *
  * @param caller the Controller and the caller's token.
@@ -716,8 +739,8 @@ export const retireResource = (
 	send(caller, { method: 'POST', path: PATHS.resourceAction(externalId, 'retirement') }, overrides);
 
 /**
- * Deletes a registration that never held a grant or an invitation (#320 D):
- * `DELETE /admin/resources/{externalId}`.
+ * Deletes a registration that never held a grant or an invitation (the contract's
+ * `deleteResource`): `DELETE /admin/resources/{externalId}`.
  *
  * @param caller the Controller and the caller's token.
  * @param externalId the resource.
@@ -730,8 +753,9 @@ export const deleteResource = (
 ): Promise<AdminResponse> => send(caller, { method: 'DELETE', path: PATHS.resource(externalId) }, overrides);
 
 /**
- * Adds one application to a resource's served set (#211 Q5), succeeding without a write when it is
- * already there: `PUT /admin/resources/{externalId}/applications/{applicationId}`.
+ * Adds one application to a resource's served set (the contract's `serveResource`), succeeding
+ * without a write when it is already there:
+ * `PUT /admin/resources/{externalId}/applications/{applicationId}`.
  *
  * @param caller the Controller and the caller's token.
  * @param externalId the resource.
@@ -771,7 +795,7 @@ export const stopServingResource = (
 	);
 
 /**
- * Registers a global category (#211 Q8): `POST /admin/categories`.
+ * Registers a global category (the contract's `registerCategory`): `POST /admin/categories`.
  *
  * @param caller the Controller and the caller's token.
  * @param registration the category.
@@ -785,7 +809,8 @@ export const registerCategory = (
 	send(caller, { json: { ...registration }, method: 'POST', path: PATHS.categories }, overrides);
 
 /**
- * Updates a category (#211 Q8): `PATCH /admin/categories/{scopedName}` as a JSON Merge Patch.
+ * Updates a category (the contract's `updateCategory`): `PATCH /admin/categories/{scopedName}` as a
+ * JSON Merge Patch.
  *
  * @param caller the Controller and the caller's token.
  * @param scopedName the category, as `global.controlled`.
@@ -810,7 +835,7 @@ export const updateCategory = (
 	);
 
 /**
- * Lists the categories (#211 Q8): `GET /admin/categories`.
+ * Lists the categories (the contract's `listCategories`): `GET /admin/categories`.
  *
  * @param caller the Controller and the caller's token.
  * @param overrides departures from the request.
@@ -819,8 +844,9 @@ export const listCategories = (caller: AdminCaller, overrides?: AdminOverrides):
 	send(caller, { method: 'GET', path: PATHS.categories }, overrides);
 
 /**
- * Defines a resource field, instance-wide (#207 Q8): `POST /admin/resource-fields`. A resource's
- * values are set and cleared through {@link updateResource}.
+ * Defines a resource field, instance-wide (the contract's `defineResourceField`):
+ * `POST /admin/resource-fields`. A resource's values are set and cleared through
+ * {@link updateResource}.
  *
  * @param caller the Controller and the caller's token.
  * @param definition the field.
@@ -843,12 +869,13 @@ export const listResourceFields = (caller: AdminCaller, overrides?: AdminOverrid
 	send(caller, { method: 'GET', path: PATHS.resourceFields }, overrides);
 
 /**
- * Creates a grant, its holder by subject or by address (#212 Q1): `POST /admin/grants`.
+ * Creates a grant, its holder by subject or by address (the contract's `createGrant`):
+ * `POST /admin/grants`.
  *
  * @param caller the Controller and the caller's token.
  * @param creation the grant.
  * @param overrides departures from the request.
- * @returns the answer, with the new grant's id read from its body's `id`.
+ * @returns the answer, with the first grant's or request's id it wrote.
  */
 export const createGrant = async (
 	caller: AdminCaller,
@@ -859,7 +886,8 @@ export const createGrant = async (
 
 /**
  * Adds a submitter to a study by address: a grant of the `submitter` role naming no category, which
- * takes the instance's submitter category (#212 Q6), through `POST /admin/grants`.
+ * takes the instance's submitter category (the contract's `createGrant`), through
+ * `POST /admin/grants`.
  *
  * @param caller the Controller and the caller's token.
  * @param externalId the study.
@@ -875,8 +903,8 @@ export const addSubmitter = (
 	createGrant(caller, { holder: { email }, resource: externalId, role: 'submitter' }, overrides);
 
 /**
- * Removes a submitter from a study by address, the address in the body (#212 Q1):
- * `POST /admin/resources/{externalId}/submitters/removal`.
+ * Removes a submitter from a study by address, the address in the body (the contract's
+ * `removeSubmitter`): `POST /admin/resources/{externalId}/submitters/removal`.
  *
  * @param caller the Controller and the caller's token.
  * @param externalId the study.
@@ -900,12 +928,13 @@ export const removeSubmitter = (
 	);
 
 /**
- * Creates the caller's own grant, which is its acceptance (#212 Q14): `POST /admin/grants/self`.
+ * Creates the caller's own grant, which is its acceptance (the contract's `createSelfGrant`):
+ * `POST /admin/grants/self`.
  *
  * @param caller the Controller and the caller's token.
  * @param creation the grant.
  * @param overrides departures from the request.
- * @returns the answer, with the new grant's id read from its body's `id`.
+ * @returns the answer, with the first grant's or request's id it wrote.
  */
 export const createSelfGrant = async (
 	caller: AdminCaller,
@@ -957,7 +986,7 @@ export const listGrantRequests = (caller: AdminCaller, overrides?: AdminOverride
  *
  * @param caller the Controller and the caller's token.
  * @param grantId the grant's id.
- * @param options the reason, which is optional (#212 Q11).
+ * @param options the reason, which is optional (the contract's `revokeGrant`).
  * @param overrides departures from the request.
  */
 export const revokeGrant = (
@@ -1052,7 +1081,8 @@ export const changeGrantRole = (
 	);
 
 /**
- * Lists the grants on a resource (#213): `GET /admin/resources/{externalId}/grants`.
+ * Lists the grants on a resource (the contract's `listResourceGrants`):
+ * `GET /admin/resources/{externalId}/grants`.
  *
  * @param caller the Controller and the caller's token.
  * @param externalId the resource.
@@ -1066,8 +1096,8 @@ export const listResourceGrants = (
 	send(caller, { method: 'GET', path: PATHS.resourceAction(externalId, 'grants') }, overrides);
 
 /**
- * Lists a person's grants by exact address, the address in the body (#213 Q2):
- * `POST /admin/people/grants`.
+ * Lists a person's grants by exact address, the address in the body (the contract's
+ * `listPersonGrants`): `POST /admin/people/grants`.
  *
  * @param caller the Controller and the caller's token.
  * @param email the person's address.
@@ -1080,7 +1110,7 @@ export const listPersonGrants = (
 ): Promise<AdminResponse> => send(caller, { json: { email }, method: 'POST', path: PATHS.personGrants }, overrides);
 
 /**
- * Lists the caller's own grants (#213 Q3): `GET /admin/me/grants`.
+ * Lists the caller's own grants (the contract's `listOwnGrants`): `GET /admin/me/grants`.
  *
  * @param caller the Controller and the caller's token.
  * @param overrides departures from the request.
@@ -1152,8 +1182,30 @@ export const listOwnNominations = (caller: AdminCaller, overrides?: AdminOverrid
 	send(caller, { method: 'GET', path: PATHS.ownNominations }, overrides);
 
 /**
- * Revokes a principal's identity entirely (#210 Q1, #212): `POST /admin/people/revocations`, the
- * subject in the body.
+ * Lists the live administrators, to an administrator: `GET /admin/administrators`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request.
+ */
+export const listAdministrators = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.administrators }, overrides);
+
+/**
+ * Removes an administrator, to an administrator: `DELETE /admin/administrators/{subject}`, taking no body.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param subject the administrator's subject.
+ * @param overrides departures from the request.
+ */
+export const removeAdministrator = (
+	caller: AdminCaller,
+	subject: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'DELETE', path: PATHS.administrator(subject) }, overrides);
+
+/**
+ * Revokes a principal's identity entirely (the contract's `revokePrincipal`):
+ * `POST /admin/people/revocations`, the subject in the body.
  *
  * @param caller the Controller and the caller's token.
  * @param revocation the principal's subject, and the reason.
@@ -1190,7 +1242,8 @@ export const liftIdentityRevocation = (
 	send(caller, { json: { subject }, method: 'POST', path: PATHS.identityRevocationLifts }, overrides);
 
 /**
- * Revokes every user of a resource at once (#210 Q1): `POST /admin/resources/{externalId}/revocations`.
+ * Revokes a resource's access at once (the contract's `revokeResourceAccess`):
+ * `POST /admin/resources/{externalId}/revocations`.
  *
  * @param caller the Controller and the caller's token.
  * @param externalId the resource.
@@ -1214,23 +1267,24 @@ export const revokeResourceUsers = (
 	);
 
 /**
- * Revokes globally, confirmed in the request (#210 Q1): `POST /admin/revocations/global`.
+ * Signs out everyone, confirmed in the request (the contract's `signOutEveryone`):
+ * `POST /admin/sign-outs`.
  *
  * @param caller the Controller and the caller's token.
- * @param revocation the reason.
+ * @param signOut the reason.
  * @param overrides departures from the request, such as a body without the confirmation.
  */
-export const revokeGlobally = (
+export const signOutEveryone = (
 	caller: AdminCaller,
-	revocation: { reason: string },
+	signOut: { reason: string },
 	overrides?: AdminOverrides,
 ): Promise<AdminResponse> =>
 	send(
 		caller,
 		{
-			json: { confirm: true, ...revocation },
+			json: { confirm: true, ...signOut },
 			method: 'POST',
-			path: PATHS.globalRevocation,
+			path: PATHS.signOutEveryone,
 		},
 		overrides,
 	);
@@ -1260,7 +1314,7 @@ export const changeRoleCapabilities = (
 	);
 
 /**
- * Reads the audit log (#214): `GET /admin/audit`, with the parameters given.
+ * Reads the audit log (the contract's `readAudit`): `GET /admin/audit`, with the parameters given.
  *
  * @param caller the Controller and the caller's token.
  * @param query the filters and the page.
@@ -1336,24 +1390,29 @@ export const updateSettings = (
 	);
 
 /**
- * Imports EGO's study groups from an export of them, as assumed: `POST /admin/imports/ego`, for
- * administrators alone, taking `{ audiences, export }` and running dry unless `apply: true` is
- * added beside them. `audiences` names, by id, the applications serving each resource the run
- * registers (ruled): an empty list is refused 422 `importNeedsAnAudience`, and an id naming no
- * registered application 422 `unknownApplication`. Either run answers 200 with the import's
- * report as its JSON body, returned unread; a dry run is a read-only transaction writing nothing,
- * its audit row included (#216 Q16). The export is sent as given, so this function holds no view of
- * its format.
+ * Imports EGO's study groups from an export of them (the contract's `importFromEgo`):
+ * `POST /admin/imports/ego`, for administrators alone, taking `{ audiences, configuration, export }`
+ * and running dry unless `apply: true` is added beside them. `audiences` names, by id, the
+ * applications serving each resource the run registers (ruled): an empty list is refused 422
+ * `importNeedsAnAudience`, and an id naming no registered application 422 `unknownApplication`.
+ * `configuration` names the run's access level, all-study policies and policy prefixes (ruled).
+ * Either run answers 200 with the import's report as its JSON body, returned unread; a dry run
+ * writes nothing. The export and the configuration are sent as given, so this function holds no view
+ * of their format.
  *
  * @param caller the Controller and an administrator's token.
  * @param egoExport the export, sent unchanged as the request's `export` member.
- * @param run the audiences, by id, and `apply: true` for a real run.
+ * @param run the audiences, by id, the configuration, and `apply: true` for a real run.
  * @param overrides departures from the request.
  */
 export const importFromEgo = (
 	caller: AdminCaller,
 	egoExport: unknown,
-	{ apply = false, audiences }: { apply?: boolean; audiences: readonly string[] },
+	{
+		apply = false,
+		audiences,
+		configuration,
+	}: { apply?: boolean; audiences: readonly string[]; configuration: unknown },
 	overrides?: AdminOverrides,
 ): Promise<AdminResponse> =>
 	send(
@@ -1362,6 +1421,7 @@ export const importFromEgo = (
 			json: {
 				...(apply ? { apply } : {}),
 				audiences: [...audiences],
+				configuration,
 				export: egoExport,
 			},
 			method: 'POST',
@@ -1371,8 +1431,9 @@ export const importFromEgo = (
 	);
 
 /**
- * Posts a logout token to the back-channel logout endpoint (#210 Q8): `POST /backchannel-logout`,
- * form-encoded as one `logout_token` parameter, with no `authorization` header.
+ * Posts a logout token to the back-channel logout endpoint (the contract's
+ * `relayBackChannelLogout`): `POST /backchannel-logout`, form-encoded as one `logout_token`
+ * parameter, with no `authorization` header.
  *
  * @param controllerUrl the Controller's URL, ending in `/`.
  * @param logoutToken the logout token.
@@ -1425,8 +1486,8 @@ export const readApiDocsContract = (controllerUrl: URL, overrides?: AdminOverrid
 	unauthenticatedGet(controllerUrl, PATHS.apiDocsContract, overrides);
 
 /**
- * Asks whether the Controller is ready to serve (#214 Q18): `GET /health/ready`, unauthenticated,
- * answered 200 or 503 with no detail in the body.
+ * Asks whether the Controller is ready to serve (`docs/deployment.md` § Readiness and liveness):
+ * `GET /health/ready`, unauthenticated, answered 200 or 503 with no detail in the body.
  *
  * @param controllerUrl the Controller's URL, ending in `/`.
  * @param overrides departures from the request.
@@ -1435,9 +1496,9 @@ export const readReadiness = (controllerUrl: URL, overrides?: AdminOverrides): P
 	unauthenticatedGet(controllerUrl, PATHS.readiness, overrides);
 
 /**
- * Asks whether the Controller's process should go on running (#214 Q18): `GET /health/live`,
- * unauthenticated, answered 200 until the Controller's log stream fails a write and 503 after, with
- * no detail in the body.
+ * Asks whether the Controller's process should go on running (`docs/deployment.md` § Readiness and
+ * liveness): `GET /health/live`, unauthenticated, answered 200 until the Controller's log stream
+ * fails a write and 503 after, with no detail in the body.
  *
  * @param controllerUrl the Controller's URL, ending in `/`.
  * @param overrides departures from the request.
@@ -1479,10 +1540,11 @@ export type ManagementTokenConfiguration = Pick<
 >;
 
 /**
- * The claims of a management token over the stand-in's Keycloak-shaped defaults (#212 Q3): `aud`
- * the management API, `azp` the first configured management client, the person's subject and
- * address, and Keycloak's default realm roles, with the first-user role beside them for the first
- * user. A token makes no administrator: the store holds who administers.
+ * The claims of a management token over the stand-in's Keycloak-shaped defaults
+ * (`.dev/design/decisions.md` § Usher keeps its own admins, and a first user only nominates the
+ * first): `aud` the management API, `azp` the first configured management client, the person's
+ * subject and address, and Keycloak's default realm roles, with the first-user role beside them for
+ * the first user. A token makes no administrator: the store holds who administers.
  *
  * @param provider the stand-in, whose realm names the default roles.
  * @param configuration the management audience and clients, and the first-user role.
@@ -1546,8 +1608,9 @@ const problem = <Code extends string, Status extends number>(
 
 /**
  * Every problem code a refusal of the Policy Management API carries, with the status it comes with:
- * C2's mapping as the rulings amend it. Every refusal is RFC 9457 problem details carrying a `code`
- * and no internal detail, and never repeats a value the caller sent.
+ * the contract's mapping (`info.description` and `ProblemDetails`) as the rulings amend it. Every
+ * refusal is RFC 9457 problem details carrying a `code` and no internal detail, and never repeats a
+ * value the caller sent.
  *
  * - 400, no code ruled: a body or query unreadable by its shape (not JSON, not an object, a
  *   required member missing, a member of the wrong type, or a member the operation does not take,
@@ -1559,13 +1622,13 @@ const problem = <Code extends string, Status extends number>(
  *   `notFirstUser`, a nomination by a principal whose token lacks the first-user role, before its
  *   body is read; `serviceAccountNotPermitted`, a service account's token, on every operation
  *   before any lookup; `administratorOnly`, an administrator-only operation (retiring, deleting,
- *   serving, a category's update, asking for revoked grants or retired resources), to everyone
- *   else before any lookup, so identical whether or not the resource exists;
+ *   serving, a category's update, asking for revoked grants or retired resources), to everyone else
+ *   before any lookup, so identical whether or not the resource exists;
  *   `ownersAndAdministratorsOnly`, the category listing, to a caller neither owning a resource nor
  *   administering; `administratorGrantsNoConsumerAccess`, an administrator granting someone
- *   consumer access, which is the owner's (#212 Q4); `administratorSelfOwnership`, an
- *   administrator naming themself owner; `noAuthorityOnResource`, a caller who may see the resource
- *   and holds no authority for the operation on it.
+ *   consumer access, which is the owner's (the contract's `createGrant`);
+ *   `administratorSelfOwnership`, an administrator naming themself owner; `noAuthorityOnResource`,
+ *   a caller who may see the resource and holds no authority for the operation on it.
  * - 404: `resourceNotFound`, a resource the caller may not see or that does not exist;
  *   `holderNotFound`, no account, only once the caller's authority on the resource is established;
  *   `grantNotFound`, any grant id the caller may not act on; `applicationNotFound`, an unregistered
@@ -1581,36 +1644,41 @@ const problem = <Code extends string, Status extends number>(
  *   remains, its text saying to revoke them first; `resourceNeedsAnOwner`, revoking or declining a
  *   resource's last owner grant; `importInProgress`, a run of the EGO import while another holds
  *   its lock; `applicationKeyLimit`, an issue for an application holding
- *   {@link APPLICATION_LIVE_KEY_LIMIT} live keys already; `firstAdministratorAccepted`, a
- *   nomination or an answer once Usher's first administrator has accepted; `nominationAlreadyDecided`,
+ *   {@link APPLICATION_LIVE_KEY_LIMIT} live keys already; `nomineeAlreadyAdministrator` and
+ *   `nomineeAlreadyNominated`, a nomination of someone who is one, or whom a pending nomination already
+ *   names; `lastAdministrator`, a removal of the only administrator; `nominationAlreadyDecided`,
  *   an answer to a nomination already answered; `nominationReplaced`, an answer to or a revocation of a
  *   nomination a later one replaced; `nominationRevoked`, an answer to a nomination the first user
  *   revoked.
  * - 413: `bodyTooLarge`, a body over its endpoint's limit ({@link BODY_LIMIT_BYTES}), the detail
- *   naming the limit and holding nothing of the body (ruled, "#216: faults mid-run, 401 and 413"
- *   4).
+ *   naming the limit and holding nothing of the body (ruled, the contract's `BodyTooLarge`).
  * - 415: `unsupportedMediaType`, a body in a media type other than `application/json`, or in none.
  * - 422, a well-formed request breaking a rule, a member named by the operation's 422 included:
  *   `registrationHasHistory`, deleting a registration that ever held a grant or an invitation, its
  *   text saying to retire it instead; `unknownApplication`, an unregistered application in a
  *   registration's body, the whole registration refused, or in an EGO import's `audiences`;
  *   `importNeedsAnAudience`, an EGO import whose `audiences` is empty (ruled);
- *   `ownerGrantsDoNotExpire`, an owner grant given an expiry. Other 422s carry no code the rulings
- *   name.
+ *   `ownerGrantsDoNotExpire`, an owner grant given an expiry; `invalidRevocationReason`, a principal
+ *   revocation's reason outside the identity revocation reasons; `invalidResourceRevocationReason`,
+ *   a reason for revoking a resource's access outside the resource revocation reasons;
+ *   `invalidSignOutReason`, a sign-out of everyone's reason outside the sign-out reasons;
+ *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`. Other 422s carry
+ *   no code the rulings name.
  * - 503: `directoryNotConfigured`, an address operation on an instance with no directory, with no
  *   `Retry-After`; `directoryUnavailable`, an address operation the directory cannot answer;
- *   `importNotConfigured`, a run of the EGO import while its settings are missing, before its
- *   export is read; `storeUnavailable`, an operation that would write on a Controller whose
- *   database role may only read, failing closed with no partial effect (#216's refusals and the
- *   read-only role).
+ *   `storeUnavailable`, an operation that would write on a Controller whose
+ *   database role may only read, failing closed with no partial effect (the contract's `ChangeUnavailable`;
+ *   `.dev/design/schema.md` § The data access layer).
  */
 export const PROBLEMS = Object.freeze({
 	administratorGrantsNoConsumerAccess: problem('administratorGrantsNoConsumerAccess', 403),
+	administratorNotFound: problem('administratorNotFound', 404),
 	administratorOnly: problem('administratorOnly', 403),
 	administratorSelfOwnership: problem('administratorSelfOwnership', 403),
 	alreadyExists: problem('alreadyExists', 409),
 	alreadyHolds: problem('alreadyHolds', 409),
 	alreadyRequested: problem('alreadyRequested', 409),
+	alreadyRevoked: problem('alreadyRevoked', 409),
 	applicationKeyLimit: problem('applicationKeyLimit', 409),
 	applicationKeyNotFound: problem('applicationKeyNotFound', 404),
 	applicationNotFound: problem('applicationNotFound', 404),
@@ -1618,22 +1686,28 @@ export const PROBLEMS = Object.freeze({
 	directoryNotConfigured: problem('directoryNotConfigured', 503),
 	directoryUnavailable: problem('directoryUnavailable', 503),
 	doesNotHold: problem('doesNotHold', 409),
-	firstAdministratorAccepted: problem('firstAdministratorAccepted', 409),
 	grantNotFound: problem('grantNotFound', 404),
 	grantReplaced: problem('grantReplaced', 409),
 	grantsOrInvitationsRemain: problem('grantsOrInvitationsRemain', 409),
 	holderNotFound: problem('holderNotFound', 404),
 	importInProgress: problem('importInProgress', 409),
 	importNeedsAnAudience: problem('importNeedsAnAudience', 422),
-	importNotConfigured: problem('importNotConfigured', 503),
+	invalidResourceRevocationReason: problem('invalidResourceRevocationReason', 422),
+	invalidRevocationReason: problem('invalidRevocationReason', 422),
+	invalidSignOutReason: problem('invalidSignOutReason', 422),
 	noAdministratorYet: problem('noAdministratorYet', 403),
 	noAuthorityOnResource: problem('noAuthorityOnResource', 403),
+	lastAdministrator: problem('lastAdministrator', 409),
 	nominationAlreadyDecided: problem('nominationAlreadyDecided', 409),
 	nominationNotFound: problem('nominationNotFound', 404),
 	nominationReplaced: problem('nominationReplaced', 409),
 	nominationRevoked: problem('nominationRevoked', 409),
+	nomineeAlreadyAdministrator: problem('nomineeAlreadyAdministrator', 409),
+	nomineeAlreadyNominated: problem('nomineeAlreadyNominated', 409),
 	nomineeNotFound: problem('nomineeNotFound', 404),
+	notConfirmed: problem('notConfirmed', 422),
 	notFirstUser: problem('notFirstUser', 403),
+	notRevoked: problem('notRevoked', 409),
 	orphanedResourceExpiryRequired: problem('orphanedResourceExpiryRequired', 422),
 	orphanedResourceGrantTooLong: problem('orphanedResourceGrantTooLong', 422),
 	ownRequest: problem('ownRequest', 403),
@@ -1713,18 +1787,16 @@ export const APPLICATION_KEY_REVOCATION_REASONS = Object.freeze({
 	rotated: 'rotated',
 } as const);
 
-/** The reasons for revoking every user of a resource (ruled), recorded on its `resource.revocation`. */
+/** The reasons for revoking a resource's access (ruled), recorded on its `resource.revocation`. */
 export const RESOURCE_REVOCATION_REASONS = Object.freeze({
 	credentialCompromise: 'credentialCompromise',
 	custodianRequest: 'custodianRequest',
-	keyCompromise: 'keyCompromise',
 	securityIncident: 'securityIncident',
 } as const);
 
-/** The reasons for a global revocation (ruled), recorded on its `platform.revocation`. */
-export const PLATFORM_REVOCATION_REASONS = Object.freeze({
+/** The reasons for a sign-out of everyone (ruled), recorded on its `identity.signOutEveryone`. */
+export const SIGN_OUT_EVERYONE_REASONS = Object.freeze({
 	credentialCompromise: 'credentialCompromise',
-	keyCompromise: 'keyCompromise',
 	securityIncident: 'securityIncident',
 } as const);
 
@@ -1757,18 +1829,19 @@ export const RESTORATION_REASONS = Object.freeze({
 
 /**
  * The member a grant's creation would name a field category by. The first release takes none
- * (#212 Q16). A grant has a field category (schema.md's `field_category_id`), so a body carrying one
- * breaks a rule and is refused 422, not 400 (#211 review point 3); the name is assumed, since no ruling
- * names it.
+ * (`.dev/design/schema.md` § What is not in the first release). A grant has a field category
+ * (schema.md's `field_category_id`), so a body carrying one breaks a rule and is refused 422, not
+ * 400 (the contract's `info.description`); the name is assumed, since no ruling names it.
  */
 export const FIELD_CATEGORY_MEMBER = 'fieldCategory';
 
 /**
- * The largest request body each endpoint reads, in bytes (ruled, "#216's reasons, export size and
- * prefixes" 2): 10 MiB for the EGO import's endpoint alone, which checks the administrator before
- * it reads the body; 64 KiB for every other, as #208 Q13 set for the exchange. A body over its limit
- * is refused 413 `bodyTooLarge` in problem details whose detail names the limit and holds nothing of
- * the body (ruled, "#216: faults mid-run, 401 and 413" 4); {@link namesBodyLimit} reads the detail.
+ * The largest request body each endpoint reads, in bytes (ruled, the contract's `importFromEgo`):
+ * 10 MiB for the EGO import's endpoint alone, which checks the administrator before it reads the
+ * body; 64 KiB for every other, as the contract's `BodyTooLarge` sets for the exchange. A body over
+ * its limit is refused 413 `bodyTooLarge` in problem details whose detail names the limit and holds
+ * nothing of the body (ruled, the contract's `BodyTooLarge`); {@link namesBodyLimit} reads the
+ * detail.
  */
 export const BODY_LIMIT_BYTES = Object.freeze({
 	egoImport: 10_485_760,
@@ -1787,9 +1860,10 @@ export const namesBodyLimit = (problem: ProblemDetails | undefined, limit: numbe
 	new RegExp(`(?<!\\d)${String(limit)}(?!\\d)`, 'u').test(problem?.detail ?? '');
 
 /**
- * The query parameters a listing takes (#213 Q4, Q5, Q10): the page's cursor and size, as the audit
- * log names them (#214 Q13), and the two an administrator sends, each as `true`, to see revoked
- * grants and retired resources; anyone else asking is refused 403 `administratorOnly`.
+ * The query parameters a listing takes (the contract's `listResources` and `listResourceGrants`):
+ * the page's cursor and size, as the audit log names them (the contract's `readAudit`), and the two
+ * an administrator sends, each as `true`, to see revoked grants and retired resources; anyone else
+ * asking is refused 403 `administratorOnly`.
  */
 export const LISTING_QUERY = Object.freeze({
 	cursor: 'cursor',
@@ -1798,17 +1872,20 @@ export const LISTING_QUERY = Object.freeze({
 	limit: 'limit',
 } as const);
 
-/** The overrides asking a listing for revoked grants (#213 Q4). */
+/** The overrides asking a listing for revoked grants (the contract's `listResourceGrants`). */
 export const INCLUDING_REVOKED: AdminOverrides = Object.freeze({
 	query: { [LISTING_QUERY.includeRevoked]: 'true' },
 });
 
-/** The overrides asking a listing for retired resources (#213 Q10). */
+/** The overrides asking a listing for retired resources (the contract's `listResources`). */
 export const INCLUDING_RETIRED: AdminOverrides = Object.freeze({
 	query: { [LISTING_QUERY.includeRetired]: 'true' },
 });
 
-/** A grant's state as a listing names it (#213 Q4); `accepted` and `declined` as decisions name them (#212 Q15). */
+/**
+ * A grant's state as a listing names it (the contract's `listResourceGrants`); `accepted` and
+ * `declined` as decisions name them (the contract's `answerGrant`).
+ */
 export const GRANT_STATES = Object.freeze({
 	accepted: 'accepted',
 	declined: 'declined',
@@ -1828,7 +1905,10 @@ const recordsIn = (value: unknown): readonly Readonly<Record<string, unknown>>[]
 
 const sortedIfList = (value: unknown): unknown => (Array.isArray(value) ? value.map(String).toSorted() : value);
 
-/** A capability as the caller's own listing shows what a grant would let them do (#213). */
+/**
+ * A capability as the caller's own listing shows what a grant would let them do (the contract's
+ * `listOwnGrants`).
+ */
 export interface CapabilityView {
 	description: unknown;
 	displayName: unknown;
@@ -1845,9 +1925,9 @@ export interface DecisionView {
 }
 
 /**
- * A grant's holder as a listing shows one, `{ subject, email, hasAccount }`: the address the directory
- * holds now, resolved at read time and never stored (#213 Q1), absent for a holder the directory no
- * longer knows, whose `hasAccount` is `false`.
+ * A grant's holder as a listing shows one, `{ subject, email, hasAccount }`: the address the
+ * directory holds now, resolved at read time and never stored (`docs/deployment.md` § The
+ * directory), absent for a holder the directory no longer knows, whose `hasAccount` is `false`.
  */
 export interface HolderView {
 	email: unknown;
@@ -1856,12 +1936,13 @@ export interface HolderView {
 }
 
 /**
- * A grant as a listing shows it, each member as the answer holds it: `capabilities` (the caller's own
- * listing: `name`, `displayName`, `description`), `category` (scoped, `null` for the wildcard),
+ * A grant as a listing shows it, each member as the answer holds it: `capabilities` (the caller's
+ * own listing: `name`, `displayName`, `description`), `category` (scoped, `null` for the wildcard),
  * `decision` (`decision`, `decidedAt`, `capabilities`), `expiresAt` (`null` for none), `grantedAt`,
- * `grantedBy` (`{ subject }` to an administrator, `{ name }` to an owner and a recipient, #213 Q7 and
- * Q9), `holder`, `id` (the opaque id), `resource` (the externalId), `revokedAt`, `role`, `selfGrant`
- * (`true` for an administrator's own grant) and `state` (one of {@link GRANT_STATES}).
+ * `grantedBy` (`{ subject }` to an administrator, `{ name }` to an owner and a recipient, the
+ * contract's `NamedPrincipal`), `holder`, `id` (the opaque id), `resource` (the externalId),
+ * `revokedAt`, `role`, `selfGrant` (`true` for an administrator's own grant) and `state` (one of
+ * {@link GRANT_STATES}).
  */
 export interface GrantView {
 	capabilities: readonly CapabilityView[] | undefined;
@@ -1887,12 +1968,13 @@ export interface GrantView {
 /**
  * A resource as a registration's answer, a read's and a listing's entry show it, each member as the
  * answer holds it: the registration's members (`externalId`, `displayName`, `description`,
- * `accessLevel`, `applications` by id, `fields` as values by field name), `categories` (the resource's
- * own, scoped), `registeredAt` and `updatedAt` (instants), `registeredBy` (`{ subject }`), `suppressed`,
- * `retired` (`true` for a retired resource, listed only to an administrator asking, #213 Q10),
- * `grants` (its grants, holders included) and `grantSummary`: to administrators and owners alone, the
- * holders of each role counted, a holder being an accepted, unexpired, unrevoked grant, pending and
- * declined ones left out (#213 Q8); a holder who owns nothing gets no such member.
+ * `accessLevel`, `applications` by id, `fields` as values by field name), `categories` (the
+ * resource's own, scoped), `registeredAt` and `updatedAt` (instants), `registeredBy`
+ * (`{ subject }`), `suppressed`, `retired` (`true` for a retired resource, listed only to an
+ * administrator asking, the contract's `listResources`), `grants` (its grants, holders included)
+ * and `grantSummary`: to administrators and owners alone, the holders of each role counted, a
+ * holder being an accepted, unexpired, unrevoked grant, pending and declined ones left out (the
+ * contract's `Resource.grantSummary`); a holder who owns nothing gets no such member.
  */
 export interface ResourceView {
 	accessLevel: unknown;
@@ -2284,7 +2366,7 @@ export const listedResource = (response: AdminResponse, externalId: string): Res
 
 /**
  * The cursor of the page after this one, the body's `next`, absent or `null` on the last page
- * (#213 Q5, and the audit log's alike).
+ * (the contract's `listResources` and `listResourceGrants`, and the audit log's alike).
  *
  * @param response a page.
  */
@@ -2367,7 +2449,7 @@ export const rolesHeld = (summary: unknown): Readonly<Record<string, unknown>> =
 
 /**
  * Whether a read's body carries a grant summary at all, which one read by a holder who owns nothing
- * does not (#213 Q8, ruled).
+ * does not (the contract's `Resource.grantSummary`, ruled).
  *
  * @param body the read's body.
  */
@@ -2507,9 +2589,9 @@ export interface ComparableSuccess {
 
 /**
  * A successful answer as two are compared for being indistinguishable, such as an owner's addition
- * by an address an account holds and by one none holds (#212 Q7): the status, the media type, every
- * header's name and the body's shape. Values differ legitimately between the two, so they are left
- * out; a header such as `location` sent only when a row was written is not.
+ * by an address an account holds and by one none holds (the contract's `createGrant`): the status,
+ * the media type, every header's name and the body's shape. Values differ legitimately between the
+ * two, so they are left out; a header such as `location` sent only when a row was written is not.
  *
  * @param response the answer.
  */
@@ -2530,9 +2612,9 @@ const outcomeOf = (response: AdminResponse): string =>
 	`${response.status}${response.problem === undefined ? '' : ` ${response.problem.code}`}`;
 
 /**
- * Fails unless an answer is the refusal expected (C2): its status; RFC 9457 problem details, as
- * `application/problem+json` carrying a string `code`; the code expected, where one is; and
- * `WWW-Authenticate` naming the Bearer scheme on a 401.
+ * Fails unless an answer is the refusal expected (the contract's `info.description`): its status;
+ * RFC 9457 problem details, as `application/problem+json` carrying a string `code`; the code
+ * expected, where one is; and `WWW-Authenticate` naming the Bearer scheme on a 401.
  *
  * @param response the answer.
  * @param expected the status, and the code where a ruling names one.
@@ -2555,7 +2637,8 @@ export const assertRefused = (response: AdminResponse, { code, status }: Expecte
 };
 
 /**
- * Fails unless an answer refuses a request unreadable by its shape: 400 (C2).
+ * Fails unless an answer refuses a request unreadable by its shape: 400 (the contract's
+ * `info.description`).
  *
  * @param response the answer.
  * @param label what was refused, for the failure's message.
@@ -2564,7 +2647,8 @@ export const assertUnreadable = (response: AdminResponse, label: string): void =
 	assertRefused(response, { status: 400 }, label);
 
 /**
- * Fails unless an answer refuses the credential: 401 with `WWW-Authenticate: Bearer` (C2).
+ * Fails unless an answer refuses the credential: 401 with `WWW-Authenticate: Bearer` (the
+ * contract's `info.description`).
  *
  * @param response the answer.
  * @param label what was refused, for the failure's message.
@@ -2573,7 +2657,7 @@ export const assertCredentialRefused = (response: AdminResponse, label: string):
 	assertRefused(response, { status: 401 }, label);
 
 /**
- * Fails unless an answer is a 403 carrying the code given (C2).
+ * Fails unless an answer is a 403 carrying the code given (the contract's `ProblemDetails`).
  *
  * @param response the answer.
  * @param label what was refused, for the failure's message.
@@ -2583,7 +2667,7 @@ export const assertForbidden = (response: AdminResponse, label: string, code: Pr
 	assertRefused(response, { code, status: 403 }, label);
 
 /**
- * Fails unless an answer is a 404 carrying the code given (C2).
+ * Fails unless an answer is a 404 carrying the code given (the contract's `ProblemDetails`).
  *
  * @param response the answer.
  * @param label what was refused, for the failure's message.
@@ -2593,7 +2677,7 @@ export const assertNotFound = (response: AdminResponse, label: string, code: Pro
 	assertRefused(response, { code, status: 404 }, label);
 
 /**
- * Fails unless an answer is a 409 carrying the code given (C2).
+ * Fails unless an answer is a 409 carrying the code given (the contract's `ProblemDetails`).
  *
  * @param response the answer.
  * @param label what was refused, for the failure's message.
@@ -2976,6 +3060,20 @@ export const instantOf = (value: unknown, label = 'the member'): number => {
 };
 
 /** Who a caller is beyond the default, and where it calls. */
+/** The step-up level a harness's Controller holds: the setting's default. */
+export const STEP_UP_LEVEL = 'confirmation';
+
+/**
+ * A sign-in at the step-up level some seconds ago, as `mint` options: a token carrying it is a
+ * step-up, which a self-grant issued at once needs, as does a counted owner extending or widening a
+ * grant they hold.
+ *
+ * @param secondsAgo how long ago the sign-in was: a second by default.
+ */
+export const steppedUpSignIn = (secondsAgo: number = 1): MintOptions => ({
+	claims: { acr: STEP_UP_LEVEL, auth_time: Math.floor(Date.now() / 1000) - secondsAgo },
+});
+
 export interface CallerOptions {
 	/** Claims and options over the management token's. */
 	mint?: MintOptions;

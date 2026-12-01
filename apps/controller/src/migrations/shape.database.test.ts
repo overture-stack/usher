@@ -44,6 +44,7 @@ import {
 
 const {
 	administrators,
+	administratorRemovals,
 	applicationKeys,
 	applications,
 	auditLog,
@@ -51,7 +52,7 @@ const {
 	categories,
 	changeRecords,
 	exchangedSids,
-	globalRevocations,
+	everyoneSignOuts,
 	grantDecisions,
 	grantRequests,
 	grants,
@@ -85,7 +86,7 @@ const UUID_KEYED_TABLES = [
 	capabilities,
 	categories,
 	changeRecords,
-	globalRevocations,
+	everyoneSignOuts,
 	grantDecisions,
 	GRANT_OPERATIONS,
 	grantRequests,
@@ -120,8 +121,8 @@ const TWO_OF_EACH: PolicyFixture = {
 		readers: { members: ['ana'], resource: 'STUDY-A1' },
 	},
 	revocations: [
-		{ lifted: {}, reason: 'account reported compromised', user: 'cy' },
-		{ reason: 'account reported compromised', user: 'cy' },
+		{ lifted: {}, reason: 'credentialCompromise', user: 'cy' },
+		{ reason: 'credentialCompromise', user: 'cy' },
 	],
 };
 
@@ -201,11 +202,11 @@ suite("the schema's shape", () => {
 					}),
 				),
 			);
-			await inTurn(['securityIncident', 'keyCompromise'], (reasonCode) =>
-				insertRow(owner, globalRevocations, {
-					[globalRevocations.columns.reasonCode]: reasonCode,
-					[globalRevocations.columns.revokedAt]: new Date(),
-					[globalRevocations.columns.revokedBy]: steward,
+			await inTurn(['securityIncident', 'credentialCompromise'], (reasonCode) =>
+				insertRow(owner, everyoneSignOuts, {
+					[everyoneSignOuts.columns.reasonCode]: reasonCode,
+					[everyoneSignOuts.columns.signedOutAt]: new Date(),
+					[everyoneSignOuts.columns.signedOutBy]: steward,
 				}),
 			);
 			await inTurn([1, 2], (days) =>
@@ -298,6 +299,7 @@ suite("the schema's shape", () => {
 		const timed = (columns: readonly (readonly [string, number])[]): Readonly<Record<string, string>> =>
 			Object.fromEntries(columns.map(([column, minute]) => [column, inRepeatedHour(minute)]));
 		const times = {
+			administratorRemovals: [[administratorRemovals.columns.removedAt, 16]],
 			administrators: [[administrators.columns.acceptedAt, 13]],
 			applicationKeys: [
 				[applicationKeys.columns.confirmedAt, 8],
@@ -307,7 +309,7 @@ suite("the schema's shape", () => {
 			applications: [[applications.columns.registeredAt, 4]],
 			auditLog: [[auditLog.columns.occurredAt, 31]],
 			exchangedSids: [[exchangedSids.columns.expiresAt, 57]],
-			globalRevocations: [[globalRevocations.columns.revokedAt, 35]],
+			everyoneSignOuts: [[everyoneSignOuts.columns.signedOutAt, 35]],
 			grantDecisions: [[grantDecisions.columns.decidedAt, 15]],
 			grantOperations: [
 				[GRANT_OPERATIONS.columns.expiresAt, 39],
@@ -328,6 +330,7 @@ suite("the schema's shape", () => {
 			invitations: [
 				[invitations.columns.expiresAt, 55],
 				[invitations.columns.invitedAt, 10],
+				[invitations.columns.withdrawnAt, 56],
 			],
 			keyFingerprints: [[keyFingerprints.columns.recordedAt, 11]],
 			nominationDeclines: [[nominationDeclines.columns.declinedAt, 14]],
@@ -382,6 +385,11 @@ suite("the schema's shape", () => {
 					userId,
 				}),
 				...timed(times.administrators),
+			});
+			await insertRow(toronto, administratorRemovals, {
+				[administratorRemovals.columns.nominationId]: String(nomination[nominations.columns.id]),
+				[administratorRemovals.columns.removedBy]: steward,
+				...timed(times.administratorRemovals),
 			});
 			const declined = String(
 				(await insertRow(toronto, nominations, nominationRow({ nominatedBy: steward, nomineeId: userId })))[
@@ -476,6 +484,7 @@ suite("the schema's shape", () => {
 					roleId,
 				}),
 				...timed(times.invitations),
+				[invitations.columns.withdrawnBy]: steward,
 			});
 			const notice = await insertRow(toronto, notices, {
 				...noticeRow({ kind: 'baseline' }),
@@ -507,10 +516,10 @@ suite("the schema's shape", () => {
 				[usedChannelAssertions.columns.assertionId]: 'instant-probe-assertion',
 				...timed(times.usedChannelAssertions),
 			});
-			const globalRevocation = await insertRow(toronto, globalRevocations, {
-				[globalRevocations.columns.reasonCode]: 'securityIncident',
-				[globalRevocations.columns.revokedBy]: steward,
-				...timed(times.globalRevocations),
+			const signOutEveryone = await insertRow(toronto, everyoneSignOuts, {
+				[everyoneSignOuts.columns.reasonCode]: 'securityIncident',
+				[everyoneSignOuts.columns.signedOutBy]: steward,
+				...timed(times.everyoneSignOuts),
 			});
 			await insertRow(toronto, exchangedSids, {
 				[exchangedSids.columns.idpIssuer]: DEFAULT_FIXTURE_ISSUER,
@@ -656,10 +665,10 @@ suite("the schema's shape", () => {
 					table: settings,
 				},
 				{
-					columns: times.globalRevocations,
-					key: globalRevocations.columns.id,
-					keyValue: globalRevocation[globalRevocations.columns.id],
-					table: globalRevocations,
+					columns: times.everyoneSignOuts,
+					key: everyoneSignOuts.columns.id,
+					keyValue: signOutEveryone[everyoneSignOuts.columns.id],
+					table: everyoneSignOuts,
 				},
 				{
 					columns: times.exchangedSids,
@@ -675,9 +684,15 @@ suite("the schema's shape", () => {
 				},
 				{
 					columns: times.administrators,
-					key: administrators.columns.userId,
-					keyValue: userId,
+					key: administrators.columns.nominationId,
+					keyValue: nomination[nominations.columns.id],
 					table: administrators,
+				},
+				{
+					columns: times.administratorRemovals,
+					key: administratorRemovals.columns.nominationId,
+					keyValue: nomination[nominations.columns.id],
+					table: administratorRemovals,
 				},
 				{
 					columns: times.nominationDeclines,
@@ -782,6 +797,16 @@ suite("the schema's shape", () => {
 				values: ['accepted', 'declined'],
 			},
 			{ column: notices.columns.kind, table: notices, values: NOTICE_KINDS },
+			{
+				column: principalRevocations.columns.reason,
+				table: principalRevocations,
+				values: ['accountClosed', 'credentialCompromise', 'securityIncident', 'termsViolation'],
+			},
+			{
+				column: everyoneSignOuts.columns.reasonCode,
+				table: everyoneSignOuts,
+				values: ['credentialCompromise', 'securityIncident'],
+			},
 			{
 				column: auditLog.columns.severity,
 				table: auditLog,

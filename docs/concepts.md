@@ -235,7 +235,8 @@ several.
 A **category grant** is the entry saying a specific user is granted a specific category in a
 specific resource. A viewer sees the records in that resource carrying that category. Where a record
 carries several categories, the viewer needs a grant for every one of them, so missing one is enough
-to see none of that record.
+to see none of that record. One request may name several categories, and writes a grant for each:
+each is then its own, expiring, revoked and answered on its own.
 
 **A note on granularity, because it changes what you can express.** A category selects records
 within a resource, so a resource holding a mix of sensitivities does not have to be split: a viewer
@@ -263,11 +264,13 @@ for honouring them and never evidence of having done so. Usher has not been stud
 them, and that study belongs with the communities concerned rather than in a design document.
 
 **Admin** holds platform-wide authorization management rights: registering resources, granting the
-`submitter` and `owner` roles, revoking any grant, and performing emergency revocations. An Admin does not
-have implicit data access. To read a resource, an Admin must ask for a self-grant, with a mandatory
-time limit. An owner of the resource or another Admin decides the request, never the Admin who
-asked, and the request and the decision are logged. The full Admin model, covering bootstrap, self-grant flow, and
-audit integrity design, is in
+`submitter` and `owner` roles, revoking any grant, revoking a person outright, and signing out
+everyone. An Admin does not have implicit data access. To read a resource, an Admin must ask for a
+self-grant, with a mandatory time limit. An owner of the resource or another Admin decides the
+request, never the Admin who asked, and the request and the decision are logged. An Admin who owns
+the resource is granted at once, as any owner is. So is the only live administrator, on a resource
+with no counted owner, since nobody else could approve it, and its audit event marks it as such. The
+full Admin model, covering bootstrap, self-grant flow, and audit integrity design, is in
 [admin-model.md](https://github.com/overture-stack/usher/blob/main/.dev/design/admin-model.md).
 
 ---
@@ -386,8 +389,10 @@ Usher combines a short TTL with local validation. The Bridge validates and cache
 call to Usher happens on each request. That gives a short exposure window without per-request
 overhead.
 
-The lifetime is five minutes by default, and it is configurable. For comparison, the EGO access token
-replaced by Usher on the iMS platform lives three hours, so this closes a large window.
+The lifetime is at most five minutes by default, and the bound is configurable. A token ends sooner
+when the sign-in token it was exchanged for ends sooner, or when a grant it draws on expires sooner,
+so no token outlives either. For comparison, the EGO access token replaced by Usher on the iMS
+platform lives three hours, so this closes a large window.
 
 ---
 
@@ -557,7 +562,7 @@ Three things about the shape are decisions rather than details.
 
 **A resource's unmarked records are a category like any other.** `unmarked` is named in a grant just
 as `controlled` is. Nothing is reachable because a grant declined to exclude it, so there is no
-baseline outside the category system, and a reader has nothing to infer.
+resource-wide default outside the category system, and a reader has nothing to infer.
 
 **Permissions attach to a category, not to the resource.** That is what lets this user update unmarked
 records while only reading controlled ones. Two independent grants, and holding both reaches what

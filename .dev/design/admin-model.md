@@ -2,7 +2,7 @@
 
 _Status: in progress. OIDC-first admin identification, role taxonomy, bootstrap, self-grant
 flow, admin listing visibility, service accounts, and audit integrity are documented. Open
-design questions: self-grant step-up authentication, self-grant owner notification, "list all
+design questions: how a self-grant's owner notice is delivered, "list all
 users" scope and PHI implications, break-glass emergency access, rogue admin peer-grant impact,
 and the Custodian permission list. The audit event schema is no longer among them: it is specced
 in [audit-events.md](audit-events.md)._
@@ -129,6 +129,7 @@ This replacement must be planned and coordinated before any EGO infrastructure i
 - Query data applications without a filter, but only where an instance has enabled the adapter-level
   bypass, which is off by default for health-data instances. This is the one route that is not a
   grant, and the section below states what it costs
+- Nominate other admins, and remove them, but never the last one (see the Further admins section)
 
 ### Cannot
 
@@ -137,8 +138,6 @@ This replacement must be planned and coordinated before any EGO infrastructure i
 - Delete or modify audit log entries
 - Bypass the Usher token path to access data; the separation of admin permission from data
   access is a hard design requirement, not a policy convention
-- Create or revoke other admins; that is an identity provider operation, outside
-  Usher's scope (see the Bootstrap section)
 
 ### How Usher determines admin status
 
@@ -147,6 +146,15 @@ Management API. The identity provider's role confers nothing once the first admi
 every act that makes an admin is Usher's own and recorded in its audit log, whoever administers the
 identity provider. Usher never caches admin status between requests, so a change to the list holds
 from the next request.
+
+Admin status is read inside each change's own transaction as well, so a change by a removed admin
+never commits.
+
+A revoked admin acts as no admin. Admin status counts an admin only while their person holds no
+standing principal revocation, at admission and inside each change's transaction alike, and the
+admin's row stays until a removal ends it. A change that alters who is an admin, a revocation or a
+lift of one included, holds the admins lock exclusively, and every other change by an admin holds it
+shared, so the two never interleave.
 
 **Adversarial framing:** if an admin account is compromised, the attacker gains grant
 management power. But every action they take is logged, and they do not gain silent unlogged data
@@ -163,7 +171,8 @@ provider, and the first user nominates the first admin. Usher has no admin until
    default. Where the seed file names Kim's subject instead, nothing is configured in Keycloak.
 2. Kim signs in. Usher records Kim as a base user, so the audit log can name who nominated the first
    admin.
-3. Kim nominates the first admin: themself, or a user who has signed in at least once.
+3. Kim nominates the first admin: themself, a user who has signed in at least once, or, where a
+   directory is configured, any account it finds in the trusted realm.
 4. The nominee accepts, and Usher records its first admin.
 5. From then on the first-user role confers nothing, whoever holds it. Kim is a base user unless
    Kim was the nominee.
@@ -175,9 +184,9 @@ usual: nothing is registered yet, so a token reaches nothing.
 **Each step is recorded:** the nomination, and its acceptance, which makes the first admin and is
 recorded at `critical`.
 
-**Built after the first release, each as a forward migration:** admins nominating and removing
-admins, recovery when no admin can sign in, an admin owning a resource they registered, and adding
-grants from a list of email addresses. Recovery is a command in the Controller's image, run once the
+**Built after the first release, each as a forward migration:** recovery when no admin can sign in,
+an admin owning a resource they registered, and adding grants from a list of email addresses.
+Recovery is a command in the Controller's image, run once the
 way the schema migration command is, so it needs no particular pipeline, and its procedure in
 docs/deployment.md § Break-glass access serves any platform.
 
@@ -189,6 +198,24 @@ in a secrets manager, scope it tightly, and log its use at the instance platform
 Usher's audit log records application-layer policy changes, the making of admins among them;
 Keycloak's own audit logs record IdP-level admin operations. Both are needed for a complete audit
 trail (see the Non-obvious constraints section).
+
+---
+
+## Further admins
+
+An admin nominates another the way the first admin was nominated: by subject, through the same nomination
+route, and the nominee accepts or declines. Accepting makes the nominee an admin. These rules hold once an
+admin exists:
+
+- Any admin may nominate, and any admin may revoke a nomination still pending, whoever made it.
+- A nominee who is already an admin is refused, and so is a nominee whom a pending nomination already names.
+  The pending nomination must be withdrawn first.
+- Every admin is kept. Removing an admin writes a removal row of their own and never deletes the admin's
+  row, so the nomination that made them stays on record.
+- An admin removes another admin, or themself, and the last live admin is never removed. A live admin
+  is one not revoked, so the last admin without a standing revocation can be neither removed nor revoked.
+- A removal revokes each nomination the removed admin made that is still pending.
+- A person removed may be nominated and accepted again, and then holds a new admin row of their own.
 
 ---
 
@@ -204,8 +231,8 @@ governs all users. The grant is logged, traceable, and requires a deliberate act
    grant endpoint).
 2. They specify the resource, the categories needed, and a TTL.
 3. Usher creates a standard `grants` record. The `granted_by` field
-   is set to the admin's own `user_id`, flagging this as a self-grant. The audit log entry
-   carries `"self_grant": true`.
+   is set to the admin's own `user_id`, flagging this as a self-grant. The audit log records it
+   as the `grant.selfCreation` event.
 4. The self-grant endpoint enforces the TTL requirement and the audit flag. The standard grant
    endpoint rejects self-targeting with an error directing the principal to the self-grant endpoint.
    This is technical enforcement, not convention, and it applies to anyone holding `grant.create`
@@ -213,9 +240,14 @@ governs all users. The grant is logged, traceable, and requires a deliberate act
    takes the same path and the same TTL. There is no `grant.createSelf` capability, because the
    authority to grant is one authority; what differs is the endpoint's rules. See the capability
    vocabulary in [permissions-model.md](permissions-model.md).
-5. **No approval in the first release.** From a later release a self-grant needs the approval of the
-   resource's owner or of a custodian of one of the data's categories; see
-   [decisions.md](decisions.md) § Admin self-grant is approved by the data's owner or custodian.
+5. **Who approves it.** A counted owner of the resource, an administrator or not, is granted at
+   once. An administrator who is not an owner of the resource asks, as a grant request, decided by a
+   counted owner of the resource or by another administrator, never by the administrator who asked.
+   The only live administrator, on a resource with no counted owner, is granted at once, since
+   nobody else could approve it; a live administrator has accepted, is not removed and is not
+   revoked, and a pending nomination does not count. Its `grant.selfCreation` event carries
+   `soleAdministrator: true`. See [decisions.md](decisions.md) § An administrator's self-grant is
+   approved by an owner or another administrator, unless nobody else could.
 6. The resulting grant behaves identically to any other grant for PEP adapter purposes. The
    Usher token carries no admin flag; the adapter sees the same token structure
    regardless of whether the grantee is an admin.
@@ -237,18 +269,34 @@ revoke a legitimate admin's active self-grant (e.g. an ongoing incident investig
 audit trail records the revocation and identifies the actor.
 
 A policy option that restricts self-grant revocation to the creator only is possible but not
-decided. See the open questions section; this must be resolved before the admin API is
-implemented.
+decided. See the open questions section; the admin API is built on the current default, any admin
+revoking any grant.
 
-### Compensating controls and their dependency
+### Self-grant step-up authentication
 
-Two controls mitigate the risk of unchecked self-grant: step-up authentication (MFA re-prompt
-at point of self-grant) and resource owner notification (out-of-band alert to the owner when an
-admin self-grants access to their resource).
+A self-grant granted at once needs a recent step-up: a sign-in at the realm's stronger level, which
+the realm calls `confirmation`, within the instance's window. That is an owner's self-grant, and the only live
+administrator's on a resource with no counted owner. A counted owner extending or widening a grant
+they hold needs one too. A self-grant asked for as a request, which someone else decides, needs
+none.
 
-These are not independent. If step-up authentication is deferred to a later version, owner
-notification is required for v1 as the primary compensating control. Both cannot be deferred
-simultaneously. This dependency must be resolved as a v1 design decision.
+- **What counts.** The management token's `acr` equals the `stepUpLevel` setting, compared
+  exactly, and its `auth_time` falls within `stepUpWindowSeconds` before the request, each edge
+  widened by the Controller's clock tolerance of 30 seconds. The first sign-in carries the realm's
+  ordinary level, so it never counts.
+- **Within the window**, every such request is taken under one step-up, since the Controller
+  reads only the token.
+- **Without one**, the request is refused `401` `stepUpRequired`, and `WWW-Authenticate` names
+  the level and the window as RFC 9470 does:
+  `Bearer error="insufficient_user_authentication", acr_values="<level>", max_age=<window>`. The
+  management UI signs the person in again with those values, then sends the request again. The
+  check comes after every other rule and before anything is written, and the refusal is recorded at
+  `denied` as the operation's other refusals are.
+- **The settings.** `stepUpLevel` defaults to `confirmation`, the realm's name for its stronger level, and is fixed after the first run;
+  an ordinary sign-in's level, `0`, `1` or `signin`, is refused as its value. `stepUpWindowSeconds`
+  takes 1 to 3600 and defaults to 300. No setting turns the check off.
+
+Each other owner of the resource is also told of the self-grant, as the open questions below record.
 
 ---
 
@@ -562,32 +610,32 @@ policy bundle updates across many enforcement points simultaneously.
 
 The following require deliberate decisions before the relevant implementation work begins.
 
-**Self-grant step-up authentication:** should initiating a self-grant require MFA
-re-authentication? NIST SP 800-63B recommends step-up for high-impact operations. Recommended:
-yes. Defer to v1+ only if owner notification (below) is implemented in v1 as the compensating
-control.
+**Self-grant step-up authentication (decided):** a self-grant granted at once needs a sign-in at
+the realm's step-up level within the instance's window, as § Self-grant step-up authentication
+states.
 
-**Self-grant owner notification:** when an admin self-grants access to a resource,
-should the resource owner receive an out-of-band notification? This is the primary compensating
-control when step-up auth is deferred. Requires notification infrastructure design. If step-up
-is deferred to v1+, this is required for v1. Both cannot be deferred simultaneously.
+**Self-grant owner notification (decided):** each other owner of a resource is told of an owner's
+self-grant on it, and each owner is told of a platform administrator's request for one, as
+`POST /admin/grants/self` in the contract describes. The Controller records each notice in its
+notification outbox, in the self-grant's or the request's own transaction. How a notice reaches the
+owner is designed in the roadmap's Notification mechanism.
 
-**Self-grant peer revocability (decision needed before admin API ships):** self-grants are
+**Self-grant peer revocability (open; the admin API is built on option (a)):** self-grants are
 standard grants; any admin can revoke any grant, including a peer's self-grant. A
 compromised account could revoke a legitimate admin's active self-grant. Policy options: (a)
 any admin can revoke any grant including self-grants (simplest; current default); (b)
 self-grants are revocable only by their creator or by a super-admin tier (requires additional
-model complexity). A decision is needed before the admin API grant management endpoints are
-implemented.
+model complexity). The grant management endpoints are built on (a), so choosing (b) changes them.
 
 **"List all users" permission:** a global user directory endpoint is not implemented (see Admin
 API section). If a specific use case arises that requires listing users beyond resource-scoped
 user lookup, it must be evaluated for PHI implications before design begins.
 
-**Break-glass emergency access:** if all admins are unavailable (accounts locked, staff
-unavailable), recovery requires assigning the admin role in the identity provider.
-This is an IdP administration operation. The instance runbook must document who is authorized
-to perform this operation and what audit trail is expected at the IdP layer.
+**Break-glass emergency access (open):** if all admins are unavailable (accounts locked, staff
+unavailable), no role assignment at the identity provider recovers access, since administrator
+status is Usher's own record and no identity provider role grants it. Once the design settles how an
+administrator is restored, a standard operating procedure (SOP) must name who may restore one, and
+how. See docs/deployment.md § Break-glass access.
 
 **Multi-tenancy admin scope (out of v1):** in a multi-tenant instance, it is unclear whether
 an admin is scoped to a tenant or is truly platform-wide. Not designed; do not

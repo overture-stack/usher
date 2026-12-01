@@ -51,9 +51,11 @@ export const BEGIN_UNDER_SAVEPOINT = `BEGIN; SAVEPOINT ${WORK_SAVEPOINT}`;
  * of assumptions lists each one no design document fixes. Among those:
  *
  * - `notice_retention`, one row owned by the migration role and readable by the Controller's role
- *   alone: the retention floor the deployment command sets, which `trim_notices` reads (R3).
+ *   alone: the retention floor the deployment command sets, which `trim_notices` reads
+ *   (`.dev/design/schema.md` § The notice stream).
  * - `policy_generation`, one row: the generation the policy triggers raise in each change's
- *   transaction, which the payload cache's key carries (R6).
+ *   transaction, which the payload cache's key carries (`.dev/design/schema.md` § The change
+ *   record).
  * - `settings`, one row per setting, and `settings_generation`, one row: the settings the Controller
  *   reads from the store, and the generation each change of them raises; `identity_provider_configuration`
  *   holds the identity provider's identifiers as the Controller last started with them.
@@ -61,18 +63,21 @@ export const BEGIN_UNDER_SAVEPOINT = `BEGIN; SAVEPOINT ${WORK_SAVEPOINT}`;
  *   which the index allowing one live grant per holder, resource, category and role no longer
  *   counts it; `null` while it has not been replaced (ruled).
  * - `resources.retired_at` and `retired_by`: a retired resource keeps its row, so the unique index
- *   on its external identifier goes on reserving it (#320 B).
+ *   on its external identifier goes on reserving it (`.dev/design/schema.md` § Resources and
+ *   categories).
  * - `sid_sign_outs` and `subject_sign_outs`: the sign-outs relayed from the identity provider, by
  *   `sid`, and by subject for a token carrying no `sid`, each kept until its `expires_at`, the sign-out
- *   plus the longest sign-in token lifetime (R7).
+ *   plus the longest sign-in token lifetime (`docs/deployment.md` § Sign-outs).
  * - `exchanged_sids`: each `sid` a sign-in exchange carried, with its issuer, subject and the sign-in
  *   token's expiry, kept no longer than that token's life, so a logout naming only the `sid` reaches
- *   its subject (R7, option a).
- * - `global_revocations`: who revoked globally, when, and a fixed reason code; its insert writes the
- *   global notice and raises the policy generation in its transaction.
+ *   its subject (`docs/deployment.md` § Sign-outs).
+ * - `everyone_sign_outs`: each sign-out of everyone, who recorded it, when, and a fixed reason code; its
+ *   insert writes the signOutEveryone notice and raises the policy generation in its transaction.
  * - `nominations` and `administrators`: each nomination of a person to be an administrator, kept as
  *   written, its `nominated_at` later than every nomination's before it, and each administrator, by
  *   the nomination they accepted (ruled).
+ * - `administrator_removals`: each removal of an administrator, by the nomination that accepted them,
+ *   with the instant and the person it was made by, kept as written.
  * - `nomination_declines` and `nomination_revocations`: each nomination its nominee declined, and each
  *   the first user revoked, by the nomination, with the instant each was recorded, kept as written.
  * - `schema_migrations`: each applied migration's name, a checksum of its content, and when it was
@@ -89,7 +94,8 @@ export const BEGIN_UNDER_SAVEPOINT = `BEGIN; SAVEPOINT ${WORK_SAVEPOINT}`;
  *   `idp_issuer` wherever the issuer is stored (ruled): in `user_identities`, `exchanged_sids`,
  *   `notices`, both sign-out tables and `change_records`. `notices.idp_subject_id` holds the subject
  *   alone; see {@link noticeSubject}.
- * - `audit_log.severity`: the event's severity as its line carries it (#214 Q2).
+ * - `audit_log.severity`: the event's severity as its line carries it (the contract's
+ *   `AuditEvent`).
  * - `grant_requests` (ruled): a person's request for a grant someone else decides, by its `kind`:
  *   `selfGrant`, asked for by its holder, or `orphanedResource`, asked for by a platform administrator
  *   for another person on a resource with no counted owner, the principal asking in `requested_by`
@@ -112,6 +118,14 @@ export const POLICY_TABLES = {
 			userId: 'user_id',
 		},
 		name: 'administrators',
+	},
+	administratorRemovals: {
+		columns: {
+			nominationId: 'nomination_id',
+			removedAt: 'removed_at',
+			removedBy: 'removed_by',
+		},
+		name: 'administrator_removals',
 	},
 	applicationKeys: {
 		columns: {
@@ -188,6 +202,15 @@ export const POLICY_TABLES = {
 		},
 		name: 'change_records',
 	},
+	everyoneSignOuts: {
+		columns: {
+			id: 'id',
+			reasonCode: 'reason_code',
+			signedOutAt: 'signed_out_at',
+			signedOutBy: 'signed_out_by',
+		},
+		name: 'everyone_sign_outs',
+	},
 	exchangedSids: {
 		columns: {
 			expiresAt: 'expires_at',
@@ -197,15 +220,6 @@ export const POLICY_TABLES = {
 		},
 		name: 'exchanged_sids',
 	},
-	globalRevocations: {
-		columns: {
-			id: 'id',
-			reasonCode: 'reason_code',
-			revokedAt: 'revoked_at',
-			revokedBy: 'revoked_by',
-		},
-		name: 'global_revocations',
-	},
 	grantDecisions: {
 		columns: {
 			capabilities: 'capabilities',
@@ -213,6 +227,7 @@ export const POLICY_TABLES = {
 			decision: 'decision',
 			grantId: 'grant_id',
 			id: 'id',
+			origin: 'origin',
 			userId: 'user_id',
 		},
 		name: 'grant_decisions',
@@ -220,6 +235,7 @@ export const POLICY_TABLES = {
 	grantRequests: {
 		columns: {
 			capabilities: 'capabilities',
+			creationId: 'creation_id',
 			decidedAt: 'decided_at',
 			decidedBy: 'decided_by',
 			decision: 'decision',
@@ -238,6 +254,7 @@ export const POLICY_TABLES = {
 	},
 	grants: {
 		columns: {
+			creationId: 'creation_id',
 			endedAt: 'ended_at',
 			expiresAt: 'expires_at',
 			fieldCategoryId: 'field_category_id',
@@ -246,6 +263,7 @@ export const POLICY_TABLES = {
 			holderGroupId: 'holder_group_id',
 			holderUserId: 'holder_user_id',
 			id: 'id',
+			origin: 'origin',
 			recordCategoryId: 'record_category_id',
 			requestedBy: 'requested_by',
 			resourceId: 'resource_id',
@@ -282,6 +300,8 @@ export const POLICY_TABLES = {
 			recordCategoryId: 'record_category_id',
 			resourceId: 'resource_id',
 			roleId: 'role_id',
+			withdrawnAt: 'withdrawn_at',
+			withdrawnBy: 'withdrawn_by',
 		},
 		name: 'invitations',
 	},
@@ -478,11 +498,14 @@ export const POLICY_TABLES = {
 
 /**
  * The constraints and indexes a test names, as PostgreSQL reports them in a refusal: the decisions'
- * key on person, grant and time (#207 Q12); the identities' key on issuer and subject identifier,
- * so one identity belongs to one person; the partial unique index allowing one grant per holder,
- * resource, category and role that is neither revoked nor ended (#212 Q17); the check that a grant
- * ends only once it has expired (`grantEndedAfterExpiry`); and the rule keeping an ended grant's
- * end, expiry and role as written (`grantEndKept`). The two keys carry PostgreSQL's default names.
+ * key on person, grant and time (`.dev/design/schema.md` § Grants and decisions); the identities'
+ * key on issuer and subject identifier, so one identity belongs to one person; the partial unique
+ * index allowing one grant per holder, resource, category and role that is neither revoked nor
+ * ended (the contract's `createGrant`); the check that a grant ends only once it has expired
+ * (`grantEndedAfterExpiry`); and the rule keeping an ended grant's end, expiry and role as written
+ * (`grantEndKept`); and a grant's origin, and a decision's, one the store knows (`grantOriginKnown`,
+ * `grantDecisionOriginKnown`). The two keys carry PostgreSQL's default
+ * names.
  *
  * A grant request's rules (ruled; the names assumed): its kind one the store knows
  * (`grantRequestKind`), a self-grant asked for by its holder (`grantRequestSelfHeld`), an orphaned
@@ -499,7 +522,9 @@ export const POLICY_TABLES = {
 export const POLICY_CONSTRAINTS: Readonly<{
 	decisionOrder: string;
 	grantEndKept: string;
+	grantDecisionOriginKnown: string;
 	grantEndedAfterExpiry: string;
+	grantOriginKnown: string;
 	grantRequestDecidedByAnother: string;
 	grantRequestDecision: string;
 	grantRequestDecisionKept: string;
@@ -517,7 +542,9 @@ export const POLICY_CONSTRAINTS: Readonly<{
 }> = Object.freeze({
 	decisionOrder: 'grant_decisions_user_id_grant_id_decided_at_key',
 	grantEndKept: 'grants_end_kept',
+	grantDecisionOriginKnown: 'grant_decisions_origin_known',
 	grantEndedAfterExpiry: 'grants_ended_after_expiry',
+	grantOriginKnown: 'grants_origin_known',
 	grantRequestDecidedByAnother: 'grant_requests_decided_by_another',
 	grantRequestDecision: 'grant_requests_decision_known',
 	grantRequestDecisionKept: 'grant_requests_decision_kept',
@@ -535,14 +562,14 @@ export const POLICY_CONSTRAINTS: Readonly<{
 });
 
 /**
- * The functions a test calls. `trimNotices` names two functions, each owned by the migration role and
- * executable by the Controller's role alone (R3). The one taking no argument reads the floor from
- * `notice_retention`, deletes the notices through the watermark that floor gives, raises
- * `trimmed_through` in the same transaction, and returns it. The one taking an `integer`, `max_rows`
- * (ruled), trims the same way but reaches no further than the highest position among the oldest
- * `max_rows` notices the other would delete, so one call deletes at most `max_rows`, and refuses a
- * `max_rows` below 1, or none. No caller can choose the floor, so none can trim a notice a Bridge may
- * still need.
+ * The functions a test calls. `trimNotices` names two functions, each owned by the migration role
+ * and executable by the Controller's role alone (`.dev/design/schema.md` § The notice stream). The
+ * one taking no argument reads the floor from `notice_retention`, deletes the notices through the
+ * watermark that floor gives, raises `trimmed_through` in the same transaction, and returns it. The
+ * one taking an `integer`, `max_rows` (ruled), trims the same way but reaches no further than the
+ * highest position among the oldest `max_rows` notices the other would delete, so one call deletes
+ * at most `max_rows`, and refuses a `max_rows` below 1, or none. No caller can choose the floor, so
+ * none can trim a notice a Bridge may still need.
  */
 export const POLICY_FUNCTIONS: Readonly<{ trimNotices: string }> = Object.freeze({ trimNotices: 'trim_notices' });
 
@@ -599,18 +626,26 @@ export const GRANT_OPERATIONS = Object.freeze({
 });
 
 /**
- * The column of `grant_decisions` marking a decision the EGO import recorded for an imported
- * submitter rather than one the person gave: it holds `'import'` on each acceptance an import
- * records, and `null` on a person's own answer.
- * The name is assumed, and kept apart from {@link POLICY_TABLES}, whose columns are those `schema.md`
- * names, until the schema names it.
+ * The column of `grant_decisions` marking how a decision came to be written: `egoImport` on each
+ * acceptance recorded by an EGO import run for an imported submitter, and `managementApi` on every
+ * other, a person's own answer included. It is {@link POLICY_TABLES}'
+ * `grantDecisions.columns.origin`.
  */
-export const DECISION_ORIGIN_COLUMN = 'origin';
+export const DECISION_ORIGIN_COLUMN = POLICY_TABLES.grantDecisions.columns.origin;
 
 /** The notice kinds, spelled as on the wire. */
-export const NOTICE_KINDS = Object.freeze(['baseline', 'category', 'global', 'principal', 'servedResources'] as const);
+export const NOTICE_KINDS = Object.freeze([
+	'baseline',
+	'category',
+	'principal',
+	'servedResources',
+	'signOutEveryone',
+] as const);
 
-/** The kind of the outbox row that tells a resource's owners of a self-grant on it (#212 Q13). */
+/**
+ * The kind of the outbox row that tells a resource's owners of a self-grant on it (the contract's
+ * `createSelfGrant`).
+ */
 export const SELF_GRANT_NOTIFICATION = 'selfGrant';
 
 /** The kind of the outbox row that tells a resource's owners of a grant request on it (ruled). */
@@ -627,17 +662,18 @@ export const ORPHANED_RESOURCE_REQUEST = 'orphanedResource';
 
 /**
  * The seeded role whose holders own a resource (permissions-model.md). An owner grant is a person's
- * grant of this role; a group's grant of it never makes anyone an owner. Only an accepted, unexpired,
- * unrevoked owner grant counts as an owner (#211 Q13 with #212 Q20): the no-owner invariant, held by
- * the database from a resource's first owner on, counts those alone, and a retirement ends them in its
- * own transaction (#320 B, as the developer adjusted it).
+ * grant of this role; a group's grant of it never makes anyone an owner. Only an accepted,
+ * unexpired, unrevoked owner grant counts as an owner (the contract's `createGrant`): the no-owner
+ * invariant, held by the database from a resource's first owner on, counts those alone, and a
+ * retirement ends them in its own transaction (the contract's `retireResource`, as the developer
+ * adjusted it).
  */
 export const OWNER_ROLE = 'owner';
 
 /** A role the Controller seeds, as permissions-model.md's seeded matrix names it. */
 export type SeededRole = 'admin' | 'curator' | 'editor' | 'owner' | 'submitter' | 'viewer';
 
-const VIEWER_CAPABILITIES = ['record.count', 'record.export', 'record.view'];
+const VIEWER_CAPABILITIES = ['artifact.create', 'record.count', 'record.export', 'record.view'];
 
 const EDITOR_CAPABILITIES = [...VIEWER_CAPABILITIES, 'record.create', 'record.update'];
 
@@ -666,14 +702,17 @@ const seededRole = (plane: FixtureRole['plane'], capabilities: readonly string[]
  * permissions-model.md ("The seeded roles, as a matrix"), the authority, and the one place the tests
  * read it from, so what a person answering a grant is shown is this list for its role.
  *
- * - The data plane's staircase, `read` being count, view and export: `viewer` reads; `editor` reads,
- *   creates and updates; `curator` does all that and deletes. `submitter`, off the staircase, creates
- *   and updates and reads nothing.
+ * - The data plane's staircase, `read` being count, view and export: `viewer` reads, and makes sets
+ *   from what it reads (`artifact.create`); `editor` does that, creates and updates; `curator` does all
+ *   that and deletes. `submitter`, off the staircase, creates and updates, and reads nothing and makes
+ *   no set.
  * - The control plane's checklist: `owner` holds `grant.*` (create, view, extend, reduce, revoke),
- *   `invitation.create`, `resource.view`, `update`, `suppress` and `restore`, and `ownership.transfer`;
- *   `admin` holds all of an owner's and the four platform-wide ones beside them, `resource.register`,
- *   `category.create`, `role.define` and `group.*` (create, view, update, addMember, removeMember).
- *   An administrator is one by the management token's realm role (#212 Q3); the row is the matrix's.
+ *   `invitation.create`, `resource.view`, `update`, `suppress` and `restore`, and
+ *   `ownership.transfer`; `admin` holds all of an owner's and the four platform-wide ones beside
+ *   them, `resource.register`, `category.create`, `role.define` and `group.*` (create, view,
+ *   update, addMember, removeMember). An administrator is one the store records, never one by a
+ *   token's role (`.dev/design/decisions.md` § Usher keeps its own admins, and a first user only
+ *   nominates the first); the row is the matrix's.
  */
 export const SEEDED_ROLES: Readonly<Record<SeededRole, Readonly<FixtureRole>>> = Object.freeze({
 	admin: seededRole('control', [
@@ -749,7 +788,7 @@ export interface FixtureResource {
 
 	/**
 	 * Categories of the resource's own, keyed by name, written at the database: no operation of the
-	 * first release registers one (#211 Q10).
+	 * first release registers one (`.dev/design/schema.md` § What is not in the first release).
 	 */
 	categories?: Readonly<Record<string, FixtureCategory>>;
 
@@ -776,7 +815,10 @@ export interface FixtureResource {
 	/** A fixture user; the steward by default. */
 	registeredBy?: string;
 
-	/** Retired at the given time, the transaction's clock by default, by the given fixture user, the steward by default (#320 B). */
+	/**
+	 * Retired at the given time, the transaction's clock by default, by the given fixture user, the
+	 * steward by default (`.dev/design/schema.md` § Resources and categories).
+	 */
 	retired?: { at?: Date; by?: string };
 
 	/** False by default. */
@@ -905,10 +947,13 @@ export interface FixtureInvitation {
 	/** As a grant names it; `null` for the control plane's wildcard. */
 	category: string | null;
 
-	/** The address invited, as the store holds it: lower-cased (#207 Q9). */
+	/**
+	 * The address invited, as the store holds it: lower-cased (`.dev/design/schema.md`
+	 * § Invitations).
+	 */
 	email: string;
 
-	/** The resulting grant's expiry; none when absent (#207 Q9). */
+	/** The resulting grant's expiry; none when absent (`.dev/design/schema.md` § Invitations). */
 	expiresAt?: Date;
 
 	/** The transaction's clock by default. */
@@ -1012,6 +1057,7 @@ type Row = Readonly<Record<string, Cell>>;
 
 const {
 	administrators,
+	administratorRemovals,
 	applicationResources,
 	applications,
 	capabilities,
@@ -1424,6 +1470,12 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 		),
 	);
 
+	// A store migrated only partway, as a migration's own test seeds it, holds no origin column yet.
+	const { rows: originColumns } = await client.query(
+		`SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped`,
+		[qualified(grants), grants.columns.origin],
+	);
+	const origin = originColumns.length === 0 ? {} : { [grants.columns.origin]: 'managementApi' };
 	const grantIds = await idsByName(fixture.grants ?? {}, (grant) =>
 		insertWithId(client, grants, {
 			[grants.columns.expiresAt]: grant.expiresAt ?? null,
@@ -1433,6 +1485,7 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 			[grants.columns.grantedBy]: actor(grant.grantedBy),
 			[grants.columns.holderGroupId]: 'group' in grant.holder ? group(grant.holder.group) : null,
 			[grants.columns.holderUserId]: 'user' in grant.holder ? user(grant.holder.user) : null,
+			...origin,
 			[grants.columns.recordCategoryId]:
 				grant.category === null ? null : category(grant.category, grant.resource),
 			[grants.columns.resourceId]: resource(grant.resource),
@@ -1463,6 +1516,7 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 			[grantDecisions.columns.decidedAt]: at(decision.decidedAt),
 			[grantDecisions.columns.decision]: decision.decision,
 			[grantDecisions.columns.grantId]: resolver(grantIds, 'grant')(decision.grant),
+			...origin,
 			[grantDecisions.columns.userId]: decider(decision),
 		}),
 	);
@@ -1567,17 +1621,17 @@ export const inTransactionAs = async <Result>(
 };
 
 /**
- * Seeds a fixture in one transaction under the system actor (R9), as the policy tables name it:
- * people, each with their one identity (`added_by` `null`, as on a first meeting), the fixture's
- * roles and their capabilities, global categories, resources, their own categories and what each
- * offers, a retirement, resource fields and their values, applications and what they serve, groups
- * and their members, grants, decisions, principal revocations and invitations; then the resources'
- * registration and change times, read back as the store holds them. Run it as the migration role.
- * It can run more than once on one database: a person already holding the identity a fixture user
- * names, found through `user_identities`, and an application already held, by its id
- * ({@link FixtureApplication}), are found again rather than written twice, and a resource already
- * held can be named by externalId. A name the fixture refers to and does not hold throws, naming it,
- * and nothing is written.
+ * Seeds a fixture in one transaction under the system actor (`.dev/design/schema.md` § The change
+ * record), as the policy tables name it: people, each with their one identity (`added_by` `null`,
+ * as on a first meeting), the fixture's roles and their capabilities, global categories, resources,
+ * their own categories and what each offers, a retirement, resource fields and their values,
+ * applications and what they serve, groups and their members, grants, decisions, principal
+ * revocations and invitations; then the resources' registration and change times, read back as the
+ * store holds them. Run it as the migration role. It can run more than once on one database: a
+ * person already holding the identity a fixture user names, found through `user_identities`, and an
+ * application already held, by its id ({@link FixtureApplication}), are found again rather than
+ * written twice, and a resource already held can be named by externalId. A name the fixture refers
+ * to and does not hold throws, naming it, and nothing is written.
  *
  * @param client a connection under the migration role, holding no transaction.
  * @param fixture the policy to write.
@@ -1625,8 +1679,8 @@ export interface OpenTrim {
 }
 
 /**
- * Runs the trimming function, `trim_notices()` (R3), as the connection's role, in a transaction it
- * leaves open.
+ * Runs the trimming function, `trim_notices()` (`.dev/design/schema.md` § The notice stream), as
+ * the connection's role, in a transaction it leaves open.
  *
  * @param runtime a connection under the Controller's runtime role, holding no transaction.
  * @throws what the function threw, the transaction rolled back.
@@ -1735,7 +1789,7 @@ export const usersWithSubject = async (client: pg.ClientBase, subject: string): 
  * Seeds a person as one of Usher's administrators by SQL, under the system actor, in a transaction
  * of its own: the person holding the identity, written with it where none holds it yet, a
  * nomination naming them, by themself, later than every nomination before it, and their acceptance
- * of it. A person who is an administrator already is left as they are.
+ * of it. A person who is a live administrator already is left as they are.
  *
  * @param client a connection under the migration role, holding no transaction.
  * @param identity the issuer and the subject of the person's identity.
@@ -1752,7 +1806,10 @@ export const seedAdministrator = (
 			`WITH nominated AS (
          INSERT INTO ${qualified(nominations)} (${column(nominations.columns.nominatedAt)}, ${column(nominations.columns.nominatedBy)}, ${column(nominations.columns.nomineeId)})
          SELECT greatest(clock_timestamp(), (SELECT max(${column(nominations.columns.nominatedAt)}) + interval '1 millisecond' FROM ${qualified(nominations)})), $1, $1
-          WHERE NOT EXISTS (SELECT 1 FROM ${qualified(administrators)} WHERE ${column(administrators.columns.userId)} = $1)
+          WHERE NOT EXISTS (SELECT 1 FROM ${qualified(administrators)} held
+                          WHERE held.${column(administrators.columns.userId)} = $1
+                            AND NOT EXISTS (SELECT 1 FROM ${qualified(administratorRemovals)} removal
+                                             WHERE removal.${column(administratorRemovals.columns.nominationId)} = held.${column(administrators.columns.nominationId)}))
          RETURNING ${column(nominations.columns.id)} AS id
        )
        INSERT INTO ${qualified(administrators)} (${column(administrators.columns.acceptedAt)}, ${column(administrators.columns.nominationId)}, ${column(administrators.columns.userId)})
@@ -1925,6 +1982,7 @@ export const addAcceptedOwner = (
 			[grants.columns.grantedAt]: CLOCK,
 			[grants.columns.grantedBy]: grantedBy,
 			[grants.columns.holderUserId]: holderUserId,
+			[grants.columns.origin]: 'managementApi',
 			[grants.columns.recordCategoryId]: null,
 			[grants.columns.resourceId]: resourceId,
 			[grants.columns.roleId]: ownerRole.id,
@@ -1934,6 +1992,7 @@ export const addAcceptedOwner = (
 			[grantDecisions.columns.decidedAt]: CLOCK,
 			[grantDecisions.columns.decision]: 'accepted',
 			[grantDecisions.columns.grantId]: grantId,
+			[grantDecisions.columns.origin]: 'managementApi',
 			[grantDecisions.columns.userId]: holderUserId,
 		});
 		return grantId;
@@ -1941,11 +2000,12 @@ export const addAcceptedOwner = (
 
 /**
  * Retires a resource by SQL, under the system actor, in one transaction that also ends its owner
- * grants: every person's grant of {@link OWNER_ROLE} on it neither revoked nor expired, revoked at the
- * retirement's instant by who retires it. The no-owner invariant lives in the database and permits
- * ending a resource's last owner grant only in the transaction retiring it, so the two are never
- * written apart. The resource's row is kept (#320 B). It writes no notice and no event; whatever a
- * trigger of the migrations writes, it writes.
+ * grants: every person's grant of {@link OWNER_ROLE} on it neither revoked nor expired, revoked at
+ * the retirement's instant by who retires it. The no-owner invariant lives in the database and
+ * permits ending a resource's last owner grant only in the transaction retiring it, so the two are
+ * never written apart. The resource's row is kept (`.dev/design/schema.md` § Resources and
+ * categories). It writes no notice and no event; whatever a trigger of the migrations writes, it
+ * writes.
  *
  * @param client a connection under the migration role, holding no transaction.
  * @param retirement the resource, by externalId; who retires it, as a `users.id`; and when, the
@@ -1992,11 +2052,7 @@ export const retireInStore = (
  */
 export const revokePrincipalInStore = async (
 	client: pg.ClientBase,
-	{
-		reason = 'synthetic revocation for a test',
-		revokedBy,
-		userId,
-	}: { reason?: string; revokedBy: string; userId: string },
+	{ reason = 'credentialCompromise', revokedBy, userId }: { reason?: string; revokedBy: string; userId: string },
 ): Promise<void> => {
 	await inTransactionAs(client, SYSTEM_ACTOR, () =>
 		insertRow(client, principalRevocations, {
@@ -2199,7 +2255,7 @@ export const simulateTrim = async (client: pg.ClientBase, throughPosition: bigin
 };
 
 /**
- * Sets the stream's epoch, as a restore's runbook does.
+ * Sets the stream's epoch, as a restore's standard operating procedure (SOP) does.
  *
  * @param client a connection under the migration role, holding no transaction.
  * @param epoch the epoch: a fresh one by default.
@@ -2215,7 +2271,7 @@ export const setEpoch = async (client: pg.ClientBase, epoch?: string): Promise<v
 
 /**
  * Stands in for restoring a dump taken when the newest notice was at a position: every later notice
- * goes, new notices take its positions again, and the epoch is kept or replaced as the runbook says.
+ * goes, new notices take its positions again, and the epoch is kept or replaced as the SOP says.
  *
  * @param client a connection under the migration role, holding no transaction.
  * @param restore the newest position the dump held, and what became of the epoch.
@@ -2347,13 +2403,18 @@ const referenceOrder = async (
 	return placed([], names);
 };
 
-const insertableColumns = async (client: pg.ClientBase, schema: string, name: string): Promise<readonly string[]> =>
+// A table's columns a restore writes, with whether each is a jsonb column refusing SQL null.
+const insertableColumns = async (
+	client: pg.ClientBase,
+	schema: string,
+	name: string,
+): Promise<readonly { column: string; requiredJson: boolean }[]> =>
 	(
-		await client.query<{ column: string }>(
-			`SELECT attname AS column FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' ORDER BY attnum`,
+		await client.query<{ column: string; requiredJson: boolean }>(
+			`SELECT attname AS column, atttypid = 'jsonb'::regtype AND attnotnull AS "requiredJson" FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' ORDER BY attnum`,
 			[quotedIn(schema, name)],
 		)
-	).rows.map(({ column }) => column);
+	).rows;
 
 const TRIGGER_ENABLING: Readonly<Record<string, string>> = Object.freeze({
 	A: 'ENABLE ALWAYS',
@@ -2367,7 +2428,7 @@ const TRIGGER_ENABLING: Readonly<Record<string, string>> = Object.freeze({
  * change of policy and no guard judges history being put back, every table is emptied, every row
  * goes back in an order its foreign keys allow, generated columns left to compute themselves, every
  * sequence takes its state again, and each trigger is enabled as it was. The epoch is the snapshot's;
- * a restore's runbook replaces it after, through {@link setEpoch}. Every Controller using the store
+ * a restore's SOP replaces it after, through {@link setEpoch}. Every Controller using the store
  * must be stopped first.
  *
  * @param client a connection under the migration role, which owns every table, holding no transaction.
@@ -2395,11 +2456,19 @@ export const restoreStoreSnapshot = async (
 			await client.query(`TRUNCATE ${names.map((name) => quotedIn(schema, name)).join(', ')}`);
 		}
 		await inTurn(await referenceOrder(client, schema, names), async (name) => {
-			const columns = (await insertableColumns(client, schema, name))
-				.map((column) => pg.escapeIdentifier(column))
+			const insertable = await insertableColumns(client, schema, name);
+			const columns = insertable.map(({ column }) => pg.escapeIdentifier(column)).join(', ');
+			// A snapshot writes a jsonb column's JSON null and SQL null alike, and populating reads both
+			// back as SQL null; a column refusing SQL null held the JSON one.
+			const values = insertable
+				.map(({ column, requiredJson }) =>
+					requiredJson
+						? `coalesce(${pg.escapeIdentifier(column)}, 'null'::jsonb)`
+						: pg.escapeIdentifier(column),
+				)
 				.join(', ');
 			await client.query(
-				`INSERT INTO ${quotedIn(schema, name)} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${columns} FROM jsonb_populate_recordset(NULL::${quotedIn(schema, name)}, $1::jsonb)`,
+				`INSERT INTO ${quotedIn(schema, name)} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${values} FROM jsonb_populate_recordset(NULL::${quotedIn(schema, name)}, $1::jsonb)`,
 				[rowsOf.get(name) ?? '[]'],
 			);
 		});
@@ -2458,10 +2527,10 @@ const HOLD_LOCK = Object.freeze({ classid: 210, objid: 1 });
 const testObject = (name: string): string => `${pg.escapeIdentifier(USHER_SCHEMA)}.${pg.escapeIdentifier(name)}`;
 
 /**
- * Installs #210's holding trigger under the migration role: after a notice naming one of the
- * subjects is inserted, its writer's transaction takes a test-reserved advisory lock the test holds,
- * so it stays open after its notice insert until released. The instrumentation goes once the
- * cleanup runs.
+ * Installs the revocation channel tests' holding trigger under the migration role: after a notice
+ * naming one of the subjects is inserted, its writer's transaction takes a test-reserved advisory
+ * lock the test holds, so it stays open after its notice insert until released. The instrumentation
+ * goes once the cleanup runs.
  *
  * @param scope the cleanup removing it.
  * @param client a connection under the migration role, which holds the lock.
@@ -2526,8 +2595,9 @@ export interface NoticeRefusal {
 }
 
 /**
- * Installs #210's raising trigger under the migration role: every notice insert raises, so the
- * transaction writing it rolls back. It goes once the cleanup runs, or earlier through `remove`.
+ * Installs the revocation channel tests' raising trigger under the migration role: every notice
+ * insert raises, so the transaction writing it rolls back. It goes once the cleanup runs, or
+ * earlier through `remove`.
  *
  * @param scope the cleanup removing it.
  * @param client a connection under the migration role.
@@ -2845,7 +2915,7 @@ export const grantCountOn = async (client: pg.ClientBase, externalId: string): P
 };
 
 /**
- * Whether the store marks a resource retired (#320 B).
+ * Whether the store marks a resource retired (the contract's `retireResource`).
  *
  * @param client a connection under the migration role.
  * @param externalId the resource.
@@ -2881,7 +2951,8 @@ export const servedByInStore = async (client: pg.ClientBase, externalId: string)
 		.toSorted();
 
 /**
- * How many change records the store holds for one table (C1): one per row a change wrote there.
+ * How many change records the store holds for one table (`.dev/design/schema.md` § The change
+ * record): one per row a change wrote there.
  *
  * @param client a connection under the migration role.
  * @param table an entry of {@link POLICY_TABLES}.

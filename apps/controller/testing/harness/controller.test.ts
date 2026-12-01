@@ -9,6 +9,7 @@ import {
 	captureLog,
 	changedVariables,
 	type ControllerConfiguration,
+	controllerReadsCache,
 	ENVIRONMENT_VARIABLES,
 	environmentFor,
 	type FieldWithVariable,
@@ -53,9 +54,6 @@ const CONFIGURATION: ControllerConfiguration = {
 	directoryClientSecret: syntheticKey(6),
 	directoryRealm: 'usher-test',
 	directoryUrl: 'http://127.0.0.1:8080',
-	egoImportAllStudyPolicies: [],
-	egoImportBaseTier: null,
-	egoImportPrefixes: [],
 	eventSource: 'https://usher.example.org/controller',
 	firstUserRole: 'usher-first-user',
 	grantRateThreshold: { operationCount: 100, windowSeconds: 60 },
@@ -73,6 +71,7 @@ const CONFIGURATION: ControllerConfiguration = {
 	port: 0,
 	retentionGraceSeconds: 60,
 	retentionMarginSeconds: 30,
+	revision: '',
 	selfGrantMaximumLifetimeSeconds: 86_400,
 	serviceAccountRole: 'usher-service-account',
 	signInTokenMaximumLifetimeSeconds: 3600,
@@ -109,6 +108,7 @@ const OTHER_VALUES: {
 	managementAudience: 'usher-management-other',
 	managementClients: ['usher-ui-test', 'usher-cli-test'],
 	port: 8443,
+	revision: '6f976d8a0b1c2d3e4f5061728394a5b6c7d8e9f0',
 	serviceAccountRole: 'ims-usher-service',
 	storeTimeoutMilliseconds: 250,
 	trustedProxies: ['127.0.0.1', '::1'],
@@ -146,9 +146,6 @@ const PENDING_VALUES: {
 	allowedCharactersExtra: ' :*/Éé',
 	cachePassword: freshSecret(),
 	cacheUrl: 'redis://127.0.0.1:6380',
-	egoImportAllStudyPolicies: ['ENVIRONMENTAL', 'ALL, STUDIES'],
-	egoImportBaseTier: 'grant',
-	egoImportPrefixes: [''],
 };
 
 suite('the environment a configuration is expressed as', () => {
@@ -226,6 +223,14 @@ suite('the environment a configuration is expressed as', () => {
 		);
 
 		assert.ok(changedByField.every((changed) => changed.length === 0));
+	});
+
+	test("answers whether the Controller reads the cache by whether a change to the cache's URL reaches its environment", () => {
+		const otherCache: ControllerConfiguration = { ...CONFIGURATION, cacheUrl: 'redis://127.0.0.1:6380' };
+
+		const changed = changedVariables(environmentFor(CONFIGURATION), environmentFor(otherCache));
+
+		assert.equal(controllerReadsCache(), changed.length > 0);
 	});
 
 	test('gives the controller none of the settings the store holds, so the environment never sets a replaced variable', () => {

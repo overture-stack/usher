@@ -8,7 +8,13 @@ import type { DiagramArea } from './diagram.js';
 export const SCHEMA_AREAS: readonly DiagramArea[] = Object.freeze([
 	{ tables: ['users', 'user_identities'], title: 'Principals' },
 	{
-		tables: ['administrators', 'nominations', 'nomination_declines', 'nomination_revocations'],
+		tables: [
+			'administrators',
+			'administrator_removals',
+			'nominations',
+			'nomination_declines',
+			'nomination_revocations',
+		],
 		title: 'Administrators',
 	},
 	{ tables: ['groups', 'group_users'], title: 'Groups' },
@@ -29,7 +35,7 @@ export const SCHEMA_AREAS: readonly DiagramArea[] = Object.freeze([
 		title: 'Grants and invitations',
 	},
 	{
-		tables: ['principal_revocations', 'global_revocations', 'sid_sign_outs', 'subject_sign_outs', 'exchanged_sids'],
+		tables: ['principal_revocations', 'everyone_sign_outs', 'sid_sign_outs', 'subject_sign_outs', 'exchanged_sids'],
 		title: 'Revocations and sign-outs',
 	},
 	{
