@@ -296,17 +296,16 @@ and belongs to Arranger: whether an Arranger catalogue is a Dataset, a Distribut
 ### Record-level narrowing on a field an instance already supplies (post-MVP)
 
 Renamed from "record-level category tagging". "Tagging" named the mechanism as an act of writing
-labels onto records, and this design writes no labels: enforcement filters on fields already carried
-by the data, and only on descriptive ones. See the descriptive-versus-prescriptive rule under "Usher
-is data-agnostic" in [decisions.md](design/decisions.md). The old name survives in several documents
+labels onto records, and Usher writes no labels: enforcement filters on fields already carried by
+the data, a fact or a classification as the instance chooses. See "Usher is data-agnostic" in
+[decisions.md](design/decisions.md). The old name survives in several documents
 and should go with the terminology pass, which now has somewhere to record its rules: see
 [terminology usage rules](docs/atlas/roadmap/terminology-usage.md).
 
 **Narrowing by category is in the first release (decided 2026-10-20).** A category is a condition
-over descriptive fields already carried by the records, and a record carries every category whose
-condition it matches, so no per-record category field and no `nested` mapping are needed. See "A
-category is a condition over records" in [decisions.md](design/decisions.md). The clinical index's
-`file_access` stays out of it, being prescriptive.
+over fields already carried by the records, and a record carries every category whose condition it
+matches, so no field listing a record's categories and no `nested` mapping are needed. See "A category is a condition over records" in
+[decisions.md](design/decisions.md).
 
 **What stays post-MVP is narrowing a grant to a query**, the same permission as SQON-scoped grants:
 a grant carrying its own predicate, which is how a virtual cohort would be shared. A resource field

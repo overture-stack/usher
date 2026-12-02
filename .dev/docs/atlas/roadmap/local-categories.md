@@ -64,8 +64,8 @@ creating one, which needs `category.create` bounded to one resource.
 
 **No narrower form avoids this.** Restricting local categories to new values in the field read by a
 shared category would stop one record matching two categories, but only by having owners write
-access decisions into their records. That field would then be prescriptive, and enforcement reads
-descriptive fields only (decisions.md, "Usher is data-agnostic").
+classifications into their records, which Usher cannot require of an instance (decisions.md, "Usher
+is data-agnostic").
 
 ## Open: where a local category's mapping lives
 

@@ -38,6 +38,26 @@ catalogue: `deny` with a reason, `narrow` with a filter, or `allow`. Its job is 
 at its own service's hook. See "The adapter supplies the field name, and the Bridge builds the
 predicate" in [decisions.md](decisions.md).
 
+**Content declaring protection is withheld whenever access cannot be established (developer,
+2026-12-02).** This keeps protected content from being served by a deployment that cannot establish
+access, or by a build that cannot enforce it. Three requirements hold for every ushered application:
+
+- **Protection follows the content's own declaration, never a switch.** Auth only enables access, so
+  no setting turns enforcement off. Whatever the application's configuration marks as protected is
+  enforced, and the rest is served as it would be without Usher. Arranger marks a catalogue protected
+  with an `auth.json` beside its `base.json`, and once Usher's settings are present, a catalogue
+  without one must declare `"access": "unenforced"`.
+- **Without a way to establish access, protected content serves nothing.** An application without
+  Usher's settings answers for protected content as for a principal holding no grants, before any
+  read reaches the data store. It is a legitimate state rather than a fault, so it never answers as a
+  server error.
+- **Where the data store can, it refuses a reader that does not enforce.** Protected data sits behind
+  the store's own permissions, readable only through an account the enforcing build alone uses, so a
+  build without enforcement, an older one included, cannot read it however it is configured. A search
+  engine's index permissions do this, as do a relational database's table permissions or row-level
+  security, and an object store's bucket policies. Where the store cannot, the first two requirements
+  are all that hold, and the application's adapter design document says so.
+
 **How an adapter receives the Bridge, and each request's result.**
 
 - The adapter takes the Bridge as a parameter and depends at runtime only on
@@ -535,6 +555,12 @@ period, a Bridge that started cleanly serves the open tier alone instead, as abo
 permissions payload; the fail-secure principle extends to the grants-not-yet-loaded case: the Bridge
 yields 503, not an empty-access token.
 
+**Say whether the data store can refuse a reader that does not enforce, and how.** The contract's
+third requirement under "Content declaring protection is withheld whenever access cannot be
+established" holds only where the store has permissions to give. Name the account each build reads
+with and the permission that keeps protected data from the other. Where the store has none, say that
+the requirement does not hold there, so nobody assumes a guard that is not in place.
+
 ## Known requirements
 
 The full responsibility split between Bridge and adapter is in [architecture.md](architecture.md).
@@ -919,16 +945,16 @@ categories over nested values arrive field by field.
 
 ### Access level changes and index freshness
 
-**Superseded, and not only for MVP.** The premise is that the adapter filters on an indexed field
-encoding the access level, which is a prescriptive field. Enforcement reads descriptive fields only,
-so no indexed field changes when a grant changes and the two layers have nothing to disagree about.
-The three open questions below are recorded as answered: no reindex is triggered by an access
-change, no coordination owner is needed, and the adapter has no degradation window. They return only
-if an instance chooses to filter on a prescriptive field, and this design excludes that choice.
+**Superseded, and not only for MVP.** The premise is that a grant change alters an indexed field.
+Enforcement never reads a field holding a grant, so no indexed field changes when a grant changes and
+the two layers have nothing to disagree about. The three open questions below are recorded as
+answered: no reindex is triggered by a grant change, no coordination owner is needed, and the adapter
+has no degradation window. They return only if an instance filters on a field holding grants, which
+this design excludes.
 
 **What this supersedes is a grant changing, and not the data changing.** Read on its own the
-paragraph above retires the whole class, and it does not: a descriptive field is precisely what
-changes when the record changes, and the index carries the old value until it is reindexed. That
+paragraph above retires the whole class, and it does not: a field on the record, a classification
+such as "controlled" included, is precisely what changes when the record changes, and the index carries the old value until it is reindexed. That
 second case is open and is filed in [to-discuss.md](to-discuss.md) § Adapter contract, along with the
 requirement raising it, consent withdrawal, which currently has no home in the model.
 

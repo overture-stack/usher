@@ -927,9 +927,9 @@ and one for rendered filters, a structural parse of the shape above.
 **What review enforces, because software cannot check meaning.** These are rules for whoever writes
 a category mapping:
 
-- A condition reads descriptive fields only: facts true whoever sees the record. Never a
-  prescriptive field such as "access: controlled", and never anything a user can edit, such as a
-  saved set.
+- A condition never reads a field holding a grant, such as who may read a record, and never anything
+  a reader can change, such as a saved set. Which other field it reads, a fact about the record or a
+  classification the instance keeps on it, is the instance's choice.
 - A catch-all is written as a negation of the known values, so registering a new value only
   restricts. Otherwise an unexpected value matches no condition and is `unmarked`, which is the main
   difference in behaviour from additive rendering.
@@ -2110,9 +2110,9 @@ without its migration step, so the runner keeps refusing a record ahead of its o
 
 ### Usher is data-agnostic
 
-Without it, adopting Usher would mean rewriting the data it protects, and an access level written
-into the records would hold each decision in a second place with nothing binding the two, so the
-index could disagree with a grant that had changed. That cost would fall on an instance's operators
+Without it, adopting Usher would mean rewriting the data it protects, and grants written into the
+records would hold each decision in a second place with nothing binding the two, so the index could
+disagree with a grant that had changed. That cost would fall on an instance's operators
 and on whoever's access had been narrowed.
 
 Usher does not know the schema of the data it protects. It does not query the data store, rewrite
@@ -2124,23 +2124,19 @@ This allows Usher to be adopted without modifying the data being protected, and 
 leaving data artifacts. It also keeps Usher generic across data formats (relational, document,
 search index) without needing format-specific logic.
 
-**What this forecloses, and the rule it yields.** Enforcement filters on fields already carried by the data, and Usher never causes a field to be written. That splits candidate filter fields in two:
+**What this forecloses, and the rule it yields.** Enforcement filters on fields already carried by the data, and Usher never causes a field to be written. Which field a category's condition reads is the instance's choice (developer, 2026-12-02): a fact about the record, such as its study or data type, or a classification the instance keeps on it, such as "controlled", whether it arrives with the data or is filled in at submission. Either way the field says which records a category covers, never who may read them.
 
-- **Descriptive fields** state what a record is: its study, its data type, its file type. The
-  submission pipeline sets them for reasons unrelated to permissions, and they do not change when
-  permissions change.
-- **Prescriptive fields** state who may see a record, an access level baked into the document. They
-  encode an access decision inside the data.
+**Enforcement never reads a field holding a grant**, such as a list of the people or groups who may
+read a record. That field would hold a decision in two places at once with no invariant binding
+them, outside Usher's revocation and audit, and would make the search index an unowned authorization
+store. Every grant stays in Usher.
 
-**Enforcement reads descriptive fields only.** A prescriptive field holds the decision in two places
-at once with no invariant binding them, and makes the search index an unowned authorization store.
-Filtering on a descriptive field keeps every permission in Usher and every fact about
-the data in the index.
-
-Two consequences. There is no staleness window, because a grant change alters no indexed field, so
-the index cannot disagree with a decision it does not hold. And a distinction not already made by
-the data cannot be enforced, which turns "does the data already distinguish this?" into a
-question to settle before any new category is promised rather than after.
+Two consequences. A grant change alters no indexed field, so the index cannot disagree with a
+decision it does not hold. A record's own fields, a classification included, change only with the
+data, and the index holds the old value until it is reindexed: that case is open in
+[to-discuss.md](to-discuss.md) § Adapter contract. And a distinction the data does not make cannot be
+enforced, which turns "does the data already distinguish this?" into a question to settle before any
+new category is promised rather than after.
 
 **Tradeoffs accepted.** Usher cannot validate that a category or resource name corresponds to
 anything real in the data layer. Misconfigured grants (referencing a nonexistent category) are
@@ -2332,8 +2328,9 @@ confers on users alone: a service account reaches only what it is registered and
 
 **A rule decides who holds a grant, never which records a category covers.** Neither open nor
 registered is a category: both are settings of a resource's `unmarked` records, and the rule is what
-reaches them. A setting applies to a whole resource's unmarked records, since mixing tiers among
-them would need a field on each record holding an access decision, which is prescriptive. No record
+reaches them. A setting applies to a whole resource's unmarked records, since a field separating
+tiers among them would be a category's condition, and the records it selects would no longer be
+unmarked. No record
 belongs to two categories through it, so the rule needs no both-grants check.
 
 **The Controller evaluates rules at the exchange, and no Bridge does.** The Controller already

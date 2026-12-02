@@ -267,10 +267,10 @@ a thing to settle before something is promised on it rather than after.
 | Recorded?                      | yes: dissolved, not deferred    | **nowhere**                                 |
 
 The dissolution in [phase-1.md](../docs/phase-1.md) and the superseded freshness question in
-[adapter-integration.md](adapter-integration.md) both argue that enforcement reads descriptive fields
-only, so a _grant_ change alters no indexed value. Both are sound and neither reaches the second
-column. A descriptive field is exactly the thing that does change when the data changes, and the
-index holds the old value until it is reindexed.
+[adapter-integration.md](adapter-integration.md) both argue that enforcement never reads a field
+holding a grant, so a _grant_ change alters no indexed value. Both are sound and neither reaches the
+second column. A field on the record, a classification included, is exactly the thing that does
+change when the data changes, and the index holds the old value until it is reindexed.
 
 **Only the narrowing direction matters**, which halves the problem before anything is designed. A
 record becoming more restricted while the index still carries the wider value is matched by a clause
@@ -279,15 +279,14 @@ withheld until the index catches up, and someone complains. Silent one way, loud
 
 **Consent withdrawal is the instance that makes this more than a data-correction concern**, and it
 has no representation anywhere in this corpus. Searched: every "withdrawn" here refers to a grant.
-The model offers it no home, and the reason is structural rather than an oversight:
+Where it could live:
 
-- **It cannot be an enforcement field.** A withdrawal marker states that a record may no longer be
-  reached, which is the definition of a prescriptive field in
-  [decisions.md](decisions.md), and enforcement reads descriptive fields only.
+- **It can be a field the instance keeps on its records.** Which field a category reads is the
+  instance's choice ([decisions.md](decisions.md), "Usher is data-agnostic"), so a withdrawal marker
+  read by a category granted to nobody withholds the record from everyone. It reaches the index only
+  when the record is reindexed, which is the second column.
 - **It cannot be a grant.** Grants are per `(resource, category)`. One participant withdrawing is per
   record, and no grant expresses that.
-- **Record-level narrowing, where it would live, is post-MVP** and further out than that in one
-  place.
 
 **So the question to settle is where consent withdrawal lives, not how to close the window.** If it
 belongs to the grant layer then the second column stops applying to it and what remains is ordinary

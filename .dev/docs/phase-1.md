@@ -639,10 +639,10 @@ schema change. See the fast-path decision in [decisions.md](../design/decisions.
   side. Usher's side of it is the `Enforcement` `allow` arm, which is decided.
 - Researcher experience UX decisions: gates documentation, not implementation
 - System context diagram: nice to have before design review; not an implementation gate
-- **Reindex lag as a second revocation window: dissolved, not deferred.** Enforcement reads
-  descriptive fields only, never a field encoding an access decision, so a grant change alters no
-  indexed value and the index has nothing to be stale about. This returns only if an instance
-  chooses to filter on a prescriptive field, and the design excludes that. **A grant changing is what
+- **Reindex lag as a second revocation window: dissolved, not deferred.** Enforcement never
+  reads a field holding a grant, so a grant change alters no indexed value and the index has nothing
+  to be stale about. This returns only if an instance filters on a field holding grants, and the
+  design excludes that. **A grant changing is what
   this dissolves**, and the record's own data changing is a second case it does not reach, open and
   filed in [to-discuss.md](../design/to-discuss.md) § Adapter contract.
 - **Lyric adapter submission-time gating.** SQON machinery exists in Lyric but is not wired to
