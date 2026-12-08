@@ -40,6 +40,16 @@ A pin of `main` follows the newest commit instead, and a clone then reads its wo
 - **Migrations are forward-only:** a released schema migration is never edited; a change ships as a new migration.
 - **No telemetry the project did not add on purpose:** nothing in Usher, its packages or its Controller image sends usage data anywhere. A dependency carrying telemetry is removed with a pnpm override whose comment names it and says why.
 
+### Planning (CRE work only)
+
+These rules apply only to work for the Conversational Research Environment (CRE) project: in Usher, access control for the CRE's ICGC-ARGO deployment. All other work in this repository follows its own design process and roadmap, and none of this section applies to it.
+
+- CRE work is planned on the CRE project board (overture-stack project 34). Its tickets, issues in the private `overture-stack/admin` repository, are the source of truth for that work's scope, dates and status; read one with `gh issue view <number> -R overture-stack/admin`.
+- The specs those tickets cite are in the same repository on its `CRE` branch, folder `cre/` (not on `main`). Start with `cre/AGENTS.md`: `gh api 'repos/overture-stack/admin/contents/cre/AGENTS.md?ref=CRE' -H 'Accept: application/vnd.github.raw'`. This repository is public, so don't copy planning material from there into it.
+- A pull request for CRE work names its ticket: `Part of overture-stack/admin#<issue>`, or `Closes overture-stack/admin#<issue>` when the pull request finishes it.
+- In CRE tickets, tasks are named, not numbered: don't write task IDs such as `A1-B10`; use the ticket's task name.
+- A roadmap entry covering CRE work carries a `Tickets:` line naming the CRE ticket, and leaves that work's scope and dates to the ticket. Where an entry is only partly CRE work, the line says which part.
+
 ## When to read what in this project
 
 - Editing any markdown -> run `bash .dev/check-prose.sh FILE...` and read the verdict on its last line; for a design document also read `.dev/design/README.md` § What these documents hold, and what they do not, and § Document coverage; for a glossary entry also read `.dev/docs/atlas/roadmap/terminology-usage.md` § A definition is one sentence, and the rest is detail
