@@ -67,7 +67,7 @@ export const ResourceGrantsPage = ({ externalId }: { externalId: string }) => (
 );
 ```
 
-- The proxy behind `/api/usher` attaches the person's access token, so the page never holds it, and forwards only the operations in `MANAGEMENT_OPERATIONS` from `@overture-stack/usher-types`.
+- The proxy behind `/api/usher` attaches the person's access token, so the page never holds it, and forwards only the operations in `MANAGEMENT_UI_OPERATIONS`, which this package exports: the ones its screens call.
 - `draftOwner` answers an opaque key for the person signed in, such as a hash of their subject, never the subject itself or an email address.
 - The host names the roles, since the Management API lists none: each role's name, its label, and whether a grant of it covers a record category.
 - `vocabulary`, `screenText`, `problemMessages` and `revocationReasonLabels` replace the package's words.

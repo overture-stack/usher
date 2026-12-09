@@ -37,24 +37,22 @@ export const ResourcesScreen = ({ resourceHref }: ResourcesScreenProps): JSX.Ele
 
 	useEffect(() => {
 		const controller = new AbortController();
-		void uiRef.current
-			.send({ method: 'GET', path: '/admin/resources', signal: controller.signal })
-			.then((result) => {
-				if (result.kind === 'answered') {
-					const page = result.body as ResourcePage;
-					setListing({
-						kind: 'ready',
-						loadingMore: false,
-						next: page.next ?? undefined,
-						resources: page.resources,
-					});
-					return;
-				}
-				const message = resultMessage(uiRef.current, result);
-				if (message !== undefined) {
-					setListing({ kind: 'failed', message });
-				}
-			});
+		void uiRef.current.send({ operation: 'listResources', signal: controller.signal }).then((result) => {
+			if (result.kind === 'answered') {
+				const page = result.body as ResourcePage;
+				setListing({
+					kind: 'ready',
+					loadingMore: false,
+					next: page.next ?? undefined,
+					resources: page.resources,
+				});
+				return;
+			}
+			const message = resultMessage(uiRef.current, result);
+			if (message !== undefined) {
+				setListing({ kind: 'failed', message });
+			}
+		});
 		return () => {
 			controller.abort();
 			moreController.current?.abort();
@@ -66,7 +64,7 @@ export const ResourcesScreen = ({ resourceHref }: ResourcesScreenProps): JSX.Ele
 		moreController.current = controller;
 		setListing((current) => (current.kind === 'ready' ? { ...current, loadingMore: true } : current));
 		void uiRef.current
-			.send({ method: 'GET', path: '/admin/resources', query: { cursor }, signal: controller.signal })
+			.send({ operation: 'listResources', query: { cursor }, signal: controller.signal })
 			.then((result) => {
 				if (result.kind === 'answered') {
 					const page = result.body as ResourcePage;

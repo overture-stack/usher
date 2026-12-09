@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react';
 
 import type { ScreenTextKey } from '../labels/screenText.js';
-import { managementPath } from '../managementApi/managementPath.js';
 import {
 	GRANT_REVOCATION_REASONS,
 	type CategoryList,
@@ -98,8 +97,8 @@ export const ResourceGrantsScreen = ({ externalId, resourcesHref }: ResourceGran
 	const readGrants = useCallback(
 		async (cursor?: string): Promise<GrantPage | string | undefined> => {
 			const result = await uiRef.current.send({
-				method: 'GET',
-				path: managementPath('/admin/resources/{externalId}/grants', { externalId }),
+				operation: 'listResourceGrants',
+				parameters: { externalId },
 				...(cursor === undefined ? {} : { query: { cursor } }),
 				signal: withdrawable(),
 			});
@@ -143,11 +142,11 @@ export const ResourceGrantsScreen = ({ externalId, resourcesHref }: ResourceGran
 		const load = async (): Promise<void> => {
 			const [resourceResult, categoriesResult, page] = await Promise.all([
 				uiRef.current.send({
-					method: 'GET',
-					path: managementPath('/admin/resources/{externalId}', { externalId }),
+					operation: 'readResource',
+					parameters: { externalId },
 					signal: withdrawable(),
 				}),
-				uiRef.current.send({ method: 'GET', path: '/admin/categories', signal: withdrawable() }),
+				uiRef.current.send({ operation: 'listCategories', signal: withdrawable() }),
 				readGrants(),
 			]);
 			const unread = [resourceResult, categoriesResult].find((result) => result.kind !== 'answered');
@@ -211,7 +210,7 @@ export const ResourceGrantsScreen = ({ externalId, resourcesHref }: ResourceGran
 		setFormNotice(undefined);
 		setRestored(false);
 		const result = await uiRef.current.send(
-			{ body, method: 'POST', path: '/admin/grants' },
+			{ body, operation: 'createGrant' },
 			{
 				fields: { category: takesCategory ? form.category : '', email: form.email, role: form.role },
 				operation: 'createGrant',
@@ -240,8 +239,8 @@ export const ResourceGrantsScreen = ({ externalId, resourcesHref }: ResourceGran
 		const result = await uiRef.current.send(
 			{
 				body: { reason: removal.reason },
-				method: 'DELETE',
-				path: managementPath('/admin/grants/{grantId}', { grantId: removal.grantId }),
+				operation: 'revokeGrant',
+				parameters: { grantId: removal.grantId },
 			},
 			{
 				fields: { grantId: removal.grantId, reason: removal.reason },

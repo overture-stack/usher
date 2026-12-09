@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ManagementHost, ManagementResponse } from './managementApi/hostInterface.js';
-import type { RequestResult } from './managementApi/sendRequest.js';
+import type { RequestDraft, RequestResult } from './managementApi/sendRequest.js';
 import { ManagementUiProvider, useManagementUi, type ManagementUi } from './ManagementUiProvider.js';
 
 const STEP_UP_HEADER = 'Bearer error="insufficient_user_authentication", acr_values="gold", max_age=300';
@@ -165,7 +165,11 @@ describe('ManagementUiProvider', () => {
 			return async () => answers.shift() ?? response(204, undefined);
 		};
 
-		const DRAFT = { fields: { reason: 'grantedInError' }, operation: 'revokeGrant', screen: 'grants:STUDY-A1' };
+		const DRAFT = {
+			fields: { reason: 'grantedInError' },
+			operation: 'revokeGrant',
+			screen: 'grants:STUDY-A1',
+		} satisfies RequestDraft;
 
 		// A screen's stand-in: a button sending a revocation, recording each result it gets back.
 		const renderSender = (
@@ -183,8 +187,8 @@ describe('ManagementUiProvider', () => {
 								.send(
 									{
 										body: { reason: 'grantedInError' },
-										method: 'DELETE',
-										path: '/admin/grants/grant-1',
+										operation: 'revokeGrant',
+										parameters: { grantId: 'grant-1' },
 									},
 									DRAFT,
 								)

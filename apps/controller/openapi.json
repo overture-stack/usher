@@ -4432,11 +4432,42 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"addressForm",
+														"administratorRoleNotGranted",
+														"categoryNotOffered",
+														"categoryRequired",
+														"duplicateCategory",
+														"expiryNotAnInstant",
+														"expiryPassed",
+														"fieldCategoryNotTaken",
+														"grantedByNotTaken",
+														"holderNotOnePerson",
+														"orphanedResourceExpiryRequired",
+														"orphanedResourceGrantTooLong",
+														"ownerGrantsDoNotExpire",
+														"selfNamed",
+														"stagedRecordsCuratorOnly",
+														"submitterCategoryUnset",
+														"unknownRole",
+														"wholeResourceRole"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "A rule is broken. `duplicateCategory`: `categories` names a category twice, in any letter case. `ownerGrantsDoNotExpire` names an owner grant given an expiry. `orphanedResourceExpiryRequired`: a platform administrator's grant asked for on a resource without an owner names no expiry. `orphanedResourceGrantTooLong`: its expiry is past the instance's longest self-grant life of the request. `stagedRecordsCuratorOnly`: a grant names `global.unmarked`, the staged records, in any role but `curator`, or as a curator on a resource that does not let its curators reach them. `submitterCategoryUnset`: a `submitter` grant names no category, and the instance sets no submitter category. The rest carry unnamed codes: a role not defined by the instance, in its exact letter case, or the administrator role, `admin`; a category not offered by the resource; a data-plane role naming no category, but `submitter`, or a control-plane role naming one; a `fieldCategory`, whatever it holds; a `holder` naming other than exactly one person, by subject or by address; an address not in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character; a `grantedBy`, whatever it holds; an expiry that is no RFC 3339 instant with an offset, or one not in the future; and the principal naming themself, by subject or by an address resolving to them, the text then naming the self-grant operation, `/admin/grants/self`. A refusal of one category names its place in `categories` as `categoryIndex`."
+						"description": "A rule is broken. `duplicateCategory`: `categories` names a category twice, in any letter case. `ownerGrantsDoNotExpire` names an owner grant given an expiry. `orphanedResourceExpiryRequired`: a platform administrator's grant asked for on a resource without an owner names no expiry. `orphanedResourceGrantTooLong`: its expiry is past the instance's longest self-grant life of the request. `stagedRecordsCuratorOnly`: a grant names `global.unmarked`, the staged records, in any role but `curator`, or as a curator on a resource that does not let its curators reach them. `submitterCategoryUnset`: a `submitter` grant names no category, and the instance sets no submitter category. `unknownRole`: a role not defined by the instance, in its exact letter case. `administratorRoleNotGranted`: the administrator role, `admin`. `categoryNotOffered`: a category not offered by the resource. `categoryRequired`: a data-plane role naming no category, but `submitter`. `wholeResourceRole`: a control-plane role naming one. `fieldCategoryNotTaken`: a `fieldCategory`, whatever it holds. `holderNotOnePerson`: a `holder` naming other than exactly one person, by subject or by address. `addressForm`: an address not in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character. `grantedByNotTaken`: a `grantedBy`, whatever it holds. `expiryNotAnInstant`: an expiry that is no RFC 3339 instant with an offset. `expiryPassed`: an expiry not in the future. `selfNamed`: the principal naming themself, by subject or by an address resolving to them, the text then naming the self-grant operation, `/admin/grants/self`. A refusal of one category names its place in `categories` as `categoryIndex`."
 					},
 					"503": {
 						"content": {
@@ -4727,11 +4758,23 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["unknownRevocationReason"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "The reason is outside the grant revocation reasons open to a principal."
+						"description": "`unknownRevocationReason`: the reason is outside the grant revocation reasons open to a principal."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
@@ -6446,7 +6489,19 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["pageSizeTooSmall"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
@@ -7281,7 +7336,19 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["pageSizeTooSmall"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},

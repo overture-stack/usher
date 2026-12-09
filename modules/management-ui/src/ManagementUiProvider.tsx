@@ -7,7 +7,8 @@ import { DEFAULT_REVOCATION_REASON_LABELS } from './labels/revocationReasons.js'
 import { DEFAULT_SCREEN_TEXT, type ScreenTextKey } from './labels/screenText.js';
 import { DEFAULT_VOCABULARY, messageText, type Message, type Vocabulary } from './labels/vocabulary.js';
 import { createDraftStore, type TakenDraft } from './managementApi/draftStore.js';
-import type { ManagementHost, ManagementRequest, StepUpChallenge } from './managementApi/hostInterface.js';
+import type { ManagementHost, StepUpChallenge } from './managementApi/hostInterface.js';
+import { requestOf, type OperationRequest } from './managementApi/operations.js';
 import { sendRequest, type RequestDraft, type RequestResult } from './managementApi/sendRequest.js';
 import type { GrantRevocationReason } from './managementApi/types.js';
 
@@ -61,12 +62,14 @@ export interface ManagementUi {
 	roles: readonly RoleOption[];
 
 	/**
-	 * Sends a request through the host, handling a step-up on the way.
+	 * Sends one of the package's operations through the host, handling a step-up on the way. The host
+	 * is asked for the operation's method and path as the package's list gives them, so no operation
+	 * outside the list can be sent.
 	 *
-	 * @param request the request.
+	 * @param request the operation, with the values for its path, query and body.
 	 * @param draft the typed fields of the form sending it, kept across a step-up's sign-in.
 	 */
-	send(request: ManagementRequest, draft?: RequestDraft): Promise<RequestResult>;
+	send(request: OperationRequest, draft?: RequestDraft): Promise<RequestResult>;
 
 	/** Removes and gives back a screen's step-up draft, if one is still good for the person signed in. */
 	takeDraft(screen: string): TakenDraft | undefined;
@@ -157,7 +160,7 @@ export const ManagementUiProvider = ({
 					words,
 				),
 			roles,
-			send: (request, draft) => sendRequest({ confirmStepUp, drafts, host }, request, draft),
+			send: (request, draft) => sendRequest({ confirmStepUp, drafts, host }, requestOf(request), draft),
 			takeDraft: (screen) => drafts.take(screen),
 			text,
 			vocabulary: words,

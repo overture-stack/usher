@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createDraftStore, type DraftStore } from './draftStore.js';
 import type { ManagementHost, ManagementRequest, ManagementResponse, StepUpChallenge } from './hostInterface.js';
-import { sendRequest, type RequestSettings } from './sendRequest.js';
+import { sendRequest, type RequestDraft, type RequestSettings } from './sendRequest.js';
 
 const STEP_UP_HEADER = 'Bearer error="insufficient_user_authentication", acr_values="gold", max_age=300';
 const CHALLENGE: StepUpChallenge = { acrValues: 'gold', maxAgeSeconds: 300 };
@@ -79,7 +79,11 @@ const REVOKE: ManagementRequest = {
 	path: '/admin/grants/grant-1',
 };
 
-const DRAFT = { fields: { reason: 'grantedInError' }, operation: 'revokeGrant', screen: 'grants:STUDY-A1' };
+const DRAFT = {
+	fields: { reason: 'grantedInError' },
+	operation: 'revokeGrant',
+	screen: 'grants:STUDY-A1',
+} satisfies RequestDraft;
 
 afterEach(() => {
 	vi.restoreAllMocks();

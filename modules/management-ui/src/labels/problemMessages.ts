@@ -49,6 +49,8 @@ export const DEFAULT_PROBLEM_MESSAGES: Readonly<Record<LabelledProblemCode, Mess
 	holderNotOnePerson: ({ holder }) => `Enter one ${holder.singular} only, by a single email address.`,
 	identityProviderUnavailable:
 		'The sign-in service cannot be reached to check your session. Try again in a few minutes.',
+	internalError:
+		'The access service failed to answer this request, and nothing was changed. Try again in a few minutes.',
 	malformedCredential: 'Your sign-in could not be read. Sign in again, then try once more.',
 	noAdministratorYet: ({ platformAdministrator }) =>
 		`The access service has no ${platformAdministrator.singular} yet, so this action is not available until one accepts a nomination.`,
@@ -61,6 +63,8 @@ export const DEFAULT_PROBLEM_MESSAGES: Readonly<Record<LabelledProblemCode, Mess
 	outcomeUnknown: 'The change may or may not have been saved. Reload to see whether it was before you try again.',
 	ownerGrantsDoNotExpire: ({ owner }) =>
 		`Access as ${owner.indefinite} lasts until it is revoked, so remove the expiry.`,
+	ownersAndAdministratorsOnly: ({ owner, platformAdministrator, resource }) =>
+		`This is for ${platformAdministrator.plural} and for anyone who is ${owner.indefinite} of at least one ${resource.singular}.`,
 	pageSizeTooSmall: 'The number of items per page must be a whole number of at least 1.',
 	resourceNeedsAnOwner: ({ grant, owner, resource }) =>
 		`This ${grant.singular} belongs to the only ${owner.singular} of this ${resource.singular} who has accepted, so it cannot be removed. Add another ${owner.singular} first, then try again.`,
@@ -70,7 +74,11 @@ export const DEFAULT_PROBLEM_MESSAGES: Readonly<Record<LabelledProblemCode, Mess
 	serviceAccountNotPermitted:
 		'This action is not available to service accounts. Sign in with your own account to continue.',
 	signingKeyUnconfirmed: 'The access service is not ready to check your sign-in yet. Try again shortly.',
+	stagedRecordsCuratorOnly: ({ resource, role }) =>
+		`Staged records can be given only with the curator ${role.singular}, on ${resource.indefinite} that lets its curators reach them.`,
 	storeUnavailable: 'The access service cannot answer right now. Try again in a few minutes.',
+	submitterCategoryUnset: ({ category }) =>
+		`Choose a ${category.singular} for this submitter: the instance has no default ${category.singular} for submitters yet.`,
 	unknownRevocationReason: 'Choose a reason from the list offered for this revocation.',
 	unknownRole: ({ resource, role }) => `Choose ${role.indefinite} this ${resource.singular} offers.`,
 	unreadableBody: 'The request could not be read. Reload the page and try again.',

@@ -677,6 +677,9 @@ The first publish, `0.0.1-alpha.1`, carries the first slice on Base UI and Tailw
 - **Links through the host's router**, where the alpha's plain `href`s load a full page.
 - **A step-up's explanation** fuller than the alpha's one message, such as why the change needs it.
 - **`GET /admin/roles`**, listing the instance's roles, so the package reads them from the Management API rather than from its host.
+- **The resource list's columns**: the description and, once resources carry it, the organization, beside the identifier and name, as the iMicroSeq portal's studies table shows them.
+- **A registration screen** for platform administrators over `POST /admin/resources`, naming the first owners.
+- **An administrator's grant of a role other than `owner` and `submitter`, on a resource with no owner, shown as a request**: answered `202` with `requests`, it waits for another platform administrator, or an owner the resource gains, to decide it, where the alpha says every `2xx` was sent and begins once accepted.
 
 ### Accepting a grant in plain language (MVP)
 
