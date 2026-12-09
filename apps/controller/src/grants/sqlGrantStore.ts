@@ -82,6 +82,13 @@ export const sqlGrantStore = (
 					[resourceId, now],
 				)
 			).rows.map(({ id }) => id),
+		curatorsReachStagedRecords: async (resourceId) =>
+			(
+				await connection.query<{ reach: boolean }>(
+					`SELECT curators_reach_staged_records AS reach FROM ${table('resources')} WHERE id = $1::uuid`,
+					[resourceId],
+				)
+			).rows[0]?.reach === true,
 		endExpiredGrant: async ({ holderUserId, recordCategoryId, resourceId, roleId }, now) =>
 			(
 				await connection.query(

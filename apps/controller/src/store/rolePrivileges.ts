@@ -85,7 +85,16 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 		resources: {
 			deletes: true,
 			inserts: true,
-			updates: ['base_tier', 'description', 'name', 'retired_at', 'retired_by', 'suppressed', 'updated_at'],
+			updates: [
+				'base_tier',
+				'curators_reach_staged_records',
+				'description',
+				'name',
+				'retired_at',
+				'retired_by',
+				'suppressed',
+				'updated_at',
+			],
 		},
 		role_permissions: { deletes: true, inserts: true, updates: [] },
 		roles: { deletes: false, inserts: true, updates: ['description'] },

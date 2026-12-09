@@ -53,7 +53,8 @@ export const TEMPLATE_RETENTION_FLOOR_SECONDS = 390;
 
 /**
  * The settings every template's first run seeds: the harness's own issuer, event source and sign-in token
- * maximum, and the defaults the Controller's reader gives the rest. The maximum is seeded at the harness's
+ * maximum, and the defaults the Controller's reader gives the rest, which seed no submitter category, since a first run
+ * registers no category for one to name. The maximum is seeded at the harness's
  * value rather than the reader's default, so a test's start writes no raise: a token minted before the
  * start is judged by the maximum the store held since its issue, as the store records it.
  */
@@ -62,30 +63,7 @@ export const TEMPLATE_SETTINGS: Settings = {
 	eventSource: 'https://usher.example.org/controller',
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
-	grantRules: [
-		{
-			resources: [
-				{
-					accessLevel: 'open',
-					categories: [{ actions: ['count', 'view', 'export'], name: 'global.unmarked' }],
-				},
-			],
-			to: 'everyone',
-		},
-		{
-			resources: [
-				{
-					accessLevel: 'open',
-					categories: [{ actions: ['count', 'view', 'export'], name: 'global.unmarked' }],
-				},
-				{
-					accessLevel: 'registered',
-					categories: [{ actions: ['count', 'view', 'export'], name: 'global.unmarked' }],
-				},
-			],
-			to: 'signedIn',
-		},
-	],
+	grantRules: [],
 	grantRateThreshold: { operationCount: 100, windowSeconds: 60 },
 	heartbeatMilliseconds: 10000,
 	issuer: 'https://usher.example.org',
@@ -100,7 +78,7 @@ export const TEMPLATE_SETTINGS: Settings = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: null,
 	tokenLifetimeSeconds: 300,
 };
 
@@ -281,10 +259,42 @@ const withSuperuser = async <Result>(
 	}
 };
 
+// The names of the global categories grant rules name, each without its `global.` scope; none where the value
+// given is not a list of rules, as a test writing a value the setting refuses gives.
+const ruleCategoryNamesOf = (rules: unknown): readonly string[] =>
+	Array.isArray(rules)
+		? rules.flatMap((rule: { resources?: unknown }) =>
+				Array.isArray(rule?.resources)
+					? rule.resources.flatMap((resource: { categories?: unknown }) =>
+							Array.isArray(resource?.categories)
+								? resource.categories.flatMap((category: { name?: unknown }) =>
+										typeof category?.name === 'string' && /^global\.[^.]+$/u.test(category.name)
+											? [category.name.slice('global.'.length)]
+											: [],
+									)
+								: [],
+						)
+					: [],
+			)
+		: [];
+
+// Registers each global category the grant rules given name, where the store lacks it in any letter case,
+// inside a transaction that has declared its actor.
+const insertRuleCategories = async (client: pg.ClientBase, schema: string, rules: unknown): Promise<void> => {
+	await client.query(
+		`INSERT INTO ${quoted(schema)}.categories (scope, name)
+     SELECT DISTINCT ON (lower(named COLLATE "und-x-icu")) 'global', named FROM unnest($1::text[]) AS named
+     ON CONFLICT DO NOTHING`,
+		[ruleCategoryNamesOf(rules)],
+	);
+};
+
 /**
  * Writes settings to a schema's store as its owner, in one transaction declaring the system as the actor,
  * so each change is recorded as the store records any other. A setting already holding the value given is
- * left alone, so a start that writes what the store holds writes nothing. The fixed settings refuse a change
+ * left alone, so a start that writes what the store holds writes nothing. Each global category the grant
+ * rules given name is registered first in the same transaction, where the store lacks it in any letter case,
+ * as an instance registers a category before its rules name it. The fixed settings refuse a change
  * (`eventSource`, `firstUser` and `issuer` are kept as first seeded), so a test varying one needs a database
  * of its own.
  *
@@ -316,6 +326,7 @@ export const writeStoredSettings = async (
 	await client.query('BEGIN');
 	try {
 		await client.query("SELECT set_config('usher.actor_type', 'system', true)");
+		await insertRuleCategories(client, schema, settings['grantRules']);
 		for (const [name, value] of changed) {
 			await client.query(
 				`UPDATE ${quoted(schema)}.settings SET value = $2::jsonb, changed_at = now() WHERE name = $1 AND value IS DISTINCT FROM $2::jsonb`,

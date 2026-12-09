@@ -28,8 +28,11 @@ export type FixedSettingName = 'eventSource' | 'firstUser' | 'issuer' | 'stepUpL
 /** A setting an admin changes through the Management API. */
 export type ChangeableSettingName = Exclude<SettingName, FixedSettingName>;
 
-/** A category name with its scope: `global.` and a name, such as `global.unmarked`. */
+/** A category name with its scope: `global.` and a name, such as `global.controlled`. */
 export type ScopedCategoryName = string;
+
+/** A global category's name as a payload names it: `global.` and a name holding no dot. */
+export type GlobalCategoryName = `global.${string}`;
 
 /** Who a grant rule confers on: everyone, or everyone signed in. */
 export type GrantRuleRecipient = 'everyone' | 'signedIn';
@@ -42,8 +45,8 @@ export type GrantRuleCategory = {
 	/** The actions conferred, each named once; empty confers none. */
 	actions: readonly GrantRuleAction[];
 
-	/** The category, which only `global.unmarked` may be for now. */
-	name: ScopedCategoryName;
+	/** A global category the instance has registered, never `global.unmarked`. */
+	name: GlobalCategoryName;
 };
 
 /** The categories a grant rule confers on one access level of resources. */
@@ -145,8 +148,12 @@ export interface Settings {
 	/** The most notices one stream may queue. */
 	streamQueueLimit: number;
 
-	/** The category a grant request from a submitter is recorded under. */
-	submitterCategory: ScopedCategoryName;
+	/**
+	 * The global category a submitter's grant names when it names none: a category the instance has
+	 * registered, never `global.unmarked`, the staged records. `null` while none is set, and a
+	 * submitter's grant then names its category.
+	 */
+	submitterCategory: GlobalCategoryName | null;
 
 	/** How long an issued token lives, in seconds. */
 	tokenLifetimeSeconds: number;

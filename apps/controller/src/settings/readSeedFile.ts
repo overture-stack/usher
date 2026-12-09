@@ -26,6 +26,28 @@ const readSetting = <Name extends SettingName>(
 		: { kind: 'read', value: definition.fallback };
 };
 
+// A first run registers no category a rule may name, so the file's grant rules name none: an instance
+// writes rules naming its categories through the Management API once it has registered them.
+const readSeedGrantRules = (members: Readonly<Record<string, unknown>>): SettingReading<Settings['grantRules']> => {
+	const reading = readSetting(members, 'grantRules');
+	const namesCategory =
+		reading.kind === 'read' &&
+		reading.value.some(({ resources }) => resources.some(({ categories }) => categories.length > 0));
+	return namesCategory
+		? { kind: 'refused', rule: 'names a category, and a first run registers none for a rule to name' }
+		: reading;
+};
+
+// A first run registers no category a submitter category may name either, so the file names none.
+const readSeedSubmitterCategory = (
+	members: Readonly<Record<string, unknown>>,
+): SettingReading<Settings['submitterCategory']> => {
+	const reading = readSetting(members, 'submitterCategory');
+	return reading.kind === 'read' && reading.value !== null
+		? { kind: 'refused', rule: 'names a category, and a first run registers none for it to name' }
+		: reading;
+};
+
 /** What reading the seed file's text as members gave: the one JSON object it holds, or the rule the text breaks. */
 export type SeedMembersReading =
 	{ kind: 'read'; members: Readonly<Record<string, unknown>> } | { kind: 'refused'; rule: string };
@@ -52,7 +74,8 @@ export const readSeedMembers = (text: string): SeedMembersReading => {
  * Reads the seed file's text, which the schema migration command reads on a first run alone: JSON
  * holding one object, whose members name settings, each read by its definition. A setting the file omits
  * takes its default, and issuer and eventSource have none, so the file must name them. Every rule broken is
- * listed, each opening with the member it is laid on, and no rule quotes a value. The retention durations
+ * listed, each opening with the member it is laid on, and no rule quotes a value. Its grant rules and its
+ * submitter category name no category, since a first run registers none for them to name. The retention durations
  * are then read together.
  *
  * @param text the file's text.
@@ -70,7 +93,7 @@ export const readSeedFile = (text: string): SeedReading => {
 		firstUser: readSetting(members, 'firstUser'),
 		grantAutoAccept: readSetting(members, 'grantAutoAccept'),
 		grantRateThreshold: readSetting(members, 'grantRateThreshold'),
-		grantRules: readSetting(members, 'grantRules'),
+		grantRules: readSeedGrantRules(members),
 		heartbeatMilliseconds: readSetting(members, 'heartbeatMilliseconds'),
 		issuer: readSetting(members, 'issuer'),
 		noticePageLimit: readSetting(members, 'noticePageLimit'),
@@ -84,7 +107,7 @@ export const readSeedFile = (text: string): SeedReading => {
 		streamLimitPerAudience: readSetting(members, 'streamLimitPerAudience'),
 		streamMaximumLifetimeSeconds: readSetting(members, 'streamMaximumLifetimeSeconds'),
 		streamQueueLimit: readSetting(members, 'streamQueueLimit'),
-		submitterCategory: readSetting(members, 'submitterCategory'),
+		submitterCategory: readSeedSubmitterCategory(members),
 		tokenLifetimeSeconds: readSetting(members, 'tokenLifetimeSeconds'),
 	};
 	const settingRules = Object.entries(readings).flatMap(([name, reading]) =>

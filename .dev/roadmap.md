@@ -372,6 +372,15 @@ submitter grant names a category on the resource, and the submitter category is 
 so Epic 5 designs the limit, choosing among one submission service per resource, a submitter grant
 naming its application, and a submitter category per domain.
 
+### Record levels and staging (decided 2026-12-04)
+
+A data manager places each record at a level (anyone, signed in, or reviewed), the baseline and the
+signed-in rule grant the instance's two level categories, and `global.unmarked` becomes staging,
+reached by owners and, where a resource allows it, its curators. See "Every record is placed at a
+level, and an unplaced one is staged" in [decisions.md](design/decisions.md). The design documents
+and the Controller's part are built. What remains: each enforced catalogue's mapping defining the
+level categories, then the deployed-stack plan's fixture and its grants.
+
 ### A submitter chooses each record's category (Epic 5, controlled submissions)
 
 Recorded 2026-11-19 as a requirement, not yet planned. In iMicroSeq's terms, a submitter chooses
@@ -380,6 +389,12 @@ offers. The submission system (Stage, and possibly Lyric) offers that choice and
 predefined column of the uploaded data. Where the submitted data already holds a value in that
 column, the value is read from the data instead, so one CSV can mix records of different categories.
 Whether consumers see that column is Arranger's concern.
+
+**The submitter chooses before submitting, and nothing they submit is staged by design** (decided by
+the developer, 2026-12-04). The submission system asks for each record's category, from those its
+study offers, before the submission is sent, and refuses one without it. `global.unmarked`, Usher's
+staging, is a fallback for a record that reaches Usher unplaced anyway: Lyric and Song never name it
+or offer it.
 
 **Where an index's `usher` value comes from is for Epic 5 to design through Lyric and Maestro.**
 Until then an administrator sets it: in each index template, so an index created later carries it,

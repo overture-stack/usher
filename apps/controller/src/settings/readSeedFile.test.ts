@@ -27,7 +27,7 @@ const defaultsWith = (overrides: Readonly<Record<string, unknown>>): Record<stri
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: null,
 	tokenLifetimeSeconds: 300,
 	...overrides,
 });
@@ -50,7 +50,7 @@ suite('reading the seed file', () => {
 			grantAutoAccept: true,
 			heartbeatMilliseconds: 5000,
 			issuer: 'https://access.example.org/usher',
-			submitterCategory: 'global.controlled',
+			noticePageLimit: 50,
 		});
 
 		assert.deepEqual(readSeedFile(text), {
@@ -59,7 +59,7 @@ suite('reading the seed file', () => {
 				firstUser: { subject: 'a1b2c3' },
 				grantAutoAccept: true,
 				heartbeatMilliseconds: 5000,
-				submitterCategory: 'global.controlled',
+				noticePageLimit: 50,
 			}),
 		});
 	});
@@ -87,11 +87,62 @@ suite('reading the seed file', () => {
 		);
 	});
 
-	test('reads a grant rules list the file gives as it is given', () => {
-		const grantRules = [{ resources: [], to: 'signedIn' }];
+	test('reads a grant rules list naming no category as it is given', () => {
+		const grantRules = [
+			{ resources: [], to: 'signedIn' },
+			{ resources: [{ accessLevel: 'open', categories: [] }], to: 'everyone' },
+		];
 		const text = JSON.stringify({ eventSource: 'usher', grantRules, issuer: 'https://access.example.org/usher' });
 
 		assert.deepEqual(readSeedFile(text), { kind: 'read', settings: defaultsWith({ grantRules }) });
+	});
+
+	test('refuses grant rules naming a category, since a first run registers none for a rule to name', () => {
+		const grantRules = [
+			{ resources: [{ accessLevel: 'open', categories: [] }], to: 'everyone' },
+			{
+				resources: [
+					{ accessLevel: 'registered', categories: [{ actions: ['view'], name: 'global.signed_in' }] },
+				],
+				to: 'signedIn',
+			},
+		];
+		const text = JSON.stringify({ eventSource: 'usher', grantRules, issuer: 'https://access.example.org/usher' });
+
+		assert.match(refusedRulesOf(text).join(' '), /grantRules names a category/u);
+	});
+
+	test('reads a submitter category of null, or one left out, as none', () => {
+		const given = JSON.stringify({
+			eventSource: 'usher',
+			issuer: 'https://access.example.org/usher',
+			submitterCategory: null,
+		});
+
+		assert.deepEqual(readSeedFile(given), { kind: 'read', settings: defaultsWith({ submitterCategory: null }) });
+		assert.deepEqual(readSeedFile(REQUIRED), { kind: 'read', settings: defaultsWith({ submitterCategory: null }) });
+	});
+
+	test('refuses a submitter category naming a category, since a first run registers none for it to name', () => {
+		const text = JSON.stringify({
+			eventSource: 'usher',
+			issuer: 'https://access.example.org/usher',
+			submitterCategory: 'global.controlled',
+		});
+
+		assert.match(refusedRulesOf(text).join(' '), /submitterCategory names a category/u);
+	});
+
+	test('refuses a submitter category of global.unmarked, the staged records, in any letter case', () => {
+		['global.unmarked', 'GLOBAL.Unmarked'].forEach((submitterCategory) => {
+			const text = JSON.stringify({
+				eventSource: 'usher',
+				issuer: 'https://access.example.org/usher',
+				submitterCategory,
+			});
+
+			assert.match(refusedRulesOf(text).join(' '), /^submitterCategory /u, submitterCategory);
+		});
 	});
 
 	test('refuses text that is not JSON', () => {

@@ -8,6 +8,7 @@ import type { AccountReading, AddressResolution } from '../directory/index.js';
 import type { AuditEvent } from '../eventLog/index.js';
 import { createServer } from '../http/index.js';
 import type { ResourceStanding } from '../resourceStanding/index.js';
+import type { GlobalCategoryName } from '../settings/index.js';
 import { createGrantRoutes } from './createGrantRoutes.js';
 import { cursorAfterId } from './idCursor.js';
 import type {
@@ -42,6 +43,33 @@ const VIEWER: StoredRole = {
 };
 
 const ROLES: Readonly<Record<string, StoredRole>> = {
+	curator: {
+		capabilities: [
+			'artifact.create',
+			'record.count',
+			'record.create',
+			'record.delete',
+			'record.export',
+			'record.update',
+			'record.view',
+		],
+		id: 'role-curator',
+		name: 'curator',
+		plane: 'data',
+	},
+	editor: {
+		capabilities: [
+			'artifact.create',
+			'record.count',
+			'record.create',
+			'record.export',
+			'record.update',
+			'record.view',
+		],
+		id: 'role-editor',
+		name: 'editor',
+		plane: 'data',
+	},
 	owner: {
 		capabilities: ['grant.create', 'grant.revoke', 'resource.view'],
 		id: 'role-owner',
@@ -148,6 +176,9 @@ interface World {
 	/** What failure the transaction's COMMIT meets, where one does. */
 	commitFailure?: unknown;
 
+	/** Whether STUDY-A1 lets its curators reach its staged records, `global.unmarked`. */
+	curatorsReachStagedRecords: boolean;
+
 	/** How many counted owners a resource has besides a grant's holder. */
 	countedOwnersBesides: number;
 
@@ -186,6 +217,9 @@ interface World {
 
 	/** Where each subject stands on STUDY-A1. */
 	standings: Readonly<Record<string, Partial<ResourceStanding>>>;
+
+	/** The category a submitter's grant naming none takes, or `null` while the instance sets none. */
+	submitterCategory: GlobalCategoryName | null;
 
 	/** The live submitter grants the store holds, each in a category of its own. */
 	submitterGrants: readonly StoredGrant[];
@@ -232,6 +266,7 @@ const WORLD: World = {
 		'global.unmarked': 'category-unmarked',
 	},
 	countedOwners: ['person-ana', 'person-dana'],
+	curatorsReachStagedRecords: false,
 	liveAdministrators: 2,
 	countedOwnersBesides: 1,
 	directory: 'answering',
@@ -248,6 +283,7 @@ const WORLD: World = {
 		'subject-bo': { holder: true },
 		'subject-cy': { holder: true },
 	},
+	submitterCategory: 'global.controlled',
 	submitterGrants: [],
 };
 
@@ -272,6 +308,10 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 			called('countLiveAdministrators');
 			return world.liveAdministrators;
 		},
+		curatorsReachStagedRecords: async (resourceId) => {
+			called('curatorsReachStagedRecords', resourceId);
+			return world.curatorsReachStagedRecords;
+		},
 		countedOwnersOf: async (question) => {
 			called('countedOwnersOf', question);
 			return world.countedOwners;
@@ -282,8 +322,10 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 		},
 		findOfferedCategory: async (scopedName, resourceId) => {
 			called('findOfferedCategory', scopedName, resourceId);
-			const id = world.categories[scopedName];
-			return id === undefined ? undefined : { id, scopedName };
+			const registered = Object.entries(world.categories).find(
+				([name]) => name.toLowerCase() === scopedName.toLowerCase(),
+			);
+			return registered === undefined ? undefined : { id: registered[1], scopedName: registered[0] };
 		},
 		findOrRecordPerson: async (subject, now) => {
 			called('findOrRecordPerson', subject, now);
@@ -464,7 +506,7 @@ const standUp = (context: TestContext, world: Partial<World> = {}, autoAccept = 
 				selfGrantMaximumLifetimeSeconds: 86_400,
 				stepUpLevel: 'confirmation',
 				stepUpWindowSeconds: 300,
-				submitterCategory: 'global.unmarked',
+				submitterCategory: known.submitterCategory,
 			},
 			store: {
 				// Whether the store holds the resource a refused request's body names by its externalId, for a question
@@ -735,9 +777,9 @@ suite('creating a grant', () => {
 		});
 
 		assert.equal(created.statusCode, 201);
-		assert.equal(firstWritten(created)['category'], 'global.unmarked');
+		assert.equal(firstWritten(created)['category'], 'global.controlled');
 		assert.deepEqual(stand.calls.find(({ method }) => method === 'findOfferedCategory')?.values, [
-			'global.unmarked',
+			'global.controlled',
 			'resource-a1',
 		]);
 	});
@@ -890,6 +932,78 @@ suite('creating a grant', () => {
 		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
 	});
 
+	test('refuses a grant naming global.unmarked, the staged records, 422 stagedRecordsCuratorOnly naming its place in categories, for a viewer, an editor and a submitter, in any letter case, writing nothing', async (context) => {
+		const stand = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await ['viewer', 'editor', 'submitter'].reduce<Promise<readonly unknown[]>>(
+			async (earlier, role) => [
+				...(await earlier),
+				await create(stand, 'ana', {
+					...VIEWER_CREATION,
+					categories: ['global.controlled', 'GLOBAL.Unmarked'],
+					role,
+				}).then((answered) => [...outcomeOf(answered), parsed(answered)['categoryIndex']]),
+			],
+			Promise.resolve([]),
+		);
+
+		assert.deepEqual(refused, [
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+		]);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+		assert.deepEqual(
+			stand.recorded.map(({ data, type }) => [type, data['result']]),
+			[
+				['grant.creation', 'denied'],
+				['grant.creation', 'denied'],
+				['grant.creation', 'denied'],
+			],
+		);
+	});
+
+	test("refuses a curator's grant naming global.unmarked 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and writes it on one that does", async (context) => {
+		const body = { ...VIEWER_CREATION, categories: ['global.unmarked'], role: 'curator' };
+		const notAllowing = standUp(context);
+		const allowing = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await create(notAllowing, 'ana', body);
+		const created = await create(allowing, 'ana', body);
+
+		assert.deepEqual(
+			[...outcomeOf(refused), parsed(refused)['categoryIndex']],
+			[422, 'stagedRecordsCuratorOnly', 0],
+		);
+		assert.equal(methodsCalled(notAllowing).includes('insertGrant'), false);
+		assert.equal(created.statusCode, 201);
+		assert.deepEqual(
+			[firstWritten(created)['category'], firstWritten(created)['role']],
+			['global.unmarked', 'curator'],
+		);
+		assert.deepEqual(valuesOf(allowing, 'curatorsReachStagedRecords'), ['resource-a1']);
+	});
+
+	test('refuses a submitter grant naming no category 422 submitterCategoryUnset while the instance sets no submitter category, writing nothing', async (context) => {
+		const stand = standUp(context, { submitterCategory: null });
+
+		const refused = await create(stand, 'administrator', {
+			holder: { subject: 'subject-cy' },
+			resource: 'STUDY-A1',
+			role: 'submitter',
+		});
+		const named = await create(stand, 'administrator', {
+			categories: ['global.controlled'],
+			holder: { subject: 'subject-cy' },
+			resource: 'STUDY-A1',
+			role: 'submitter',
+		});
+
+		assert.deepEqual(outcomeOf(refused), [422, 'submitterCategoryUnset']);
+		assert.equal(named.statusCode, 201);
+		assert.equal(stand.calls.filter(({ method }) => method === 'insertGrant').length, 1);
+	});
+
 	test('answers a retirement committed first 404 resourceNotFound, as for a retired resource', async (context) => {
 		const stand = standUp(context, {
 			commitFailure: Object.assign(new Error('a retired resource'), {
@@ -937,7 +1051,7 @@ suite('creating a grant whose holder is named by address', () => {
 		);
 		assert.deepEqual(eventData(stand), [
 			{
-				category: 'global.unmarked',
+				category: 'global.controlled',
 				grantId: GRANT_ID,
 				granteeSubject: 'subject-bo',
 				resourceId: 'STUDY-A1',
@@ -2165,7 +2279,81 @@ suite('creating a self-grant', () => {
 		]);
 		assert.equal(methodsCalled(stand).includes('readStanding'), false);
 		assert.equal(submitter.statusCode, 201);
-		assert.equal(firstWritten(submitter)['category'], 'global.unmarked');
+		assert.equal(firstWritten(submitter)['category'], 'global.controlled');
+	});
+
+	test('refuses a self-grant naming global.unmarked, the staged records, 422 stagedRecordsCuratorOnly naming its place in categories, for a viewer, an editor and a submitter, writing nothing', async (context) => {
+		const stand = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await ['viewer', 'editor', 'submitter'].reduce<Promise<readonly unknown[]>>(
+			async (earlier, role) => [
+				...(await earlier),
+				await selfGrant(stand, 'ana', {
+					...SELF_VIEWER,
+					categories: ['global.controlled', 'GLOBAL.Unmarked'],
+					role,
+				}).then((answered) => [...outcomeOf(answered), parsed(answered)['categoryIndex']]),
+			],
+			Promise.resolve([]),
+		);
+
+		assert.deepEqual(refused, [
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+		]);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+		assert.equal(methodsCalled(stand).includes('insertGrantRequest'), false);
+		assert.deepEqual(
+			stand.recorded.map(({ data, type }) => [type, data['result']]),
+			[
+				['grant.selfCreation', 'denied'],
+				['grant.selfCreation', 'denied'],
+				['grant.selfCreation', 'denied'],
+			],
+		);
+	});
+
+	test("refuses a curator's self-grant naming global.unmarked 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and issues it on one that does", async (context) => {
+		const body = { ...SELF_VIEWER, categories: ['global.unmarked'], role: 'curator' };
+		const notAllowing = standUp(context);
+		const allowing = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await selfGrant(notAllowing, 'ana', body);
+		const issued = await selfGrant(allowing, 'ana', body);
+
+		assert.deepEqual(
+			[...outcomeOf(refused), parsed(refused)['categoryIndex']],
+			[422, 'stagedRecordsCuratorOnly', 0],
+		);
+		assert.equal(methodsCalled(notAllowing).includes('insertGrant'), false);
+		assert.equal(issued.statusCode, 201);
+		assert.deepEqual(
+			[firstWritten(issued)['category'], firstWritten(issued)['role']],
+			['global.unmarked', 'curator'],
+		);
+	});
+
+	test("refuses a platform administrator's self-grant naming global.unmarked as a viewer 422 stagedRecordsCuratorOnly rather than asking for it", async (context) => {
+		const stand = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await selfGrant(stand, 'administrator', {
+			...SELF_VIEWER,
+			categories: ['global.unmarked'],
+		});
+
+		assert.deepEqual(outcomeOf(refused), [422, 'stagedRecordsCuratorOnly']);
+		assert.equal(methodsCalled(stand).includes('insertGrantRequest'), false);
+	});
+
+	test('refuses a submitter self-grant naming no category 422 submitterCategoryUnset while the instance sets no submitter category', async (context) => {
+		const stand = standUp(context, { submitterCategory: null });
+		const { categories: _categories, ...uncategorized } = SELF_VIEWER;
+
+		const refused = await selfGrant(stand, 'ana', { ...uncategorized, role: 'submitter' });
+
+		assert.deepEqual(outcomeOf(refused), [422, 'submitterCategoryUnset']);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
 	});
 
 	test('answers a principal who may not see the resource as for one that does not exist, recording a refusal of authority, and one who may see it and owns it not 403 noAuthorityOnResource', async (context) => {
@@ -3017,6 +3205,56 @@ suite('changing a grant', () => {
 			String(answers[0]?.headers['www-authenticate']),
 			/^Bearer error="insufficient_user_authentication"/u,
 		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to any role but curator 422 stagedRecordsCuratorOnly, even where the resource lets its curators reach the staged records, changing nothing', async (context) => {
+		const stand = standUp(context, {
+			curatorsReachStagedRecords: true,
+			grant: { ...ENDING, category: 'global.unmarked', role: 'curator' },
+		});
+
+		const refused = await ['viewer', 'editor', 'submitter'].reduce<Promise<readonly unknown[]>>(
+			async (earlier, role) => [...(await earlier), outcomeOf(await change(stand, 'ana', { role }))],
+			Promise.resolve([]),
+		);
+
+		assert.deepEqual(refused, [
+			[422, 'stagedRecordsCuratorOnly'],
+			[422, 'stagedRecordsCuratorOnly'],
+			[422, 'stagedRecordsCuratorOnly'],
+		]);
+		assert.equal(methodsCalled(stand).includes('changeGrant'), false);
+		assert.deepEqual(
+			stand.recorded.map(({ data, type }) => [type, data['result']]),
+			[
+				['grant.roleChange', 'denied'],
+				['grant.roleChange', 'denied'],
+				['grant.roleChange', 'denied'],
+			],
+		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to curator 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and moves it on one that does', async (context) => {
+		const held: StoredGrant = { ...ENDING, category: 'global.unmarked' };
+		const notAllowing = standUp(context, { grant: held });
+		const allowing = standUp(context, { curatorsReachStagedRecords: true, grant: held });
+
+		const refused = await change(notAllowing, 'ana', { role: 'curator' });
+		const moved = await change(allowing, 'ana', { role: 'curator' });
+
+		assert.deepEqual(outcomeOf(refused), [422, 'stagedRecordsCuratorOnly']);
+		assert.equal(methodsCalled(notAllowing).includes('changeGrant'), false);
+		assert.equal(moved.statusCode, 200);
+		assert.equal(parsed(moved)['role'], 'curator');
+		assert.deepEqual(valuesOf(allowing, 'curatorsReachStagedRecords'), ['resource-a1']);
+	});
+
+	test("moves the end of a curator's grant naming global.unmarked on a resource no longer letting its curators reach the staged records, since its role is kept", async (context) => {
+		const stand = standUp(context, { grant: { ...ENDING, category: 'global.unmarked', role: 'curator' } });
+
+		const shortened = await change(stand, 'ana', { expiresAt: new Date(NOW + HOUR_MS).toISOString() });
+
+		assert.equal(shortened.statusCode, 200);
 	});
 });
 

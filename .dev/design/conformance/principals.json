@@ -34,7 +34,12 @@
 				"exp": 1767225900,
 				"generatedAt": 1767225600,
 				"permissions": {},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {},
 				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
 			}
@@ -42,7 +47,7 @@
 		{
 			"id": "case-02",
 			"case": "02",
-			"description": "Anonymous, baseline on. Reaches the unmarked records of every resource whose unmarked records are open, and none of their controlled or community-governed ones.",
+			"description": "Anonymous, baseline on. Reaches the anyone records of every open resource, and none of their signed-in, controlled, community-governed or staged ones.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": null,
@@ -53,22 +58,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -80,7 +90,7 @@
 		{
 			"id": "case-03",
 			"case": "03",
-			"description": "Registered, in no group. Identical contents to case 02 with sub present. The pair exists so the corpus can answer whether a present sub changes anything an application does.",
+			"description": "Registered, in no group. Identical contents to case 02 with sub present, the same only because the signed-in rule is off in this configuration. The pair exists so the corpus can answer whether a present sub changes anything an application does.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -91,22 +101,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -129,22 +144,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -167,7 +187,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -176,17 +196,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -209,22 +234,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -236,7 +266,7 @@
 		{
 			"id": "case-07",
 			"case": "07",
-			"description": "In G1 and G2. G1 granted HEART_STUDY/controlled at curator, G2 granted HEART_STUDY/unmarked at viewer, both accepted. Two grants on one resource at different roles, which a role held per resource cannot express.",
+			"description": "In G1 and G2. G1 granted HEART_STUDY/controlled at curator, G2 granted HEART_STUDY/anyone at viewer, both accepted. Two grants on one resource at different roles, which a role held per resource cannot express.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -247,7 +277,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"artifact": ["create"]
 						},
@@ -257,17 +287,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -290,7 +325,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -299,17 +334,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -333,17 +373,17 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -352,7 +392,12 @@
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -364,7 +409,7 @@
 		{
 			"id": "case-10",
 			"case": "10",
-			"description": "VOID_INDEX carries no concrete category, its unmarked records are by grant, and nobody is granted them. It is absent from the map, so no clause selects any of its records and it is reachable by nobody.",
+			"description": "VOID_INDEX is by grant, and nobody is granted any of its categories. It is absent from the map, so no clause selects any of its records and it is reachable by nobody.",
 			"notes": "expectations.json holds a VOID_INDEX record withheld from this principal. No payload in this file holds VOID_INDEX, so no principal here reaches its records.",
 			"payload": {
 				"payloadVersion": 1,
@@ -376,22 +421,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -414,22 +464,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -452,22 +507,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -490,7 +550,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -499,17 +559,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -532,7 +597,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -541,17 +606,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -574,7 +644,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -583,17 +653,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -605,7 +680,7 @@
 		{
 			"id": "case-16",
 			"case": "16",
-			"description": "She leaves G1 with her accepted row still present. HEART_STUDY keeps unmarked from the baseline and loses controlled, because the grant no longer reaches her.",
+			"description": "She leaves G1 with her accepted row still present. HEART_STUDY keeps anyone from the baseline and loses controlled, because the grant no longer reaches her.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -616,22 +691,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -654,22 +734,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -692,22 +777,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -719,7 +809,7 @@
 		{
 			"id": "case-19",
 			"case": "19",
-			"description": "HEART_STUDY's unmarked records are set to by grant, and she holds no grant on them. The resource is absent rather than present and empty; without unmarked, no grant could have named those records at all.",
+			"description": "HEART_STUDY is by grant, and she holds no grant on it. The resource is absent rather than present and empty.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -730,17 +820,22 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"LUNG_COHORT": [],
 					"REEF_ARCHIVE": []
@@ -751,7 +846,7 @@
 		{
 			"id": "case-19b",
 			"case": "19b",
-			"description": "As case 19, and she accepted a viewer grant on HEART_STUDY/unmarked. Records not covered by any category are reached through a grant like any other category's.",
+			"description": "As case 19, and she accepted a viewer grant on HEART_STUDY/anyone. Records the rules don't reach, on a resource by grant, are reached through a grant naming their category.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -762,23 +857,28 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"artifact": ["create"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"LUNG_COHORT": [],
 					"REEF_ARCHIVE": [],
@@ -801,7 +901,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -810,17 +910,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -845,7 +950,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -854,17 +959,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -888,17 +998,17 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -907,7 +1017,12 @@
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -919,8 +1034,8 @@
 		{
 			"id": "case-23",
 			"case": "23",
-			"description": "A record carries a category value the adapter has no mapping for. The principal is ordinary; the defect is that the record is served as unmarked, to whoever reaches the unmarked records.",
-			"notes": "This is the failure the startup reconciliation check exists to prevent. expectations.json holds its record, served as unmarked, beside a controlled record withheld on the same study.",
+			"description": "A record carries a category value the adapter has no mapping for. The principal is ordinary; the record matches no category, so it is staged, and she reaches no staged record. An unmapped value stages a record rather than publishing it.",
+			"notes": "The startup reconciliation check reports the gap in the mapping. expectations.json holds its record, withheld as staged, beside a controlled record withheld and an anyone record served on the same study.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -931,22 +1046,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -970,7 +1090,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"field": {
 								"global.basic": ["view"]
@@ -978,17 +1098,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -1011,7 +1136,7 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"field": {
 								"global.clinician": ["count", "view"]
@@ -1019,17 +1144,22 @@
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -1053,22 +1183,27 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -1091,23 +1226,28 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"revision": ["view"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -1119,7 +1259,7 @@
 		{
 			"id": "case-27",
 			"case": "27",
-			"description": "She holds artifact.create on HEART_STUDY's unmarked records.",
+			"description": "She holds artifact.create on HEART_STUDY's anyone records.",
 			"notes": "An artifact drawn from two resources needs the capability under both, which is the provenance rule expressed in the token rather than beside it. Artifact keys are refused at registration, leaving downloads to a download service, so no key judges this capability and expectations.json holds no case for it.",
 			"payload": {
 				"payloadVersion": 1,
@@ -1131,23 +1271,28 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"artifact": ["create"]
 						}
 					},
 					"LUNG_COHORT": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"REEF_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.community-governed", "global.controlled"],
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
 				"resourceCategories": {
 					"HEART_STUDY": [],
 					"LUNG_COHORT": [],
@@ -1160,7 +1305,7 @@
 			"id": "case-28",
 			"case": "28",
 			"configuration": "signed-in rule",
-			"description": "Anonymous, baseline on, against the signed-in rule's configuration. Reaches the unmarked records of OPEN_ATLAS and HEART_STUDY; MEMBERS_ARCHIVE is absent because it needs a sign-in, and SEALED_ARCHIVE because it needs a grant.",
+			"description": "Anonymous, baseline on, against the signed-in rule's configuration. Reaches the anyone records of OPEN_ATLAS and HEART_STUDY; MEMBERS_ARCHIVE is absent because it needs a sign-in, and SEALED_ARCHIVE because it needs a grant.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": null,
@@ -1171,17 +1316,17 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"OPEN_ATLAS": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.controlled"],
+				"globalCategories": ["global.anyone", "global.controlled", "global.signed_in"],
 				"resourceCategories": {
 					"OPEN_ATLAS": [],
 					"HEART_STUDY": []
@@ -1203,7 +1348,7 @@
 				"exp": 1767225900,
 				"generatedAt": 1767225600,
 				"permissions": {},
-				"globalCategories": ["global.controlled"],
+				"globalCategories": ["global.anyone", "global.controlled", "global.signed_in"],
 				"resourceCategories": {},
 				"servedResources": ["OPEN_ATLAS", "MEMBERS_ARCHIVE", "SEALED_ARCHIVE", "HEART_STUDY"]
 			}
@@ -1212,7 +1357,7 @@
 			"id": "case-30",
 			"case": "30",
 			"configuration": "signed-in rule",
-			"description": "Signed in, no grants, baseline on. Case 28 plus the unmarked grant the signed-in rule confers on MEMBERS_ARCHIVE: the one difference a present sub makes on its own.",
+			"description": "Signed in, no grants, baseline on. The anyone and signed-in records of OPEN_ATLAS, MEMBERS_ARCHIVE and HEART_STUDY, through the signed-in rule: the one difference a present sub makes on its own.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -1223,22 +1368,31 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"OPEN_ATLAS": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"MEMBERS_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.controlled"],
+				"globalCategories": ["global.anyone", "global.controlled", "global.signed_in"],
 				"resourceCategories": {
 					"OPEN_ATLAS": [],
 					"MEMBERS_ARCHIVE": [],
@@ -1251,7 +1405,7 @@
 			"id": "case-31",
 			"case": "31",
 			"configuration": "signed-in rule",
-			"description": "Signed in, no grants, baseline off. The unmarked grant on MEMBERS_ARCHIVE alone: an empty baseline reaches nobody on an open resource, signed in or not, because registration gating is the registered setting rather than an empty baseline.",
+			"description": "Signed in, no grants, baseline off. The same as case 30: the baseline reaches anonymous principals alone, so turning it off hides nothing meant for everyone from someone signed in.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -1261,15 +1415,36 @@
 				"exp": 1767225900,
 				"generatedAt": 1767225600,
 				"permissions": {
+					"OPEN_ATLAS": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
+							"record": ["count", "view", "export"]
+						}
+					},
 					"MEMBERS_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					}
 				},
-				"globalCategories": ["global.controlled"],
+				"globalCategories": ["global.anyone", "global.controlled", "global.signed_in"],
 				"resourceCategories": {
-					"MEMBERS_ARCHIVE": []
+					"OPEN_ATLAS": [],
+					"MEMBERS_ARCHIVE": [],
+					"HEART_STUDY": []
 				},
 				"servedResources": ["OPEN_ATLAS", "MEMBERS_ARCHIVE", "SEALED_ARCHIVE", "HEART_STUDY"]
 			}
@@ -1289,17 +1464,26 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"OPEN_ATLAS": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"MEMBERS_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						},
 						"global.controlled": {
@@ -1308,7 +1492,7 @@
 						}
 					}
 				},
-				"globalCategories": ["global.controlled"],
+				"globalCategories": ["global.anyone", "global.controlled", "global.signed_in"],
 				"resourceCategories": {
 					"OPEN_ATLAS": [],
 					"MEMBERS_ARCHIVE": [],
@@ -1321,7 +1505,7 @@
 			"id": "case-35",
 			"case": "35",
 			"configuration": "signed-in rule",
-			"description": "Signed in, accepted a viewer grant on SEALED_ARCHIVE/unmarked, baseline on. Records not covered by any category, on a resource that is not open, are reachable once someone is granted them.",
+			"description": "Signed in, accepted a viewer grant on SEALED_ARCHIVE/anyone, baseline on. Records on a resource that is not open are reachable once someone is granted their category.",
 			"payload": {
 				"payloadVersion": 1,
 				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
@@ -1332,28 +1516,37 @@
 				"generatedAt": 1767225600,
 				"permissions": {
 					"OPEN_ATLAS": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"MEMBERS_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"HEART_STUDY": {
-						"global.unmarked": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.signed_in": {
 							"record": ["count", "view", "export"]
 						}
 					},
 					"SEALED_ARCHIVE": {
-						"global.unmarked": {
+						"global.anyone": {
 							"record": ["count", "view", "export"],
 							"artifact": ["create"]
 						}
 					}
 				},
-				"globalCategories": ["global.controlled"],
+				"globalCategories": ["global.anyone", "global.controlled", "global.signed_in"],
 				"resourceCategories": {
 					"OPEN_ATLAS": [],
 					"MEMBERS_ARCHIVE": [],
@@ -1361,6 +1554,189 @@
 					"SEALED_ARCHIVE": []
 				},
 				"servedResources": ["OPEN_ATLAS", "MEMBERS_ARCHIVE", "SEALED_ARCHIVE", "HEART_STUDY"]
+			}
+		},
+		{
+			"id": "case-36",
+			"case": "36",
+			"description": "Registered, in no group, and an accepted owner of HEART_STUDY. Owning it gives her HEART_STUDY's staged records, global.unmarked, to count, view and export, beside the anyone records the baseline gives every study, and no staged record of any other study.",
+			"payload": {
+				"payloadVersion": 1,
+				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
+				"iss": "https://usher.example.org",
+				"aud": "arranger-prod",
+				"iat": 1767225600,
+				"exp": 1767225900,
+				"generatedAt": 1767225600,
+				"permissions": {
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.unmarked": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"LUNG_COHORT": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"REEF_ARCHIVE": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					}
+				},
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
+				"resourceCategories": {
+					"HEART_STUDY": [],
+					"LUNG_COHORT": [],
+					"REEF_ARCHIVE": []
+				},
+				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
+			}
+		},
+		{
+			"id": "case-37",
+			"case": "37",
+			"description": "Registered, in no group, holding an accepted viewer grant on HEART_STUDY/unmarked, recorded before such a grant was refused. A grant naming unmarked confers nothing unless it is an owner's, or a curator's on a resource letting curators reach staged records, so this is case 03's payload.",
+			"payload": {
+				"payloadVersion": 1,
+				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
+				"iss": "https://usher.example.org",
+				"aud": "arranger-prod",
+				"iat": 1767225600,
+				"exp": 1767225900,
+				"generatedAt": 1767225600,
+				"permissions": {
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"LUNG_COHORT": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"REEF_ARCHIVE": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					}
+				},
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
+				"resourceCategories": {
+					"HEART_STUDY": [],
+					"LUNG_COHORT": [],
+					"REEF_ARCHIVE": []
+				},
+				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
+			}
+		},
+		{
+			"id": "case-38",
+			"case": "38",
+			"description": "Registered, in no group, holding an accepted curator grant on HEART_STUDY/unmarked, with HEART_STUDY letting its curators reach staged records: unmarked carries the curator's actions. With HEART_STUDY not letting them, the grant confers nothing and her payload is case 03's.",
+			"payload": {
+				"payloadVersion": 1,
+				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
+				"iss": "https://usher.example.org",
+				"aud": "arranger-prod",
+				"iat": 1767225600,
+				"exp": 1767225900,
+				"generatedAt": 1767225600,
+				"permissions": {
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.unmarked": {
+							"artifact": ["create"],
+							"record": ["count", "view", "export", "create", "update", "delete"]
+						}
+					},
+					"LUNG_COHORT": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"REEF_ARCHIVE": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					}
+				},
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
+				"resourceCategories": {
+					"HEART_STUDY": [],
+					"LUNG_COHORT": [],
+					"REEF_ARCHIVE": []
+				},
+				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
+			}
+		},
+		{
+			"id": "case-39",
+			"case": "39",
+			"description": "A HEART_STUDY record matches the conditions of both anyone and controlled. She holds anyone from the baseline and accepted a curator grant on HEART_STUDY/controlled, so the record is served. Before the grant she held case 03's payload, under which it is withheld: a record matching two levels is held to the stricter.",
+			"payload": {
+				"payloadVersion": 1,
+				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
+				"iss": "https://usher.example.org",
+				"aud": "arranger-prod",
+				"iat": 1767225600,
+				"exp": 1767225900,
+				"generatedAt": 1767225600,
+				"permissions": {
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						},
+						"global.controlled": {
+							"record": ["count", "view", "export", "create", "update", "delete"],
+							"artifact": ["create"]
+						}
+					},
+					"LUNG_COHORT": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"REEF_ARCHIVE": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					}
+				},
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
+				"resourceCategories": {
+					"HEART_STUDY": [],
+					"LUNG_COHORT": [],
+					"REEF_ARCHIVE": []
+				},
+				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
 			}
 		}
 	]

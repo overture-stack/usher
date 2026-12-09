@@ -7,6 +7,7 @@ import type { ResourceUpdate } from './types.js';
 // What each member an update takes must hold, by its shape alone.
 const MEMBER_SHAPES = {
 	accessLevel: 'a string or null',
+	curatorsReachStagedRecords: 'true or false',
 	description: 'a string or null',
 	displayName: 'a string or null',
 	fields: 'an object of strings or null',
@@ -21,8 +22,12 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 const isStringOrNull = (value: unknown): value is string | null => value === null || typeof value === 'string';
 
-const holdsShape = (member: Member, value: unknown): boolean =>
-	member === 'fields' ? isRecord(value) && Object.values(value).every(isStringOrNull) : isStringOrNull(value);
+const holdsShape = (member: Member, value: unknown): boolean => {
+	if (member === 'curatorsReachStagedRecords') {
+		return typeof value === 'boolean';
+	}
+	return member === 'fields' ? isRecord(value) && Object.values(value).every(isStringOrNull) : isStringOrNull(value);
+};
 
 const refused = (problem: Problem): InputReading<never> => ({ kind: 'refused', problem });
 
@@ -39,10 +44,17 @@ const shapeProblem = (body: Readonly<Record<string, unknown>>): Problem | undefi
 // A member the shape check has passed: a string, `null`, or `undefined` when it was not sent.
 const textOf = (
 	body: Readonly<Record<string, unknown>>,
-	name: Exclude<Member, 'fields'>,
+	name: Exclude<Member, 'curatorsReachStagedRecords' | 'fields'>,
 ): string | null | undefined => {
 	const value = body[name];
 	return isStringOrNull(value) ? value : undefined;
+};
+
+// Whether the curators reach the staged records, as sent, which the shape check has passed: `true`, `false`,
+// or `undefined` when it was not sent.
+const curatorsReachOf = (body: Readonly<Record<string, unknown>>): boolean | undefined => {
+	const value = body['curatorsReachStagedRecords'];
+	return typeof value === 'boolean' ? value : undefined;
 };
 
 // The fields sent, which the shape check has passed: an object of strings and `null`s, or `undefined`.
@@ -58,8 +70,9 @@ const fieldsOf = (body: Readonly<Record<string, unknown>>): ResourceUpdate['fiel
 /**
  * Reads an update of a resource's details from its JSON Merge Patch, a member left out left as it is.
  * The body is first read by its shape alone, refused 400: `accessLevel`, `description` or
- * `displayName` as anything but a string or `null`, or `fields` as anything but an object whose
- * values are each a string or `null`. A member other than these four, `externalId` included, is then
+ * `displayName` as anything but a string or `null`, `curatorsReachStagedRecords` as anything but
+ * `true` or `false`, `null` included, or `fields` as anything but an object whose values are each a
+ * string or `null`. A member other than these five, `externalId` included, is then
  * refused 422 `memberNotSettable`. The rules registration applies are judged last, each refused 422,
  * in registration's order: a display name `null`, blank once trimmed, or longer than 256 characters
  * once normalized to NFC; a description longer than 4096 characters once normalized to NFC; and an
@@ -80,6 +93,7 @@ export const readResourceUpdate = (
 		return refused(RESOURCE_PROBLEMS.memberNotSettable);
 	}
 	const accessLevel = textOf(sent, 'accessLevel');
+	const curatorsReachStagedRecords = curatorsReachOf(sent);
 	const description = textOf(sent, 'description');
 	const displayName = textOf(sent, 'displayName');
 	const fields = fieldsOf(sent);
@@ -96,6 +110,7 @@ export const readResourceUpdate = (
 	return {
 		input: {
 			...(level === undefined ? {} : { accessLevel: level }),
+			...(curatorsReachStagedRecords === undefined ? {} : { curatorsReachStagedRecords }),
 			...(description === undefined ? {} : { description }),
 			...(displayName === undefined || displayName === null ? {} : { displayName }),
 			...(fields === undefined ? {} : { fields }),

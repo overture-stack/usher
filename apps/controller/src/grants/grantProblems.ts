@@ -62,7 +62,7 @@ export const GRANT_PROBLEMS = Object.freeze({
 		'categoryRequired',
 		422,
 		'Category required',
-		"A grant of a data-plane role names the record category it applies to in category; only a submitter's grant may leave it out.",
+		"A grant of a data-plane role names the record category it applies to in categories; only a submitter's grant may leave it out.",
 	),
 	controlPlaneSelfGrant: problem(
 		'controlPlaneSelfGrant',
@@ -230,11 +230,23 @@ export const GRANT_PROBLEMS = Object.freeze({
 		'Own grant extended or widened',
 		'Only an owner of the resource extends or widens a grant they hold. End it earlier, narrow its role, or ask for a self-grant instead.',
 	),
+	stagedRecordsCuratorOnly: problem(
+		'stagedRecordsCuratorOnly',
+		422,
+		'Staged records are for curators',
+		'A grant naming global.unmarked, the staged records, is for the curator role on a resource allowing it.',
+	),
 	submitterCategoryNotOffered: problem(
 		'categoryNotOffered',
 		422,
 		'Submitter category not offered',
-		"The grant names no category, and the instance's submitter category is not one the store holds: name the category in category.",
+		"The grant names no category, and the instance's submitter category is not one the store holds: name the category in categories.",
+	),
+	submitterCategoryUnset: problem(
+		'submitterCategoryUnset',
+		422,
+		'Submitter category not set',
+		'The grant names no category, and the instance sets no submitter category: name it in categories.',
 	),
 	unknownDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is accept or decline.'),
 	unknownRequestDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is grant or decline.'),

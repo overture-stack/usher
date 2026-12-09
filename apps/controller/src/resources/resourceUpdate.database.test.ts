@@ -34,11 +34,21 @@ import {
 	resourcesFixture,
 	STUDY_A1,
 } from '../../testing/fixtures/resources.js';
+import { committedQuery, selectRows } from '../../testing/fixtures/database.js';
 import { withHarness } from '../../testing/harness/harness.js';
-import { highestPosition, inTurn, noticesAfter, policySnapshot } from '../../testing/harness/policy.js';
+import {
+	highestPosition,
+	inTurn,
+	noticesAfter,
+	policySnapshot,
+	POLICY_TABLES,
+	qualified,
+} from '../../testing/harness/policy.js';
 import { eventually } from '../../testing/harness/waiting.js';
 
 const { resourceDetailsUpdate } = AUDIT_EVENT_TYPES;
+
+const { resources } = POLICY_TABLES;
 
 // The shared fixture with Ana, STUDY-A1's owner, also an accepted owner of STUDY-R1 (registered), and Cy
 // holding a pending owner grant on it that they have not accepted, so they are no counted owner.
@@ -71,9 +81,36 @@ const changeOf = ({ data }: { data: Readonly<Record<string, unknown>> }): Readon
 	...(Object.hasOwn(data, 'accessLevelAfter') ? { accessLevelAfter: data['accessLevelAfter'] } : {}),
 	...(Object.hasOwn(data, 'accessLevelBefore') ? { accessLevelBefore: data['accessLevelBefore'] } : {}),
 	changed: data['changed'],
+	...(Object.hasOwn(data, 'curatorsReachStagedRecordsAfter')
+		? { curatorsReachStagedRecordsAfter: data['curatorsReachStagedRecordsAfter'] }
+		: {}),
+	...(Object.hasOwn(data, 'curatorsReachStagedRecordsBefore')
+		? { curatorsReachStagedRecordsBefore: data['curatorsReachStagedRecordsBefore'] }
+		: {}),
 	resourceId: data['resourceId'],
 	result: data['result'],
 });
+
+// Sets whether a resource's curators reach its staged records at the database, as a change made by the
+// system, since no operation turns it on.
+const setCuratorsReach = async (client: pg.ClientBase, externalId: string, reach: boolean): Promise<void> => {
+	await committedQuery(
+		client,
+		`UPDATE ${qualified(resources)} SET ${resources.columns.curatorsReachStagedRecords} = $1 WHERE ${resources.columns.externalId} = $2`,
+		[reach, externalId],
+	);
+};
+
+// What the database holds of whether each resource's curators reach its staged records, by externalId.
+const storedCuratorsReach = async (client: pg.ClientBase): Promise<Readonly<Record<string, boolean>>> =>
+	Object.fromEntries(
+		(
+			await selectRows<{ externalId: string; reach: boolean }>(
+				client,
+				`SELECT ${resources.columns.externalId} AS "externalId", ${resources.columns.curatorsReachStagedRecords} AS reach FROM ${qualified(resources)}`,
+			)
+		).map(({ externalId, reach }) => [externalId, reach]),
+	);
 
 const callerOf = (harness: Parameters<typeof personCaller>[0], person: Person): Promise<AdminCaller> =>
 	personCaller(harness, person);
@@ -379,6 +416,156 @@ suite("updating a resource's details", () => {
 				callers.flatMap(() =>
 					widenings.map(([externalId]) => ['warning', externalId, 'wideningNeedsConfirmation', 'denied']),
 				),
+			);
+		});
+	});
+
+	test('refuses turning on whether the curators reach the staged records, by an administrator and by an owner, 403 wideningNeedsConfirmation, writing nothing and recording the refusal', async () => {
+		await withHarness(harnessOptions, async (harness) => {
+			const { migration } = harness.clients;
+			const callers = [await administratorCaller(harness), await callerOf(harness, CAST.owner)];
+			const snapshot = await policySnapshot(migration);
+			const stored = await storedCuratorsReach(migration);
+			const start = await highestPosition(migration);
+
+			const refused = await inTurn(callers, (caller) =>
+				updateResource(caller, RESOURCES.r1, { curatorsReachStagedRecords: true }),
+			);
+			const events = await detailsEvents(migration);
+
+			refused.forEach((answer, caller) =>
+				assertForbidden(answer, `caller ${caller}`, PROBLEMS.wideningNeedsConfirmation.code),
+			);
+			assert.deepEqual(await policySnapshot(migration), snapshot);
+			assert.deepEqual(await storedCuratorsReach(migration), stored);
+			assert.equal(stored[RESOURCES.r1], false);
+			assert.deepEqual(await noticesAfter(migration, start), []);
+			assert.deepEqual(
+				events.map(({ data, severity }) => [severity, data['resourceId'], data['reason'], data['result']]),
+				callers.map(() => ['warning', RESOURCES.r1, 'wideningNeedsConfirmation', 'denied']),
+			);
+		});
+	});
+
+	test('turns off whether the curators reach the staged records, answering 200 with it off, recording resource.detailsUpdate at critical with its value before and after, and writing one baseline notice', async () => {
+		await withHarness(harnessOptions, async (harness) => {
+			const { migration } = harness.clients;
+			const administrator = await administratorCaller(harness);
+			await setCuratorsReach(migration, RESOURCES.r1, true);
+			const before = await readResourceView(administrator, RESOURCES.r1);
+			const start = await highestPosition(migration);
+
+			const answer = await updateResource(administrator, RESOURCES.r1, { curatorsReachStagedRecords: false });
+			const after = await readResourceView(administrator, RESOURCES.r1);
+			const events = await detailsEvents(migration);
+			const notices = await noticesAfter(migration, start);
+
+			assertSucceeded(answer, 'turning it off on STUDY-R1');
+			assert.equal(answer.status, 200);
+			assert.equal(before.curatorsReachStagedRecords, true);
+			assert.equal(after.curatorsReachStagedRecords, false);
+			assert.deepEqual(answer.body, (await readResource(administrator, RESOURCES.r1)).body);
+			assert.equal(events.length, 1);
+			assert.equal(events[0]?.severity, 'critical');
+			assert.deepEqual(events[0] === undefined ? undefined : changeOf(events[0]), {
+				changed: ['curatorsReachStagedRecords'],
+				curatorsReachStagedRecordsAfter: false,
+				curatorsReachStagedRecordsBefore: true,
+				resourceId: RESOURCES.r1,
+				result: 'succeeded',
+			});
+			assert.deepEqual(
+				notices.map(({ kind }) => kind),
+				['baseline'],
+			);
+		});
+	});
+
+	test('lets an owner turn off whether the curators reach the staged records, and names it among the members changed beside a detail', async () => {
+		await withHarness(harnessOptions, async (harness) => {
+			const { migration } = harness.clients;
+			const owner = await callerOf(harness, CAST.owner);
+			await setCuratorsReach(migration, RESOURCES.r1, true);
+
+			const answer = await updateResource(owner, RESOURCES.r1, {
+				curatorsReachStagedRecords: false,
+				description: NEW_DESCRIPTION,
+			});
+			const [event] = await detailsEvents(migration);
+
+			assertSucceeded(answer, "Ana's update of STUDY-R1");
+			assert.equal(event?.severity, 'critical');
+			assert.deepEqual(event === undefined ? undefined : changeOf(event), {
+				changed: ['curatorsReachStagedRecords', 'description'],
+				curatorsReachStagedRecordsAfter: false,
+				curatorsReachStagedRecordsBefore: true,
+				resourceId: RESOURCES.r1,
+				result: 'succeeded',
+			});
+		});
+	});
+
+	test('changes nothing, records nothing and answers 200 for whether the curators reach the staged records sent as the value held, off or on', async () => {
+		await withHarness(harnessOptions, async (harness) => {
+			const { migration } = harness.clients;
+			const administrator = await administratorCaller(harness);
+			await setCuratorsReach(migration, RESOURCES.r1, true);
+			const before = await readResourceView(administrator, RESOURCES.r1);
+			const snapshot = await policySnapshot(migration);
+			const stored = await storedCuratorsReach(migration);
+			const start = await highestPosition(migration);
+			const eventsBefore = (await auditRows(migration)).length;
+
+			const answers = await inTurn(
+				[
+					[RESOURCES.a1, false],
+					[RESOURCES.r1, true],
+				] as const,
+				([externalId, curatorsReachStagedRecords]) =>
+					updateResource(administrator, externalId, { curatorsReachStagedRecords }),
+			);
+
+			answers.forEach((answer, index) => {
+				assertSucceeded(answer, `patch ${index}`);
+				assert.equal(answer.status, 200);
+			});
+			assert.deepEqual(await policySnapshot(migration), snapshot);
+			assert.deepEqual(await storedCuratorsReach(migration), stored);
+			assert.deepEqual(await noticesAfter(migration, start), []);
+			assert.equal((await auditRows(migration)).length, eventsBefore);
+			assert.equal((await readResourceView(administrator, RESOURCES.r1)).updatedAt, before.updatedAt);
+		});
+	});
+
+	test('refuses whole a request carrying a widening whatever else it narrows, writing nothing', async () => {
+		await withHarness(harnessOptions, async (harness) => {
+			const { migration } = harness.clients;
+			const administrator = await administratorCaller(harness);
+			await setCuratorsReach(migration, RESOURCES.r1, true);
+			const snapshot = await policySnapshot(migration);
+			const stored = await storedCuratorsReach(migration);
+			const start = await highestPosition(migration);
+			// STUDY-R1 holds the setting on: widening its access level while turning the setting off. STUDY-O1
+			// holds it off: narrowing its access level while turning the setting on.
+			const updates: readonly (readonly [string, ResourceUpdate])[] = [
+				[RESOURCES.r1, { accessLevel: 'open', curatorsReachStagedRecords: false }],
+				[RESOURCES.o1, { accessLevel: 'grant', curatorsReachStagedRecords: true }],
+			];
+
+			const refused = await inTurn(updates, ([externalId, update]) =>
+				updateResource(administrator, externalId, { ...update, description: NEW_DESCRIPTION }),
+			);
+			const events = await detailsEvents(migration);
+
+			refused.forEach((answer, index) =>
+				assertForbidden(answer, `update ${index}`, PROBLEMS.wideningNeedsConfirmation.code),
+			);
+			assert.deepEqual(await policySnapshot(migration), snapshot);
+			assert.deepEqual(await storedCuratorsReach(migration), stored);
+			assert.deepEqual(await noticesAfter(migration, start), []);
+			assert.deepEqual(
+				events.map(({ data, severity }) => [severity, data['reason'], data['result']]),
+				updates.map(() => ['warning', 'wideningNeedsConfirmation', 'denied']),
 			);
 		});
 	});

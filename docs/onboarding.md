@@ -40,15 +40,15 @@ The answers to the two questions define everything downstream. Beyond the single
 
 Usher exists so that the second question is decided in one place rather than worked out separately inside each application. The answers differ by application; the authority that produces them does not.
 
-## Three tiers of access
+## Three levels of access
 
-Usher's mental model builds in layers, and the first is how a person comes to hold a grant at all. A grant is Usher's record that one person may do certain things with certain records: it names a dataset, one category of that dataset's records, the role held there, and when it expires. There are three routes, each asking more of them than the last.
+Usher's mental model builds in layers, and the first is how a person comes to hold a grant at all. A grant is Usher's record that one person may do certain things with certain records: it names a dataset, one category of that dataset's records, the role held there, and when it expires. Whoever manages a dataset places each of its records at one of three levels, and each level asks more of a person than the last.
 
-**Open.** No sign-in required. Publicly available data: summary counts, published datasets, anything carrying no privacy risk. Even when nobody has signed in, the ushered application still asks Usher what an anonymous visitor may reach, and Usher still answers and records that it answered. So open access is governed by the same machinery as everything else. Usher never sees the search itself or the data that comes back, so what is recorded is that an answer was given, not what anyone looked for.
+**Anyone.** No sign-in required. Publicly available data: summary counts, published datasets, anything carrying no privacy risk. Even when nobody has signed in, the ushered application still asks Usher what an anonymous visitor may reach, and Usher still answers and records that it answered. So access at this level is governed by the same machinery as everything else. Usher never sees the search itself or the data that comes back, so what is recorded is that an answer was given, not what anyone looked for.
 
-**Registered.** Anyone who signs in reaches this tier. This tier suits data where accountability matters but a full approval process would be disproportionate.
+**Signed in.** Anyone who signs in reaches records at this level. This level suits data where accountability matters but a full approval process would be disproportionate.
 
-**Controlled.** Being registered is no longer enough at this tier, and on larger platforms an access committee may review researcher applications first. Access is granted dataset by dataset, deliberately by the dataset's owner.
+**Reviewed.** Signing in is not enough at this level, and on larger platforms an access committee may review researcher applications first. Access is granted dataset by dataset, deliberately by the dataset's owner.
 
 What exactly a grant covers within a dataset is the next layer of the mental model. The next section is also where the system's own word for a dataset arrives.
 
@@ -69,13 +69,15 @@ Furthermore, different resources don't require separate "physical" containers. T
 
 Usher ships no fixed list of categories: each platform defines the ones its own data needs, so a platform holding patient records might name one "controlled", while one holding community-contributed data might name another "community-governed". A condition reads what the records state about themselves, such as where or when they were collected or what consent covers them, never a field that simply says who may see them. A category applies to every dataset whose records match its condition, so no dataset has to list it. Matching one puts those records behind a grant: they go to nobody without a grant naming that category.
 
-The tier names reappear here, and that is not mere coincidence: every resource has one more category, "unmarked", for the records not marked by any other category, and its unmarked records sit at one of the three tiers. At Open, everyone reaches them; at Registered, anyone signed in; at Controlled, only someone deliberately granted access to them. Records marked by a category such as "controlled" are reachable only by people holding a grant on that category, whichever tier the resource's unmarked records sit at.
+The levels reappear here as categories, and that is not mere coincidence. The platform defines one category for records placed at the anyone level and another for records placed at the signed-in level, and "controlled" is an example of the third, a category reached by a grant. Records marked by a category such as "controlled" are reachable only by people holding a grant on that category.
+
+Every resource has one more category, "unmarked", for the records placed at no level. These are staged records. A blank or unrecognized value places a record at no level, so a mistake in the data hides a record and never exposes it. Nobody reaches staged records except the dataset's owners, who review them before they are released, and its curators where the owners have allowed it. Usher gives submitters no default level: the submission system asks for each record's level before sending the record, and staging is Usher's own fallback, which no application names.
 
 **A grant reaches a record only when the record matches both its resource and its category.** Take a grant naming HEART_STUDY and the category in the example above. It reaches a record whose "study_id" is HEART_STUDY and whose "access_level" is restricted. A restricted record from another study fails the first check, and an unrestricted HEART_STUDY record fails the second. That is the entire mechanism, and everything below follows from it.
 
 Pairing resource and category prevents two kinds of leak. Naming only the resource would carry everything in it regardless of sensitivity, so a single grant would hand over a community's contributed records along with the clinical ones. Naming only the category would reach across the whole platform: a grant for controlled data in one study would hand over the controlled data in every other study, including those whose own grant was never sought.
 
-To illustrate this better, here are one researcher's grants across four of the resources on an imaginary platform. Grants are held per resource, so each row is its own list rather than a slice of one platform-wide set. The researcher holds the <b>controlled</b> grant for both the heart study and the reef archive. They also hold the <b>open</b> grant on the unmarked records of all four resources, which is why that one appears in every row.
+To illustrate this better, here are one researcher's grants across four of the resources on an imaginary platform. Grants are held per resource, so each row is its own list rather than a slice of one platform-wide set. The researcher is signed in, so the platform's grant rules give them the <b>anyone</b> and <b>signed in</b> categories on all four resources, none of which has the by-grant base tier described below. That is why those two appear in every row. The researcher also holds the <b>controlled</b> grant for both the heart study and the reef archive. None of the four holds staged records.
 
 <div class="scroller">
     <table>
@@ -84,29 +86,29 @@ To illustrate this better, here are one researcher's grants across four of the r
         <tr><th scope="col">Resource</th><th scope="col">Categories carried by its records</th><th scope="col">Grants they hold</th><th scope="col">What they reach</th></tr>
       </thead>
       <tbody>
-        <tr><td><b>HEART_STUDY</b></td><td>unmarked, controlled</td><td>open, controlled</td><td class="o">All of it</td></tr>
-        <tr><td><b>LUNG_COHORT</b></td><td>unmarked</td><td>open</td><td class="o">All of it</td></tr>
-        <tr><td><b>REEF_ARCHIVE</b></td><td>unmarked, controlled, community-governed</td><td>open, controlled</td><td>Its unmarked and controlled records, and none of its community-governed ones</td></tr>
-        <tr><td><b>BRAIN_ATLAS</b></td><td>unmarked, controlled</td><td>open</td><td>Its unmarked records only</td></tr>
+        <tr><td><b>HEART_STUDY</b></td><td>anyone, signed in, controlled</td><td>anyone, signed in, controlled</td><td class="o">All of it</td></tr>
+        <tr><td><b>LUNG_COHORT</b></td><td>anyone, signed in</td><td>anyone, signed in</td><td class="o">All of it</td></tr>
+        <tr><td><b>REEF_ARCHIVE</b></td><td>anyone, signed in, controlled, community-governed</td><td>anyone, signed in, controlled</td><td>Its anyone, signed-in and controlled records, and none of its community-governed ones</td></tr>
+        <tr><td><b>BRAIN_ATLAS</b></td><td>anyone, signed in, controlled</td><td>anyone, signed in</td><td>Its anyone and signed-in records only</td></tr>
       </tbody>
     </table>
   </div>
 
 ### How categories behave
 
-The rule behind the "What they reach" column is one line: a grant reaches the records in that resource carrying that category, and nothing else. The lung cohort holds only unmarked records, so the open grant reaches all of it. The reef archive's community-governed records stay out of reach, since this researcher holds no grant for them.
+The rule behind the "What they reach" column is one line: a grant reaches the records in that resource carrying that category, and nothing else. The lung cohort holds only records placed at the anyone and signed-in levels, so this researcher's grants there reach all of it. The reef archive's community-governed records stay out of reach, since this researcher holds no grant for them.
 
-**A category names a condition satisfied by its records, and a grant reaches the records matching it.** For instance, a resource holding both unmarked and controlled records at the Open tier serves its unmarked records to anyone and its controlled records only to someone granted "controlled". The brain atlas shows how a grant falls short instead, since a category held in one resource counts for nothing in another.
+**A category names a condition satisfied by its records, and a grant reaches the records matching it.** For instance, a resource with the open base tier, holding records placed at the anyone level and records placed at the controlled level, serves the first to anyone and the second only to someone granted "controlled". The brain atlas shows how a grant falls short instead, since a category held in one resource counts for nothing in another.
 
-**Where a record belongs to two categories, both grants are needed.** A record that is both "controlled" and "Indigenous" is reachable only by someone holding both grants. If either one were enough, a controlled grant alone would reach Indigenous data without its custodian's approval. A record belongs to every category whose condition it matches, so it may belong to several, or to none.
+**Where a record belongs to two categories, both grants are needed.** A record that is both "controlled" and "Indigenous" is reachable only by someone holding both grants. If either one were enough, a controlled grant alone would reach Indigenous data without its custodian's approval. A record belongs to every category whose condition it matches, so it may belong to several, or to none, and a record placed at no level is staged.
 
-**The one category that works differently is "unmarked", and it includes all records not covered by any other category.** Every other category is defined by a condition on the records: one selecting controlled records, or records contributed by a community. "unmarked" is defined by what is left over, which is why a resource with nothing else categorized is unmarked in full, and why no resource needs to list it.
+**The one category that works differently is "unmarked", and it holds the staged records.** Every other category is defined by a condition on the records: one selecting controlled records, or records contributed by a community. "unmarked" is defined by what is left over, the records placed at no level, which is why a resource with no level defined is unmarked in full, and why no resource needs to list it.
 
-**At the Open tier, everyone holds the open grant.** It is the one grant held without asking, signed in or not, and it reaches a resource's unmarked records. At the Registered tier, anyone signed in holds it instead. At the Controlled tier, nobody holds it until someone is deliberately granted it. That is how records not marked by any category stay reachable even when they are not open.
+**The platform's grant rules give out the first two levels.** Its baseline rule gives everyone the anyone category, signed in or not, and its signed-in rule gives anyone signed in both the anyone and signed-in categories. Nobody holds either by asking. By default the rules give nothing, so a new platform shares nothing until it defines those two categories and writes its rules. The reviewed level has no rule: nobody holds its category until someone is deliberately granted it. A record placed at two levels is held to the stricter, so a record at both the anyone level and the controlled level is reachable only by holders of the controlled grant.
 
-**A new resource starts at the tier its registration names.** A resource registered at Controlled has records reachable by nobody until someone is granted that access.
+**A resource's base tier caps what its levels reach.** Its registration names the base tier: open, registered or by grant. At the open base tier, the anyone level reaches everyone and the signed-in level reaches anyone signed in. At the registered base tier, both levels reach anyone signed in. At the by-grant base tier, no grant rule reaches anything, so the records are reachable by nobody until someone is granted that access. A resource closed in this way stays closed, whatever level its records are placed at.
 
-Grants are also what let two people differ on one resource: both may hold its open grant while one may only read those records and the other may change them as well.
+Grants are also what let two people differ on one resource: both may hold the grant on its signed-in level while one may only read those records and the other may change them as well.
 
 ## Who holds what
 
@@ -120,7 +122,7 @@ Four kinds of participant hold or govern access. They run from the narrowest to 
       </thead>
       <tbody>
         <tr><td><b>Viewer</b></td><td>The categories of a dataset they have been granted</td><td>Yes, as far as their grants cover</td></tr>
-        <tr><td><b>Owner</b></td><td>One dataset, and may grant and revoke access to others within it</td><td>Usually yes in practice, because an owner is usually also a viewer</td></tr>
+        <tr><td><b>Owner</b></td><td>One dataset, and may grant and revoke access to others within it</td><td>Staged records, always. Others usually, because an owner is usually also a viewer</td></tr>
         <tr><td><b>Administrator</b></td><td>The whole platform: registering "resources", granting the submitter and owner roles, revoking any grant, revoking a person outright, signing out everyone</td><td>No. Reaching it takes a self-grant that an owner of the dataset or another administrator decides, unless the administrator owns the dataset or nobody else could decide, and it is recorded like any other grant</td></tr>
       </tbody>
     </table>
@@ -152,9 +154,9 @@ Six things can be done with the records of a dataset. They are listed here from 
 
 **Submitter is the one row that is not a point on the run.** Someone contributing data may create records and correct them, and that gives them no ability to read what is already there. Reading their own submissions back is a separate grant, deliberately, so that contributing data and seeing data are decided independently.
 
-**Authority over who may read something is never itself permission to read it, and that is deliberate rather than an oversight.** It holds for owner and administrator, the two roles that govern access. A platform administrator cannot quietly look at data just because they manage the system that governs access to it. And owning a dataset says who may reach it, not that the owner may. Owners usually can, because whoever owns a dataset is usually also one of the people working with it. That reach comes from what they were separately given, not from owning it. What an administrator holds by default is the account list, everyone's grants, and the log of every such decision. Reaching the data itself takes a deliberate act: asking for a grant of it to themselves. An owner of the dataset or another administrator decides that request, never the administrator who asked, and both the request and the decision are recorded like any other grant.
+**Authority over who may read something is never itself permission to read it, and that is deliberate rather than an oversight.** It holds for owner and administrator, the two roles that govern access. A platform administrator cannot quietly look at data just because they manage the system that governs access to it. And owning a dataset says who may reach it, not that the owner may. Owners usually can, because whoever owns a dataset is usually also one of the people working with it. That reach comes from what they were separately given, not from owning it. The one exception is staged records: an owner reaches those by owning the dataset, because reviewing records before they are released is the owner's work. What an administrator holds by default is the account list, everyone's grants, and the log of every such decision. Reaching the data itself takes a deliberate act: asking for a grant of it to themselves. An owner of the dataset or another administrator decides that request, never the administrator who asked, and both the request and the decision are recorded like any other grant.
 
-**An administrator cannot read data without a grant either.** Nothing is reachable unless a dataset is published as open or someone has been granted it by name. That applies to a platform administrator exactly as it applies to everyone else. An administrator who needs to see data asks for a grant of it to themselves, and once decided that grant is recorded, visible and revocable like any other.
+**An administrator cannot read data without a grant either.** Nothing is reachable unless its records are placed at a level reaching everyone or someone has been granted its category by name. That applies to a platform administrator exactly as it applies to everyone else. An administrator who needs to see data asks for a grant of it to themselves, and once decided that grant is recorded, visible and revocable like any other.
 
 **An owner's authority covers one dataset.** Categories are defined once for the whole platform, not inside each dataset: "controlled" in one study and "controlled" in another are the same category.
 
@@ -164,7 +166,7 @@ This flags and does not block. Refusing them would overrule a holder entitled to
 
 ## How a decision reaches the data
 
-Everything above is what gets decided: the tiers, the participants, and the datasets and categories named in a grant. What follows is how a decision made from those reaches the data, and what it looks like on the way.
+Everything above is what gets decided: the levels, the participants, and the datasets and categories named in a grant. What follows is how a decision made from those reaches the data, and what it looks like on the way.
 
 Two different things happen, in two different places, and the whole design rests on keeping them apart. Usher keeps every rule about what each person is allowed to see or do, and those rules live nowhere else. Together, those rules are the **policy**. Applying the policy to one particular request is **enforcement**, and that happens somewhere else entirely: inside each application, in a small part of Usher that runs there, whenever someone asks for something. Everywhere else, this document says "Usher" for its central service.
 
@@ -193,10 +195,10 @@ Here is the Usher token for the same researcher, issued to the search service:
   <span class="k">"exp"</span>:         1718611500,              <span class="c">// when this token stops being honoured</span>
   <span class="k">"generatedAt"</span>: 1718611200,              <span class="c">// when the permissions were last computed</span>
   <span class="k">"permissions"</span>: <span class="c">{</span>                          <span class="c">// keyed by resource identifier</span>
-    <span class="k">"HEART_STUDY"</span>:  { "unmarked": {"record": ["view"]}, "controlled": {"record": ["view"]} },
-    <span class="k">"LUNG_COHORT"</span>:  { "unmarked": {"record": ["view", "update"]} },
-    <span class="k">"REEF_ARCHIVE"</span>: { "unmarked": {"record": ["view"]}, "controlled": {"record": ["view"]} },
-    <span class="k">"BRAIN_ATLAS"</span>:  { "unmarked": {"record": ["view"]} }
+    <span class="k">"HEART_STUDY"</span>:  { "anyone": {"record": ["view"]}, "signed_in": {"record": ["view"]}, "controlled": {"record": ["view"]} },
+    <span class="k">"LUNG_COHORT"</span>:  { "anyone": {"record": ["view"]}, "signed_in": {"record": ["view", "update"]} },
+    <span class="k">"REEF_ARCHIVE"</span>: { "anyone": {"record": ["view"]}, "signed_in": {"record": ["view"]}, "controlled": {"record": ["view"]} },
+    <span class="k">"BRAIN_ATLAS"</span>:  { "anyone": {"record": ["view"]}, "signed_in": {"record": ["view"]} }
   <span class="c">}</span>                       <span class="c">// each category, and what may be done there</span>
 <span class="c">}</span></pre>
 
@@ -204,7 +206,7 @@ The names in capitals are invented for these examples. They are dataset identifi
 
 What a platform may treat as a dataset is deliberately open, and the vocabulary section at the end covers it under <b>Resource</b>. Registering one is an administrative action, taken through the Management API, and its mechanics sit outside this document.
 
-<b>sub</b>, <b>iss</b>, <b>aud</b> and <b>exp</b> are standard JWT claims, defined by the same specification every OIDC system uses, so most of this object is not Usher's invention. <b>generatedAt</b> and <b>permissions</b> are, and are the two this document explains. A real token carries more. One member, <b>iat</b>, is the time it was issued. Another names which version of this format it is written in, so that a later version can add something an older application must be told about rather than allowed to ignore. Three more list every dataset served by the application and every category defined, held or not, so the application can check it knows how to recognize each category and withhold any record of a served dataset in which the person holds nothing. Each category's name in a real token begins with its scope, <b>global.</b> for a category defined for the whole platform, so "unmarked" appears as <b>global.unmarked</b>. The lists are never shown to anyone. Each part below earns its place:
+<b>sub</b>, <b>iss</b>, <b>aud</b> and <b>exp</b> are standard JWT claims, defined by the same specification every OIDC system uses, so most of this object is not Usher's invention. <b>generatedAt</b> and <b>permissions</b> are, and are the two this document explains. A real token carries more. One member, <b>iat</b>, is the time it was issued. Another names which version of this format it is written in, so that a later version can add something an older application must be told about rather than allowed to ignore. Three more list every dataset served by the application and every category defined, held or not, so the application can check it knows how to recognize each category and withhold any record of a served dataset in which the person holds nothing. Each category's name in a real token begins with its scope, <b>global.</b> for a category defined for the whole platform, so "anyone" appears as <b>global.anyone</b>. Each platform chooses the names of its anyone and signed-in categories, and these two are examples. The lists are never shown to anyone. Each part below earns its place:
 
 <div class="scroller">
     <table>
@@ -226,7 +228,7 @@ What a platform may treat as a dataset is deliberately open, and the vocabulary 
         <tr><td><b>servedResources</b></td><td>Every dataset served by the application, held or not, so a record of a served dataset in which the person holds nothing is withheld.</td></tr>
         <tr><td colspan="2"><b>Inside each grant entry, one per dataset:</b></td></tr>
         <tr><td><b>the dataset name</b></td><td>The platform's identifier for the dataset this entry is about, as described above. <b>HEART_STUDY</b> and <b>LUNG_COHORT</b> here.</td></tr>
-        <tr><td><b>the grants held</b></td><td>One entry per category of that dataset held by this person, each naming what they may do with the records carrying it. The word <b>record</b> sits between the category and the list and every entry says it, because a grant covers whole records. A dataset appears here as soon as any one of its categories has been approved, so this list is what was cleared rather than everything the dataset holds: the records served from it are the ones covered by these categories, and the rest stay out of the answer. The open grant appears here as a grant on "unmarked", alongside the rest, being a grant like any other. Grants are per dataset, so clearing a category in one study counts for nothing in another. Neither ownership nor a custodian's authority appears in this list: both are powers over how access is managed, exercised against Usher itself rather than against the data, so nothing that enforces a query has any use for them.</td></tr>
+        <tr><td><b>the grants held</b></td><td>One entry per category of that dataset held by this person, each naming what they may do with the records carrying it. The word <b>record</b> sits between the category and the list and every entry says it, because a grant covers whole records. A dataset appears here as soon as any one of its categories has been approved, so this list is what was cleared rather than everything the dataset holds: the records served from it are the ones covered by these categories, and the rest stay out of the answer. The two categories the grant rules give appear here, as "anyone" and "signed_in" in this example, alongside the rest, being grants like any other. A dataset's owners also see "unmarked" here, for its staged records, and so do its curators where the dataset allows it. Grants are per dataset, so clearing a category in one study counts for nothing in another. Neither ownership nor a custodian's authority appears in this list as such: both are powers over how access is managed, exercised against Usher itself rather than against the data, so nothing that enforces a query has any use for them. The "unmarked" entry is the one effect of ownership that does appear, since staged records are data.</td></tr>
       </tbody>
     </table>
   </div>
@@ -243,7 +245,7 @@ A token with **no grants at all** means the person may reach nothing, and it is 
 
 The policy records what each person has been given, never what they have been denied. No entry means no access, every time, with no inherited default and no separate list of exceptions to maintain alongside the list of grants.
 
-For governance, the complete answer to what someone can reach is the set of grants on record. Nothing is implied, so an audit is a matter of reading a list rather than inferring from one.
+For governance, the complete answer to what someone can reach is the set of grants on record together with the platform's grant rules. Nothing is implied, so an audit is a matter of reading a list rather than inferring from one.
 
 ### Mistakes should hide data, not expose it
 
@@ -356,7 +358,13 @@ None of this is needed to follow the document. It is here so the vocabulary is n
     <dt>Resource</dt>
     <dd>Usher's neutral word for a dataset, and the word engineers on this project use. A field and a value: every record holding that value in that field is one resource. Deliberately generic, so the model does not assume anyone's vocabulary, since one platform calls it a study and another a cohort or a project.</dd>
     <dt>Category</dt>
-    <dd>One kind of approval a dataset's records can require, named by the platform that defines it, such as controlled or community-governed. Every category is defined for the whole platform. Defined by a condition over the records' own fields, of which a field and a value is the simplest: a resource's field says which records belong together, a category's condition says which of them need an approval, and a record may belong to several categories. Reaching those particular records means holding an approval naming that category on that dataset; the dataset's other records answer to whichever category they carry instead. Every dataset also has "unmarked", for the records not marked by any other category, and its tier decides who reaches them. Which condition defines a category is configuration, not something Usher decides.</dd>
+    <dd>One kind of approval a dataset's records can require, named by the platform that defines it, such as controlled or community-governed. Every category is defined for the whole platform. Defined by a condition over the records' own fields, of which a field and a value is the simplest: a resource's field says which records belong together, a category's condition says which of them need an approval, and a record may belong to several categories. Reaching those particular records means holding an approval naming that category on that dataset; the dataset's other records answer to whichever category they carry instead. Every dataset also has "unmarked", which holds its staged records. Which condition defines a category is configuration, not something Usher decides.</dd>
+    <dt>Level</dt>
+    <dd>Who may reach a record, as whoever manages the dataset places it: anyone, anyone signed in, or only those whose access was reviewed. Each level is a category. The platform defines the first two and its grant rules give them out, and the third is a category reached by a grant. A record placed at two levels is held to the stricter.</dd>
+    <dt>Staged records</dt>
+    <dd>Records placed at no level, because their value is blank or unrecognized or their dataset defines no level. Nobody reaches them except the dataset's owners, and its curators where the owners have allowed it. A mistake in the data hides a record this way and never exposes it.</dd>
+    <dt>Base tier</dt>
+    <dd>The widest reach a dataset's records can have: everyone (open), anyone signed in (registered), or only the holders of a grant on it (by grant). Named when the dataset is registered.</dd>
     <dt>Adapter, or Bridge</dt>
     <dd>The small component inside each application that fetches Usher's answer and applies it before a query runs. Where enforcement actually happens. This document treats it as one thing; engineers split it in two, the Bridge, a shared library that fetches and reads Usher's answer the same way in every application, and the adapter, written for each application, which applies that answer to that application's own queries.</dd>
     <dt>Platform</dt>

@@ -88,10 +88,17 @@ export const UNKNOWN_STUDY = 'STUDY-ZZ';
 export const CONTROLLED = 'global.controlled';
 
 /**
- * The global category the migrations write, and the instance's submitter category by default (the
- * contract's `createGrant`).
+ * The global category the migrations write: the staged records, which only a resource's owners, and its
+ * curators where it allows them, reach. No other grant names it.
  */
 export const UNMARKED = 'global.unmarked';
+
+/**
+ * A global category every harness registers through its grant rules, and the instance's submitter category
+ * in the harness by default (the contract's `createGrant`): the category a test names beside
+ * `global.controlled` for a grant needing a second one.
+ */
+export const ANYONE = 'global.anyone';
 
 /**
  * STUDY-B2's own category, as a grant names it, written at the database (`.dev/design/schema.md`

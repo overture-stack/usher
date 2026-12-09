@@ -259,6 +259,9 @@ export interface Resource {
 	/** The resource's own categories, scoped. */
 	categories: readonly string[];
 
+	/** Whether its curators reach its staged records, `global.unmarked`, through a grant naming that category. */
+	curatorsReachStagedRecords: boolean;
+
 	/** `null` for a resource with no description. */
 	description: string | null;
 
@@ -422,6 +425,7 @@ export const RESOURCE_FIELDS: FieldManifest<Resource> = fieldsOf<Resource>()({
 		'accessLevel',
 		'applications',
 		'categories',
+		'curatorsReachStagedRecords',
 		'description',
 		'displayName',
 		'externalId',

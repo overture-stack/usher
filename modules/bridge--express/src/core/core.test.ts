@@ -47,20 +47,42 @@ const corpus = JSON.parse(
 	readFileSync(new URL('../../../../.dev/design/conformance/principals.json', import.meta.url), 'utf8'),
 ) as { principals: readonly { case: string; payload: unknown }[] };
 
-const payloadFor = (caseNumber: string): PermissionsPayload => {
+/**
+ * A corpus case's payload with each `global.anyone` grant held as `global.unmarked` instead: the
+ * payload of a principal holding staged records, as a resource's owner does, or a curator where the
+ * resource allows it. For a test about how a key renders and serves what is held, not about levels,
+ * which the key it renders declares absent.
+ *
+ * @param caseNumber the corpus case, as `principals.json` numbers it.
+ */
+const unmarkedPayloadFor = (caseNumber: string): PermissionsPayload => {
 	const entry = corpus.principals.find((principal) => principal.case === caseNumber);
 	const result = validatePayload(entry?.payload);
 	assert.ok(result.success, `case ${caseNumber} is a valid payload`);
-	return result.payload;
+
+	return {
+		...result.payload,
+		permissions: Object.fromEntries(
+			Object.entries(result.payload.permissions).map(([resource, entries]) => [
+				resource,
+				Object.fromEntries(
+					Object.entries(entries).map(([category, entry]) => [
+						category === 'global.anyone' ? 'global.unmarked' : category,
+						entry,
+					]),
+				),
+			]),
+		),
+	};
 };
 
 /** A corpus payload stamped with a subject of its own, since the signed-in cases share one. */
 const signedIn = (caseNumber: string, sub: string): PermissionsPayload => ({
-	...payloadFor(caseNumber),
+	...unmarkedPayloadFor(caseNumber),
 	sub,
 });
 
-const ANONYMOUS = payloadFor('02');
+const ANONYMOUS = unmarkedPayloadFor('02');
 const ISSUED_AT_MS = ANONYMOUS.iat * 1000;
 const LIFETIME_MS = (ANONYMOUS.exp - ANONYMOUS.iat) * 1000;
 
@@ -102,7 +124,9 @@ const inCondition = (fieldName: string, value: readonly string[]): CategoryCondi
 const COMMUNITY_GOVERNED = inCondition('data_category', ['community-governed']);
 const CONTROLLED = inCondition('data_category', ['controlled']);
 
+/** A catalogue declaring absent the level categories every corpus payload lists. */
 const catalogue: RecordKeyRegistration = {
+	absentCategories: ['global.anyone', 'global.signed_in'],
 	categories: {
 		global: {
 			'global.community-governed': COMMUNITY_GOVERNED,
@@ -1743,14 +1767,14 @@ suite('createBridgeCoreWithSeams', () => {
 			const second = await accessOf(harness.core, credential);
 
 			assert.deepEqual(first, {
-				artifactCreate: artifactCreateFor(payloadFor('05')),
+				artifactCreate: artifactCreateFor(unmarkedPayloadFor('05')),
 				principal: {
 					credential: 'confirmed',
 					openTierOnly: false,
 					subject: 'subject-ana',
 					suspended: false,
 				},
-				results: resultsFor(payloadFor('05')),
+				results: resultsFor(unmarkedPayloadFor('05')),
 				version: 1,
 			});
 			assert.equal(second, first);
@@ -2125,7 +2149,7 @@ suite('createBridgeCoreWithSeams', () => {
 
 			assert.equal(subjectInForce(forAna.principal), 'subject-ana');
 			assert.equal(subjectInForce(forBen.principal), 'subject-ben');
-			assert.deepEqual(forBen.results, resultsFor(payloadFor('09')));
+			assert.deepEqual(forBen.results, resultsFor(unmarkedPayloadFor('09')));
 			await harness.core.stop();
 		});
 

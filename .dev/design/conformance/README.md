@@ -42,12 +42,12 @@ reduction that keeps the table readable.
 included. The baseline and the signed-in rule grant only a viewer's three record actions, so their
 entries carry no `artifact`:
 
-| Role or rule   | Case table                           | Corpus                                                                     |
-| -------------- | ------------------------------------ | -------------------------------------------------------------------------- |
-| `viewer`       | `view`                               | `count`, `view`, `export`; `artifact.create`                               |
-| `curator`      | `create`, `view`, `update`, `delete` | `count`, `view`, `export`, `create`, `update`, `delete`; `artifact.create` |
-| baseline       | `{unmarked: [view]}`                 | `count`, `view`, `export`                                                  |
-| signed-in rule | `{unmarked: [view]}`                 | `count`, `view`, `export`                                                  |
+| Role or rule   | Case table                            | Corpus                                                                     |
+| -------------- | ------------------------------------- | -------------------------------------------------------------------------- |
+| `viewer`       | `view`                                | `count`, `view`, `export`; `artifact.create`                               |
+| `curator`      | `create`, `view`, `update`, `delete`  | `count`, `view`, `export`, `create`, `update`, `delete`; `artifact.create` |
+| baseline       | `{anyone: [view]}`                    | `count`, `view`, `export`                                                  |
+| signed-in rule | `{anyone: [view], signed_in: [view]}` | `count`, `view`, `export`                                                  |
 
 A fixture claiming to hold real tokens has to hold the real role. The case table's reduction stays
 correct for what it is teaching, and the two should not be reconciled by widening the table, which
@@ -76,12 +76,14 @@ with the corpus reads the label as the registered application's identifier.
     HEART_STUDY    offers   controlled
     LUNG_COHORT    offers   no concrete category
     REEF_ARCHIVE   offers   controlled, community-governed
-    VOID_INDEX     offers   no concrete category; unmarked records by grant
+    VOID_INDEX     offers   no concrete category; by grant
 
-    Every other resource's unmarked records are open.
+    Every other resource is open. anyone and signed_in, the two level
+    categories, are registered beside the concrete ones.
 
-    The baseline is on and grants unmarked -> read (count, view and export)
+    The baseline is on and grants anyone -> read (count, view and export)
     wherever the setting is open, except where a case turns it off.
+    The signed-in rule is off.
     The audience serves all four resources, except where a case says otherwise.
 
 ## The signed-in rule's configuration
@@ -91,15 +93,17 @@ Cases 28 to 35 were computed against a second configuration, and each carries
 
     viewer    count, view, export; artifact create
 
-    OPEN_ATLAS       offers   no concrete category; unmarked records open
-    MEMBERS_ARCHIVE  offers   no concrete category; unmarked records registered
-    SEALED_ARCHIVE   offers   no concrete category; unmarked records by grant
-    HEART_STUDY      offers   controlled; unmarked records open
+    OPEN_ATLAS       offers   no concrete category; open
+    MEMBERS_ARCHIVE  offers   no concrete category; registered
+    SEALED_ARCHIVE   offers   no concrete category; by grant
+    HEART_STUDY      offers   controlled; open
 
-    The baseline is on unless a case turns it off, and grants unmarked -> read
+    anyone and signed_in are registered beside controlled.
+
+    The baseline is on unless a case turns it off, and grants anyone -> read
     (count, view and export) wherever the setting is open. The signed-in rule
-    grants unmarked -> read (count, view and export) to every signed-in
-    principal wherever the setting is registered.
+    grants anyone and signed_in -> read (count, view and export) to every
+    signed-in principal wherever the setting is open or registered.
     The audience serves all four resources.
 
 Two of its cases have no payload and are listed under `omitted`, both refusals: 33 at the exchange,
@@ -109,8 +113,8 @@ exchange before that. Each belongs to those components' tests rather than to a p
 ## What each payload says a resource offers
 
 Every payload's category members are read from the table of its configuration: `globalCategories`
-lists the concrete global categories defined, `controlled` and `community-governed` in the first table
-and `controlled` alone in the signed-in rule's, and `resourceCategories` lists, for each resource
+lists the global categories defined, `anyone`, `signed_in`, `controlled` and `community-governed` in the
+first table, and the same but `community-governed` in the signed-in rule's, and `resourceCategories` lists, for each resource
 named in `permissions`, its own resource categories, which no resource in either table defines.
 `servedResources` lists every resource served by the audience, held or not, in the order its
 configuration's table gives them: HEART_STUDY, LUNG_COHORT, REEF_ARCHIVE and VOID_INDEX in the

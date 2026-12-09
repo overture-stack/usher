@@ -1,3 +1,4 @@
+import { STAGED_RECORDS_CATEGORY } from './grantCategory.js';
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import type { GrantChangeJudgement, GrantChangeQuestion, StoredRole } from './types.js';
 
@@ -31,7 +32,9 @@ const refuse = (problem: Extract<GrantChangeJudgement, { kind: 'refuse' }>['prob
  * Judges a grant's change, in turn: a revoked grant is refused 409 `doesNotHold`, and one a newer
  * grant on its terms replaced 409 `grantReplaced`; a role the instance does not define 422
  * `unknownRole`, and one of the other plane 422 `roleInOtherPlane`, so a data-plane grant keeps its
- * category and a control-plane one the whole resource; an expiry on an owner grant 422
+ * category and a control-plane one the whole resource; a grant naming `global.unmarked`, the staged
+ * records, moved to any role but `curator`, or to `curator` on a resource not letting its curators reach
+ * them, 422 `stagedRecordsCuratorOnly`; an expiry on an owner grant 422
  * `ownerGrantsDoNotExpire`; a self-grant's expiry removed 422 `selfGrantExpiryRequired`, and an end
  * named for it past the longest self-grant life of its request 422 `selfGrantTooLong`; and a
  * counted owner extending or widening a grant they hold 422 `selfGrantExpiryRequired` unless the
@@ -53,6 +56,7 @@ export const judgeGrantChange = ({
 	authority,
 	change,
 	current,
+	curatorsReachStagedRecords,
 	holderIsCaller,
 	maximumSeconds,
 	newRole,
@@ -70,6 +74,13 @@ export const judgeGrantChange = ({
 	const role = newRole ?? current.role;
 	if (role.plane !== current.role.plane) {
 		return refuse(GRANT_PROBLEMS.roleInOtherPlane);
+	}
+	if (
+		current.category === STAGED_RECORDS_CATEGORY &&
+		role.id !== current.role.id &&
+		!(role.name === 'curator' && curatorsReachStagedRecords)
+	) {
+		return refuse(GRANT_PROBLEMS.stagedRecordsCuratorOnly);
 	}
 	const expiresAt = change.expiresAt === undefined ? current.expiresAt : change.expiresAt;
 	if (role.name === 'owner' && expiresAt !== null) {

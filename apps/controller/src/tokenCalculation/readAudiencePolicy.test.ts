@@ -18,6 +18,7 @@ interface Statement {
 const SERVED: readonly ServedResource[] = [
 	{
 		baseTier: 'open',
+		curatorsReachStagedRecords: false,
 		externalId: 'étude « Nord » "A1"',
 		ownCategories: ['local-panel'],
 		retired: false,
@@ -25,6 +26,7 @@ const SERVED: readonly ServedResource[] = [
 	},
 	{
 		baseTier: 'grant',
+		curatorsReachStagedRecords: false,
 		externalId: 'STUDY-D4',
 		ownCategories: [],
 		retired: true,
@@ -37,19 +39,23 @@ const GRANTS: readonly ReachingGrant[] = [
 		expiresAt: 1_767_225_600_700,
 		externalId: 'étude « Nord » "A1"',
 		fieldCategory: null,
+		heldDirectly: true,
 		latestDecision: { capabilities: ['record.view'], decision: 'accepted' },
 		plane: 'data',
 		recordCategory: { name: 'controlled', scope: 'global' },
 		roleCapabilities: ['record.count', 'record.export', 'record.view'],
+		roleName: 'viewer',
 	},
 	{
 		expiresAt: null,
 		externalId: 'STUDY-D4',
 		fieldCategory: { name: 'clinician', scope: 'resource' },
+		heldDirectly: false,
 		latestDecision: null,
 		plane: 'control',
 		recordCategory: null,
 		roleCapabilities: ['grant.create'],
+		roleName: 'owner',
 	},
 ];
 

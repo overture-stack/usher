@@ -6,7 +6,7 @@ import {
 	type OperationOutcome,
 } from '../managementApi/index.js';
 import { maySee, readResourceStanding } from '../resourceStanding/index.js';
-import { accessLevelChange, accessLevelChangeRefusal } from './accessLevelChange.js';
+import { accessLevelChange, accessLevelChangeRefusal, curatorsReachChange } from './accessLevelChange.js';
 import { readResourceUpdate } from './readResourceUpdate.js';
 import { actorOf, answered, changeOutcome, refuseWithin } from './operationOutcomes.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
@@ -47,6 +47,10 @@ const changedMembers = (
 ): readonly string[] =>
 	[
 		...(input.accessLevel === undefined || input.accessLevel === resource.accessLevel ? [] : ['accessLevel']),
+		...(input.curatorsReachStagedRecords === undefined ||
+		input.curatorsReachStagedRecords === resource.curatorsReachStagedRecords
+			? []
+			: ['curatorsReachStagedRecords']),
 		...(input.description === undefined || input.description === resource.description ? [] : ['description']),
 		...(input.displayName === undefined || input.displayName === resource.displayName ? [] : ['displayName']),
 		...fieldChanges.map(({ name }) => `fields.${name}`),
@@ -55,7 +59,8 @@ const changedMembers = (
 /**
  * Creates the operation updating a resource's details, `PATCH /admin/resources/{externalId}`
  * (`updateResource`), its body a JSON Merge Patch read with {@link readResourceUpdate}: it takes
- * `accessLevel`, `description`, `displayName` and `fields`, and a member left out keeps its value.
+ * `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, and a member
+ * left out keeps its value.
  *
  * In one transaction, the resource's row locked against every other change, it judges in turn: a
  * resource that does not exist, or one the caller may not see as a read judges it, a platform
@@ -67,11 +72,13 @@ const changedMembers = (
  * empty one included, writes nothing, records nothing and answers 200.
  *
  * Any other writes the details and the time they changed, at the configured clock's instant, and
- * each field value set or cleared; a change of the access level writes the baseline notice, in the
- * transaction, from the store's own trigger. It records `resource.detailsUpdate` once, naming the
- * resource and the members changed, each field as `fields.<name>` and no value, at `info`; when the
- * access level is among them it records `critical`, with `accessLevelAfter` and
- * `accessLevelBefore` too. It answers 200 with the resource as a read shows it to the caller. A
+ * each field value set or cleared; a change of the access level, or of `curatorsReachStagedRecords`,
+ * writes the baseline notice, in the transaction, from the store's own trigger. It records
+ * `resource.detailsUpdate` once, naming the resource and the members changed, each field as
+ * `fields.<name>` and no value, at `info`; when the access level is among them, or
+ * `curatorsReachStagedRecords` turned off, it records `critical`, with `accessLevelAfter` and
+ * `accessLevelBefore`, or `curatorsReachStagedRecordsAfter` and `curatorsReachStagedRecordsBefore`,
+ * too. It answers 200 with the resource as a read shows it to the caller. A
  * refusal rolls the transaction back whole, and is recorded as `resource.detailsUpdate` at warning,
  * its reason the code answered, except for a `404` answering a resource the caller may not see, whose
  * reason is `noAuthorityOnResource`, so the trail says what happened and the caller cannot tell.
@@ -132,7 +139,10 @@ export const resourceUpdateOperation = ({
 				}
 				const accessLevel = input.accessLevel ?? resource.accessLevel;
 				const accessLevelMoved = accessLevelChange(resource.accessLevel, accessLevel);
-				const widening = accessLevelChangeRefusal(accessLevelMoved);
+				const curatorsReach = input.curatorsReachStagedRecords ?? resource.curatorsReachStagedRecords;
+				const curatorsReachMoved = curatorsReachChange(resource.curatorsReachStagedRecords, curatorsReach);
+				const widening =
+					accessLevelChangeRefusal(accessLevelMoved) ?? accessLevelChangeRefusal(curatorsReachMoved);
 				if (widening !== undefined) {
 					refuseWithin(widening);
 				}
@@ -146,6 +156,7 @@ export const resourceUpdateOperation = ({
 				}
 				await updateResourceDetails(connection, databaseSchema, {
 					accessLevel,
+					curatorsReachStagedRecords: curatorsReach,
 					description: input.description === undefined ? resource.description : input.description,
 					displayName: input.displayName ?? resource.displayName,
 					resourceId: standing.id,
@@ -165,11 +176,17 @@ export const resourceUpdateOperation = ({
 							? {}
 							: { accessLevelAfter: accessLevel, accessLevelBefore: resource.accessLevel }),
 						changed,
+						...(curatorsReachMoved === 'kept'
+							? {}
+							: {
+									curatorsReachStagedRecordsAfter: curatorsReach,
+									curatorsReachStagedRecordsBefore: resource.curatorsReachStagedRecords,
+								}),
 						resourceId: resource.externalId,
 						result: 'succeeded',
 						sourceIp,
 					},
-					severity: accessLevelMoved === 'kept' ? 'info' : 'critical',
+					severity: accessLevelMoved === 'kept' && curatorsReachMoved === 'kept' ? 'info' : 'critical',
 					type: 'resource.detailsUpdate',
 				});
 				return answered(200, resourceView((await readBack()) ?? resourceVanished(), reader));

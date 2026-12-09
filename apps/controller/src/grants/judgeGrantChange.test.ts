@@ -52,7 +52,9 @@ const ROLES: Readonly<Record<string, StoredRole>> = {
 const asked = (over: Partial<GrantChangeQuestion> = {}): GrantChangeQuestion => ({
 	authority: 'owner',
 	change: {},
+	curatorsReachStagedRecords: false,
 	current: {
+		category: 'global.controlled',
 		endedAt: null,
 		expiresAt: at(24 * HOUR_MS),
 		revokedAt: null,
@@ -82,6 +84,13 @@ const outcomeOf = (judgement: GrantChangeJudgement): unknown =>
 		: [judgement.endMoved, judgement.roleMoved];
 
 const judged = (question: GrantChangeQuestion): unknown => outcomeOf(judgeGrantChange(question));
+
+// A grant naming the staged records, `global.unmarked`, held in the role given.
+const stagedRecordsHeldAs = (role: StoredRole): GrantChangeQuestion['current'] => ({
+	...asked().current,
+	category: 'global.unmarked',
+	role,
+});
 
 suite("judging a grant's change", () => {
 	test("gives the grant's end and role after the change, each as it was where the change leaves it", () => {
@@ -393,5 +402,34 @@ suite("judging a grant's change", () => {
 				['kept', 'wider'],
 			],
 		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to any role but curator 422 stagedRecordsCuratorOnly, whether or not the resource lets its curators reach the staged records', () => {
+		[true, false].forEach((curatorsReachStagedRecords) =>
+			['creator', 'submitter', 'viewer'].forEach((role) =>
+				assert.deepEqual(
+					judged(changedTo({ role }, { current: stagedRecordsHeldAs(CURATOR), curatorsReachStagedRecords })),
+					[422, 'stagedRecordsCuratorOnly'],
+					`${role} ${curatorsReachStagedRecords}`,
+				),
+			),
+		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to curator 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and moves it on one that does', () => {
+		const held = { current: stagedRecordsHeldAs(VIEWER) };
+
+		assert.deepEqual(judged(changedTo({ role: 'curator' }, held)), [422, 'stagedRecordsCuratorOnly']);
+		assert.deepEqual(judged(changedTo({ role: 'curator' }, { ...held, curatorsReachStagedRecords: true })), [
+			'kept',
+			'wider',
+		]);
+	});
+
+	test('leaves a grant naming global.unmarked its role, and so its end moved, on a resource not letting its curators reach the staged records', () => {
+		const held = { current: stagedRecordsHeldAs(CURATOR) };
+
+		assert.deepEqual(judged(changedTo({ expiresAt: at(HOUR_MS) }, held)), ['earlier', 'kept']);
+		assert.deepEqual(judged(changedTo({ role: 'curator' }, held)), ['kept', 'kept']);
 	});
 });

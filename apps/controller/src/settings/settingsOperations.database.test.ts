@@ -17,13 +17,14 @@ import { exchange, PEOPLE, type Person } from '../../testing/harness/exchange.js
 import { type Harness, startInstance, withHarness } from '../../testing/harness/harness.js';
 import { cleanupFor } from '../../testing/harness/waiting.js';
 
-// A list of grant rules other than the defaults: the signed-in recipient reads open resources' counts alone.
+// A list of grant rules other than the harness's: the signed-in recipient counts open resources' signed-in records
+// alone, a category every harness registers.
 const CHANGED_RULES = [
 	{
 		resources: [
 			{
 				accessLevel: 'open',
-				categories: [{ actions: ['count'], name: 'global.unmarked' }],
+				categories: [{ actions: ['count'], name: 'global.signed_in' }],
 			},
 		],
 		to: 'signedIn',
@@ -112,6 +113,86 @@ suite('the grant rules, read and replaced through the Management API', () => {
 				assert.equal(await generationOf(harness.clients.migration, schema), generation);
 				assert.equal(await baselineNoticesOf(harness.clients.migration, schema), baselines);
 				assert.deepEqual(await eventsOf(harness, 'grantRules.change'), events);
+			},
+			context,
+		);
+	});
+
+	test('stores each category a change names under the spelling its registration gave, whatever letter case the change used', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				const respelled = [
+					{
+						resources: [
+							{
+								accessLevel: 'registered',
+								categories: [{ actions: ['view'], name: 'global.Signed_IN' }],
+							},
+						],
+						to: 'signedIn',
+					},
+				];
+				const registered = [
+					{
+						resources: [
+							{
+								accessLevel: 'registered',
+								categories: [{ actions: ['view'], name: 'global.signed_in' }],
+							},
+						],
+						to: 'signedIn',
+					},
+				];
+
+				const answer = await changeGrantRules(caller, respelled);
+
+				assertSucceeded(answer, 'changing the grant rules');
+				assert.deepEqual(answer.body, { grantRules: registered });
+				assert.deepEqual(await storedRulesOf(harness.clients.migration, schema), registered);
+				const [recorded] = await eventsOf(harness, 'grantRules.change');
+				assert.deepEqual((recorded?.data as { grantRules: unknown }).grantRules, registered);
+			},
+			context,
+		);
+	});
+
+	test('refuses 422 unregisteredRuleCategory a change naming a category the store does not hold, writing nothing and recording the refusal at warning', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				const storedBefore = await storedRulesOf(harness.clients.migration, schema);
+				const generation = await generationOf(harness.clients.migration, schema);
+				const baselines = await baselineNoticesOf(harness.clients.migration, schema);
+
+				const answer = await changeGrantRules(caller, [
+					{
+						resources: [
+							{
+								accessLevel: 'open',
+								categories: [
+									{ actions: ['view'], name: 'global.anyone' },
+									{ actions: ['view'], name: 'global.never_registered' },
+								],
+							},
+						],
+						to: 'everyone',
+					},
+				]);
+
+				assert.equal(answer.status, 422);
+				assert.equal(answer.problem?.code, 'unregisteredRuleCategory');
+				assert.doesNotMatch(answer.text, /never_registered/u);
+				assert.deepEqual(await storedRulesOf(harness.clients.migration, schema), storedBefore);
+				assert.equal(await generationOf(harness.clients.migration, schema), generation);
+				assert.equal(await baselineNoticesOf(harness.clients.migration, schema), baselines);
+				const [recorded] = await eventsOf(harness, 'grantRules.change');
+				assert.equal(await eventCountOf(harness, 'grantRules.change'), 1);
+				assert.equal(recorded?.severity, 'warning');
 			},
 			context,
 		);
@@ -232,6 +313,106 @@ suite('the settings, changed through the Management API', () => {
 				assert.equal(await eventCountOf(harness, 'settings.change'), 1);
 				const [recorded] = await eventsOf(harness, 'settings.change');
 				assert.equal((recorded?.data as { result: unknown }).result, 'denied');
+			},
+			context,
+		);
+	});
+
+	test('stores a submitter category under the spelling its registration gave, whatever letter case the change used, and answers it so', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+
+				const answer = await patchOf(harness, caller, { submitterCategory: 'global.Signed_IN' });
+
+				assertSucceeded(answer, 'changing the submitter category');
+				assert.equal((answer.body as { submitterCategory: unknown }).submitterCategory, 'global.signed_in');
+				assert.equal(
+					await storedValueOf(harness.clients.migration, schema, 'submitterCategory'),
+					'global.signed_in',
+				);
+				const [recorded] = await eventsOf(harness, 'settings.change');
+				assert.deepEqual(
+					(recorded?.data as { changes: { name: string; value: unknown }[] }).changes.map(
+						({ name, value }) => ({ name, value }),
+					),
+					[{ name: 'submitterCategory', value: 'global.signed_in' }],
+				);
+			},
+			context,
+		);
+	});
+
+	test('refuses 422 unregisteredSubmitterCategory a submitter category the store does not hold, writing nothing', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				const storedBefore = await storedValueOf(harness.clients.migration, schema, 'submitterCategory');
+				const generation = await generationOf(harness.clients.migration, schema);
+
+				const answer = await patchOf(harness, caller, {
+					noticePageLimit: 250,
+					submitterCategory: 'global.never_registered',
+				});
+
+				assert.equal(answer.status, 422);
+				assert.equal(answer.problem?.code, 'unregisteredSubmitterCategory');
+				assert.doesNotMatch(answer.text, /never_registered/u);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'submitterCategory'), storedBefore);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'noticePageLimit'), 500);
+				assert.equal(await generationOf(harness.clients.migration, schema), generation);
+			},
+			context,
+		);
+	});
+
+	test('unsets the submitter category when a change sends null', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				assertSucceeded(
+					await patchOf(harness, caller, { submitterCategory: 'global.signed_in' }),
+					'setting the submitter category',
+				);
+
+				const answer = await patchOf(harness, caller, { submitterCategory: null });
+
+				assertSucceeded(answer, 'unsetting the submitter category');
+				assert.equal((answer.body as { submitterCategory: unknown }).submitterCategory, null);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'submitterCategory'), null);
+			},
+			context,
+		);
+	});
+
+	test('refuses 400 a submitter category of global.unmarked in any letter case, the staged records, changing nothing', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				const storedBefore = await storedValueOf(harness.clients.migration, schema, 'submitterCategory');
+
+				const answers = await Promise.all(
+					['global.unmarked', 'GLOBAL.Unmarked'].map((submitterCategory) =>
+						patchOf(harness, caller, { submitterCategory }),
+					),
+				);
+
+				assert.deepEqual(
+					answers.map(({ problem, status }) => [status, problem?.code]),
+					[
+						[400, 'unreadableBody'],
+						[400, 'unreadableBody'],
+					],
+				);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'submitterCategory'), storedBefore);
 			},
 			context,
 		);

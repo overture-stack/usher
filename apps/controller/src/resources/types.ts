@@ -36,6 +36,9 @@ export interface Registration {
 	/** The ids sent, as sent: whether each names a registered application is the store's to say. */
 	applications: readonly string[];
 
+	/** Whether its curators reach its staged records, `global.unmarked`: `false` when none was sent. */
+	curatorsReachStagedRecords: boolean;
+
 	/** Exactly as given; `null` when none was sent. */
 	description: string | null;
 
@@ -54,6 +57,7 @@ export interface Registration {
  */
 export interface ResourceUpdate {
 	accessLevel?: AccessLevel;
+	curatorsReachStagedRecords?: boolean;
 	description?: string | null;
 	displayName?: string;
 
@@ -81,6 +85,9 @@ export interface StoredResource {
 
 	/** Its own categories, scoped as `resource.<name>`, sorted. */
 	categories: readonly string[];
+
+	/** Whether its curators reach its staged records, `global.unmarked`, through a grant naming that category. */
+	curatorsReachStagedRecords: boolean;
 
 	description: string | null;
 	displayName: string;

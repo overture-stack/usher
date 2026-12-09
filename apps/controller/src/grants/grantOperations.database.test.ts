@@ -19,6 +19,7 @@ import { holdTable, untilBlocked } from '../../testing/harness/database.js';
 import { selectRows } from '../../testing/fixtures/database.js';
 import {
 	answeredInFixture,
+	ANYONE,
 	B2_OWN_CATEGORY,
 	CAST,
 	createdId,
@@ -34,7 +35,6 @@ import {
 	STUDY_A1,
 	STUDY_B2,
 	UNKNOWN_STUDY,
-	UNMARKED,
 } from '../../testing/fixtures/grants.js';
 import { withHarness } from '../../testing/harness/harness.js';
 import {
@@ -49,13 +49,13 @@ import {
 
 const { grants } = POLICY_TABLES;
 
-// Cy's viewer grant on STUDY-A1 under `unmarked`, accepted, which expired an hour ago.
+// Cy's viewer grant on STUDY-A1 under `anyone`, accepted, which expired an hour ago.
 const withExpiredViewing = (now: number): ReturnType<typeof grantsFixture> =>
 	grantsFixture({
 		decisions: [answeredInFixture('expired', 'accepted', new Date(now - 2 * HOUR_MS))],
 		grants: {
 			expired: fixtureGrant('recipient', 'viewer', {
-				category: 'unmarked',
+				category: 'anyone',
 				expiresAt: new Date(now - HOUR_MS),
 				grantedAt: new Date(now - 3 * HOUR_MS),
 			}),
@@ -149,7 +149,7 @@ suite("a grant's creation in the store", () => {
 			const grantId = createdId(
 				await createGrant(
 					await personCaller(harness, CAST.ownerOfA1),
-					grantFor(CAST.recipient, { category: UNMARKED }),
+					grantFor(CAST.recipient, { category: ANYONE }),
 				),
 				'the creation again',
 			);
@@ -180,7 +180,7 @@ suite("a grant's creation in the store", () => {
 				const owner = await personCaller(harness, CAST.ownerOfA1);
 
 				const answers = await racedAtTheGrantsTable(harness, 2, () =>
-					createGrant(owner, grantFor(CAST.recipient, { category: UNMARKED })),
+					createGrant(owner, grantFor(CAST.recipient, { category: ANYONE })),
 				);
 
 				const created = answers.filter(({ status }) => status >= 200 && status < 300);

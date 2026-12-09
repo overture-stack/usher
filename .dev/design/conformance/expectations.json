@@ -13,6 +13,13 @@
 			"keyRegistration": {
 				"categories": {
 					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
 						"global.community-governed": {
 							"content": {
 								"fieldName": "data_category",
@@ -24,6 +31,13 @@
 							"content": {
 								"fieldName": "data_category",
 								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
 							},
 							"op": "in"
 						}
@@ -40,7 +54,7 @@
 						"study_id": "HEART_STUDY"
 					},
 					"outcome": "denied",
-					"reason": "Its principal holds nothing, so the key denies the whole catalogue as no-grants and even an unmarked record is never judged."
+					"reason": "Its principal holds nothing, so the key denies the whole catalogue as no-grants and even an anyone record is never judged."
 				}
 			]
 		},
@@ -48,6 +62,13 @@
 			"keyRegistration": {
 				"categories": {
 					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
 						"global.community-governed": {
 							"content": {
 								"fieldName": "data_category",
@@ -59,6 +80,70 @@
 							"content": {
 								"fieldName": "data_category",
 								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-03",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["controlled", "open"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "withheld",
+					"reason": "It carries anyone and controlled, and controlled is not held on HEART_STUDY: a record matching two levels is held to the stricter. Case 39, before her grant."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone alone, held on HEART_STUDY."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["community-governed"]
+							},
+							"op": "in"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
 							},
 							"op": "in"
 						}
@@ -75,7 +160,7 @@
 						"study_id": "VOID_INDEX"
 					},
 					"outcome": "withheld",
-					"reason": "VOID_INDEX is served and not held, since its unmarked records are by grant and nobody holds them, so a record on it is withheld even though it is unmarked."
+					"reason": "VOID_INDEX is served and not held, since it is by grant and nobody holds any of its categories, so a record on it is withheld even though it carries anyone."
 				},
 				{
 					"fields": {
@@ -83,7 +168,7 @@
 						"study_id": "HEART_STUDY"
 					},
 					"outcome": "served",
-					"reason": "Unmarked, and unmarked is held on HEART_STUDY, so withholding VOID_INDEX takes nothing from the studies held."
+					"reason": "It carries anyone, held on HEART_STUDY, so withholding VOID_INDEX takes nothing from the studies held."
 				}
 			]
 		},
@@ -91,6 +176,13 @@
 			"keyRegistration": {
 				"categories": {
 					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
 						"global.community-governed": {
 							"content": {
 								"fieldName": "data_category",
@@ -102,6 +194,13 @@
 							"content": {
 								"fieldName": "data_category",
 								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
 							},
 							"op": "in"
 						}
@@ -142,7 +241,15 @@
 						"study_id": "REEF_ARCHIVE"
 					},
 					"outcome": "served",
-					"reason": "No condition matches open, so it carries no category: it is unmarked, and unmarked is held on REEF_ARCHIVE."
+					"reason": "It carries anyone alone, held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["registered"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "It carries signed_in, which no rule gives here, since the signed-in rule is off in this configuration."
 				},
 				{
 					"fields": {
@@ -150,14 +257,14 @@
 						"study_id": "REEF_ARCHIVE"
 					},
 					"outcome": "withheld",
-					"reason": "An empty category field reads as missing, so it counts as carrying both categories, community-governed among them."
+					"reason": "An empty category field reads as missing, so it counts as carrying every category, community-governed among them."
 				},
 				{
 					"fields": {
 						"study_id": "REEF_ARCHIVE"
 					},
 					"outcome": "withheld",
-					"reason": "An absent category field reads as missing, as an empty one does, so it counts as carrying both categories."
+					"reason": "An absent category field reads as missing, as an empty one does, so it counts as carrying every category."
 				},
 				{
 					"fields": {
@@ -173,7 +280,7 @@
 						"study_id": "HEART_STUDY"
 					},
 					"outcome": "served",
-					"reason": "No condition matches open, so it is unmarked, and unmarked is held on HEART_STUDY."
+					"reason": "It carries anyone, held on HEART_STUDY."
 				}
 			]
 		},
@@ -181,6 +288,13 @@
 			"keyRegistration": {
 				"categories": {
 					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
 						"global.community-governed": {
 							"content": {
 								"fieldName": "data_category",
@@ -192,6 +306,13 @@
 							"content": {
 								"fieldName": "data_category",
 								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
 							},
 							"op": "in"
 						}
@@ -207,8 +328,8 @@
 						"data_category": ["restricted"],
 						"study_id": "HEART_STUDY"
 					},
-					"outcome": "served",
-					"reason": "No condition expects restricted, so it carries no category and is served as unmarked, held on HEART_STUDY: only a catch-all condition in the key would withhold it."
+					"outcome": "withheld",
+					"reason": "No condition expects restricted, so it carries no category: it is staged, and she holds no staged record on HEART_STUDY. An unmapped value is withheld rather than published."
 				},
 				{
 					"fields": {
@@ -216,7 +337,227 @@
 						"study_id": "HEART_STUDY"
 					},
 					"outcome": "withheld",
-					"reason": "It carries controlled, which is not held on HEART_STUDY, so a value expected by a condition is withheld where restricted is served."
+					"reason": "It carries controlled, which is not held on HEART_STUDY."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone, held on HEART_STUDY: a value the mapping lists is served where an unmapped one is staged."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["community-governed"]
+							},
+							"op": "in"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-36",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["restricted"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "No condition expects restricted, so it carries no category and is staged, and she holds HEART_STUDY's staged records by owning it."
+				},
+				{
+					"fields": {
+						"data_category": ["restricted"],
+						"study_id": "LUNG_COHORT"
+					},
+					"outcome": "withheld",
+					"reason": "It is staged on LUNG_COHORT, which she does not own, so she holds none of its staged records."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["community-governed"]
+							},
+							"op": "in"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-37",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["restricted"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "withheld",
+					"reason": "No condition expects restricted, so it is staged, and her viewer grant naming unmarked confers nothing."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["community-governed"]
+							},
+							"op": "in"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-38",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["restricted"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "No condition expects restricted, so it is staged, and her curator grant reaches HEART_STUDY's staged records, which HEART_STUDY lets its curators reach."
+				},
+				{
+					"fields": {
+						"data_category": ["restricted"],
+						"study_id": "LUNG_COHORT"
+					},
+					"outcome": "withheld",
+					"reason": "It is staged on LUNG_COHORT, where she holds no grant naming unmarked."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["community-governed"]
+							},
+							"op": "in"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-39",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["controlled", "open"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone and controlled, both held on HEART_STUDY once her curator grant on controlled is accepted."
 				}
 			]
 		}

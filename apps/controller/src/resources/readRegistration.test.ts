@@ -41,6 +41,7 @@ suite("reading a resource's registration", () => {
 				input: {
 					accessLevel,
 					applications: ['b', 'a'],
+					curatorsReachStagedRecords: false,
 					description: 'Cafe\u0301 survey',
 					displayName: 'E\u0301tude',
 					externalId: 'STUDY-A1',
@@ -56,6 +57,7 @@ suite("reading a resource's registration", () => {
 			input: {
 				accessLevel: 'registered',
 				applications: [],
+				curatorsReachStagedRecords: false,
 				description: null,
 				displayName: 'Synthetic study',
 				externalId: 'STUDY-A1',
@@ -63,6 +65,38 @@ suite("reading a resource's registration", () => {
 			},
 			kind: 'read',
 		});
+	});
+
+	test('reads whether the curators reach the staged records as false when it is not sent, and as given when it is true or false', () => {
+		const readings = [undefined, true, false].map((curatorsReachStagedRecords) =>
+			read({
+				...REGISTRATION,
+				...(curatorsReachStagedRecords === undefined ? {} : { curatorsReachStagedRecords }),
+			}),
+		);
+
+		assert.deepEqual(
+			readings.map((reading) => (reading.kind === 'read' ? reading.input.curatorsReachStagedRecords : reading)),
+			[false, true, false],
+		);
+	});
+
+	test('refuses whether the curators reach the staged records as null or anything but true or false 400 unreadableBody, naming the rule', () => {
+		const bodies = [null, 'true', 1, [], {}].map((curatorsReachStagedRecords) => ({
+			...REGISTRATION,
+			curatorsReachStagedRecords,
+		}));
+
+		const readings = bodies.map((body) => read(body));
+
+		assert.deepEqual(
+			readings.map((reading) => [statusOf(reading), codeOf(reading)]),
+			bodies.map(() => [400, 'unreadableBody']),
+		);
+		assert.equal(
+			readings[0]?.kind === 'refused' ? readings[0].problem.detail : undefined,
+			'The body holds curatorsReachStagedRecords as something other than true or false.',
+		);
 	});
 
 	test('refuses a body by its shape 400 unreadableBody: none, a member not taken, a required member missing, or a member of another type, null included', () => {
@@ -101,7 +135,7 @@ suite("reading a resource's registration", () => {
 		assert.deepEqual(
 			readings.map((reading) => (reading.kind === 'refused' ? reading.problem.detail : undefined)),
 			[
-				'The body holds a member this operation does not take: it takes accessLevel, applications, description, displayName, externalId, fields and owners alone.',
+				'The body holds a member this operation does not take: it takes accessLevel, applications, curatorsReachStagedRecords, description, displayName, externalId, fields and owners alone.',
 				'The body lacks the member displayName.',
 				'The body holds accessLevel as something other than a string.',
 			],

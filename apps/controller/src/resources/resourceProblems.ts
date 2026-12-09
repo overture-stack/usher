@@ -63,7 +63,7 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'memberNotSettable',
 		422,
 		'Member not settable',
-		'The update names a member it may not set. Only accessLevel, description, displayName and fields can be changed; a resource keeps the externalId it was registered under.',
+		'The update names a member it may not set. Only accessLevel, curatorsReachStagedRecords, description, displayName and fields can be changed; a resource keeps the externalId it was registered under.',
 	),
 	noAuthorityOnResource: STANDING_PROBLEMS.noAuthorityOnResource,
 	ownerNamedTwice: problem(
@@ -113,7 +113,7 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'wideningNeedsConfirmation',
 		403,
 		'Widening needs confirmation',
-		"Widening a resource's access level needs someone else to confirm it, and this operation only narrows it.",
+		'Widening who reaches a resource needs someone else to confirm it, and this operation only narrows it.',
 	),
 });
 

@@ -100,6 +100,7 @@ erDiagram
     timestamptz updated_at
     timestamptz retired_at "nullable"
     uuid retired_by FK "nullable"
+    boolean curators_reach_staged_records
   }
   resource_fields {
     uuid id PK

@@ -37,7 +37,7 @@ const HELD_ROWS: readonly StoredRow[] = [
 	{ name: 'streamLimitPerAudience', value: 64 },
 	{ name: 'streamMaximumLifetimeSeconds', value: 900 },
 	{ name: 'streamQueueLimit', value: 1000 },
-	{ name: 'submitterCategory', value: 'global.unmarked' },
+	{ name: 'submitterCategory', value: 'global.controlled' },
 	{ name: 'tokenLifetimeSeconds', value: 300 },
 ];
 
@@ -95,7 +95,7 @@ const HELD_SETTINGS: HeldSettings = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 };
 

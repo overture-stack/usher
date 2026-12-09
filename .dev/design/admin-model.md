@@ -44,7 +44,7 @@ is not where this model starts.
 | Role            | Scope                             | Primary permission                                                                   | Holds data access                        |
 | --------------- | --------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------- |
 | Submitter       | Their submitted resource          | Data provenance                                                                      | Open scope decision; see below           |
-| Owner           | Their designated resource(s)      | Manages grants within their resource; sets its base tier; suppresses and restores it | None from ownership                      |
+| Owner           | Their designated resource(s)      | Manages grants within their resource; sets its base tier; suppresses and restores it | Staged records only, from ownership      |
 | Custodian       | One or more categories            | Manages grants for their categories across all resources                             | No (unless separately granted as a user) |
 | Admin           | Platform-wide, the policy store   | Manages roles, resources and system configuration                                    | None standing; may self-grant explicitly |
 | Service account | Explicitly enumerated permissions | Performs system operations only                                                      | No                                       |

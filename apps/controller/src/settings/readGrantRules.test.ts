@@ -3,10 +3,10 @@ import { suite, test } from 'node:test';
 
 import { DEFAULT_GRANT_RULES, readGrantRules } from './readGrantRules.js';
 
-const category = (name: string, actions: unknown): unknown => ({ actions, name });
+const category = (name: unknown, actions: unknown): unknown => ({ actions, name });
 const resource = (accessLevel: string, categories: unknown): unknown => ({ accessLevel, categories });
 const entry = (to: string, resources: unknown): unknown => ({ resources, to });
-const UNMARKED_READ = category('global.unmarked', ['count', 'view', 'export']);
+const ANYONE_READ = category('global.anyone', ['count', 'view', 'export']);
 
 const refusedRuleOf = (value: unknown): string => {
 	const reading = readGrantRules(value);
@@ -15,15 +15,27 @@ const refusedRuleOf = (value: unknown): string => {
 };
 
 suite('reading grant rules', () => {
-	test('defaults to everyone reading open resources, and signed-in readers reading open and registered ones', () => {
-		assert.deepEqual(DEFAULT_GRANT_RULES, [
-			entry('everyone', [resource('open', [UNMARKED_READ])]),
-			entry('signedIn', [resource('open', [UNMARKED_READ]), resource('registered', [UNMARKED_READ])]),
-		]);
+	test('holds no rule by default, so a fresh instance shares nothing until its rules are written', () => {
+		assert.deepEqual(DEFAULT_GRANT_RULES, []);
 	});
 
 	test('reads the default rules as they are given', () => {
 		assert.deepEqual(readGrantRules(DEFAULT_GRANT_RULES), { kind: 'read', value: DEFAULT_GRANT_RULES });
+	});
+
+	test('reads rules naming any global category but global.unmarked', () => {
+		const rules = [
+			entry('everyone', [resource('open', [ANYONE_READ])]),
+			entry('signedIn', [
+				resource('open', [ANYONE_READ, category('global.signed_in', ['count', 'view', 'export'])]),
+				resource('registered', [
+					category('global.controlled', ['view']),
+					category('global.Signed-In', ['count']),
+				]),
+			]),
+		];
+
+		assert.deepEqual(readGrantRules(rules), { kind: 'read', value: rules });
 	});
 
 	test('reads an empty list of entries, which grants nothing to anyone', () => {
@@ -31,13 +43,13 @@ suite('reading grant rules', () => {
 	});
 
 	test('reads empty resources and empty actions, which confer nothing', () => {
-		const rules = [entry('signedIn', []), entry('everyone', [resource('open', [category('global.unmarked', [])])])];
+		const rules = [entry('signedIn', []), entry('everyone', [resource('open', [category('global.anyone', [])])])];
 
 		assert.deepEqual(readGrantRules(rules), { kind: 'read', value: rules });
 	});
 
 	test('reads members in any order, since the order of keys is not judged', () => {
-		const reordered = [{ resources: [{ categories: [UNMARKED_READ], accessLevel: 'open' }], to: 'everyone' }];
+		const reordered = [{ resources: [{ categories: [ANYONE_READ], accessLevel: 'open' }], to: 'everyone' }];
 
 		assert.deepEqual(readGrantRules(reordered), { kind: 'read', value: reordered });
 	});
@@ -77,26 +89,34 @@ suite('reading grant rules', () => {
 		assert.match(refusedRuleOf([entry('everyone', [resource('open', []), resource('open', [])])]), /accessLevel/u);
 	});
 
-	test('refuses a category other than global.unmarked, which is the only one accepted for now', () => {
-		assert.match(
-			refusedRuleOf([entry('everyone', [resource('open', [category('global.controlled', ['count'])])])]),
-			/global\.unmarked/u,
+	test('refuses a rule naming global.unmarked, which holds staged records, in any letter case', () => {
+		['global.unmarked', 'global.Unmarked', 'global.UNMARKED'].forEach((name) =>
+			assert.match(
+				refusedRuleOf([entry('signedIn', [resource('registered', [category(name, ['count'])])])]),
+				/global\.unmarked/u,
+			),
 		);
 	});
 
-	test('refuses a second category of the same name on one resource', () => {
-		assert.match(
-			refusedRuleOf([
-				entry('everyone', [resource('open', [UNMARKED_READ, category('global.unmarked', ['count'])])]),
-			]),
-			/twice/u,
+	test('refuses a category that is not global. followed by a name holding no dot', () => {
+		['resource.anyone', 'Global.anyone', 'global.', 'global.a.b', 'anyone', 7, null].forEach((name) =>
+			assert.match(refusedRuleOf([entry('everyone', [resource('open', [category(name, ['count'])])])]), /name/u),
+		);
+	});
+
+	test('refuses a second category of the same name on one resource, in any letter case', () => {
+		['global.anyone', 'global.Anyone'].forEach((name) =>
+			assert.match(
+				refusedRuleOf([entry('everyone', [resource('open', [ANYONE_READ, category(name, ['count'])])])]),
+				/twice/u,
+			),
 		);
 	});
 
 	test('refuses an action outside count, view and export', () => {
 		['create', 'update', 'delete', 'read'].forEach((action) =>
 			assert.match(
-				refusedRuleOf([entry('everyone', [resource('open', [category('global.unmarked', [action])])])]),
+				refusedRuleOf([entry('everyone', [resource('open', [category('global.anyone', [action])])])]),
 				/actions/u,
 			),
 		);
@@ -104,23 +124,23 @@ suite('reading grant rules', () => {
 
 	test('refuses an action named twice in one category', () => {
 		assert.match(
-			refusedRuleOf([entry('everyone', [resource('open', [category('global.unmarked', ['view', 'view'])])])]),
+			refusedRuleOf([entry('everyone', [resource('open', [category('global.anyone', ['view', 'view'])])])]),
 			/twice/u,
 		);
 	});
 
 	test('refuses a plural member holding a single value rather than a list', () => {
 		assert.match(refusedRuleOf([entry('everyone', resource('open', []))]), /resources/u);
-		assert.match(refusedRuleOf([entry('everyone', [resource('open', UNMARKED_READ)])]), /categories/u);
+		assert.match(refusedRuleOf([entry('everyone', [resource('open', ANYONE_READ)])]), /categories/u);
 		assert.match(
-			refusedRuleOf([entry('everyone', [resource('open', [category('global.unmarked', 'view')])])]),
+			refusedRuleOf([entry('everyone', [resource('open', [category('global.anyone', 'view')])])]),
 			/actions/u,
 		);
 	});
 
 	test('refuses a category holding a member the rules do not take', () => {
 		assert.match(
-			refusedRuleOf([entry('everyone', [resource('open', [{ ...(UNMARKED_READ as object), extra: 1 }])])]),
+			refusedRuleOf([entry('everyone', [resource('open', [{ ...(ANYONE_READ as object), extra: 1 }])])]),
 			/other than/u,
 		);
 	});

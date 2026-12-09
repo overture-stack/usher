@@ -39,6 +39,40 @@ suite("reading an update of a resource's details", () => {
 		assert.deepEqual(read(undefined), { input: {}, kind: 'read' });
 	});
 
+	test('reads whether the curators reach the staged records as true and as false, and leaves it out when not sent', () => {
+		assert.deepEqual(read({ curatorsReachStagedRecords: true }), {
+			input: { curatorsReachStagedRecords: true },
+			kind: 'read',
+		});
+		assert.deepEqual(read({ curatorsReachStagedRecords: false, description: 'Only this' }), {
+			input: { curatorsReachStagedRecords: false, description: 'Only this' },
+			kind: 'read',
+		});
+		assert.deepEqual(read({ description: 'Only this' }), { input: { description: 'Only this' }, kind: 'read' });
+	});
+
+	test('refuses whether the curators reach the staged records as null or anything but true or false 400 unreadableBody, naming the rule', () => {
+		const bodies = [
+			{ curatorsReachStagedRecords: null },
+			{ curatorsReachStagedRecords: 'true' },
+			{ curatorsReachStagedRecords: 1 },
+			{ curatorsReachStagedRecords: [] },
+			{ curatorsReachStagedRecords: {} },
+		];
+
+		assert.deepEqual(
+			bodies.map((body) => [statusOf(read(body)), codeOf(read(body))]),
+			bodies.map(() => [400, 'unreadableBody']),
+		);
+		assert.match(
+			(() => {
+				const reading = read({ curatorsReachStagedRecords: null });
+				return reading.kind === 'refused' ? (reading.problem.detail ?? '') : '';
+			})(),
+			/holds curatorsReachStagedRecords as something other than true or false/u,
+		);
+	});
+
 	test('reads null as clearing a description or a field value', () => {
 		assert.deepEqual(read({ description: null, fields: { funder: null, organization: 'Example' } }), {
 			input: { description: null, fields: { funder: null, organization: 'Example' } },
@@ -91,7 +125,7 @@ suite("reading an update of a resource's details", () => {
 		);
 		assert.match(
 			reading.kind === 'refused' ? (reading.problem.detail ?? '') : '',
-			/accessLevel, description, displayName and fields/u,
+			/accessLevel, curatorsReachStagedRecords, description, displayName and fields/u,
 		);
 	});
 

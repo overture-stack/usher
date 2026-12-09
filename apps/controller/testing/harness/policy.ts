@@ -402,6 +402,7 @@ export const POLICY_TABLES = {
 	resources: {
 		columns: {
 			baseTier: 'base_tier',
+			curatorsReachStagedRecords: 'curators_reach_staged_records',
 			description: 'description',
 			externalId: 'external_id',
 			id: 'id',

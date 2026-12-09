@@ -17,13 +17,15 @@ these is recorded as failing closed, and each is recorded as silent, with the st
 check as the thing that makes it loud:
 
 1. A category exists in Usher and the adapter has no mapping for it.
-2. A record carries a category value with no adapter mapping, which serves it as open.
+2. A record carries a category value with no adapter mapping, so that category's restriction cannot
+   apply to it; a value no level maps stages the record.
 3. A capability in Usher's vocabulary not implemented by the service.
 4. A field category with no column mapping, which is the cost accepted for dropping a kind property.
 5. A column appearing in an index mapping with no category, which is safe only if the check runs on
    a mapping change rather than at boot alone.
 6. A partitioning category configured as an overlay, which drops it from the complement that renders
-   `unmarked`, so every principal holding the open grant reaches the records it was meant to remove.
+   `unmarked`, so the records it was meant to remove stay staged, and reach the resource's owners and,
+   where allowed, curators.
    Unlike the five above this is not a mismatch between two declarations: the token is correct, the
    clause is well-formed, and the mistake exists only in the adapter's own configuration, so nothing
    downstream can notice it. The opposite error, an overlay marked partitioning, empties `unmarked`
@@ -49,7 +51,7 @@ Mode 6 no longer arises as written, since a category is a condition rather than 
 [decisions.md](decisions.md), "A category is a condition over records".
 
 **A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised
-2026-10-04).** Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
+2026-10-04).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
 catalogue does not exclude is served as unmarked. If each catalogue instead declared how its data marks
 an unmarked record, by a value or by the category field being absent, `unmarked` would be a positive
 test like every other category, and a record nobody recognizes would match no clause:
@@ -117,7 +119,8 @@ explicitly, and the check has to ask once per catalogue rather than once per app
 the enforcing side. A mapped test is checkable, and a missing mapping fails closed. A declared
 absence is a claim about data, and an indexing run can falsify it without anything noticing: a
 record carrying the category arrives, no clause tests for it, and since `unmarked` excludes only
-mapped values, the record is served as unmarked, to everyone where the base tier is open.
+mapped values, the record is staged, or, where it carries a level, served at that level without the
+category's restriction.
 
 **So a declared absence is the last resort.** Wherever the catalogue has a field that could carry
 the category, the category is mapped, even if the test matches nothing today: that costs nothing,
@@ -146,8 +149,7 @@ it, a grant naming a field or a capability missing from the audience is writable
 query time. What happens then depends on the shape of the clause built from it: a positive clause on
 a missing field matches nothing and denies, while a negated one matches nothing, negates to
 match-all, and permits. `unmarked` is rendered as exactly that negation. So non-retention does not
-defer the error, it converts an authoring mistake into a silent widening on the one category held by
-every principal. See the unimplemented-capability decision in [decisions.md](decisions.md).
+defer the error, it converts an authoring mistake into a silent widening on `unmarked`. See the unimplemented-capability decision in [decisions.md](decisions.md).
 
 **Why this is its own item.** The check was cited once as a mitigation and then
 cited again whenever a new silent failure was found, without anyone going back to ask whether the
@@ -365,7 +367,7 @@ within phase 1, for the case below.
 **A catalogue where a principal reaches nothing renders nothing.** Where a principal holds no grant
 reaching any record of a catalogue, no component renders for it, rather than every component
 rendering empty for each resource in it. That is live in phase 1 wherever a catalogue's records all
-carry categories outside a principal's grants, or where the default open grant is off, and the first
+carry categories outside a principal's grants, or where the baseline grants nothing, which is its default, and the first
 integration serves several catalogues.
 
 **Knowing that a principal reaches nothing there has two halves, established on the enforcing
@@ -379,10 +381,10 @@ omit the configuration. Configuration that lists a resource whose records are ab
 catalogue makes the intersection non-empty and the page render empty, which is a stale-configuration
 flaw and fails toward showing an empty page rather than hiding a populated one.
 
-**Where every resource is open it never fires.** Every resource with base tier open is reached by
-everyone through its `unmarked` grant, so the intersection is empty only where a catalogue's
-resources are registered at another tier or the baseline is turned off. Intersecting per resource
-and category pair does not help: a principal holding `unmarked` on a resource whose records in this
+**Where the baseline grants the anyone category on every resource, it never fires.** Every resource
+with base tier open is then reached by everyone through that category, so the intersection is empty
+only where a catalogue's resources are registered at another tier. Intersecting per resource
+and category pair does not help: a principal holding the anyone category on a resource whose records in this
 catalogue are all `controlled` holds a pair and reaches nothing. So the existence check is
 load-bearing rather than a fallback.
 

@@ -136,6 +136,25 @@ suite("reading audit-events.md's Events table", () => {
 		);
 	});
 
+	test('reads a severity by which names changed or one was turned off, counting the name turned off as changed, beside a refusal', () => {
+		const severity = severityIn(
+			'`warning` when refused; `critical` when `accessLevel` changed or `curatorsReachStagedRecords` was turned off; `info` otherwise',
+		);
+		if (severity.kind !== 'byChangedName') {
+			assert.fail('the cell is not a severity by which names changed');
+		}
+
+		assert.deepEqual(severity, {
+			kind: 'byChangedName',
+			names: ['accessLevel', 'curatorsReachStagedRecords'],
+			otherwise: 'info',
+			severity: 'critical',
+			whenDenied: 'warning',
+		});
+		assert.equal(severityOfChanges(severity, { changed: ['curatorsReachStagedRecords'] }), 'critical');
+		assert.equal(severityOfChanges(severity, { changed: ['description'] }), 'info');
+	});
+
 	test('reads a severity by which names changed beside a refusal, the refusal before the changes', () => {
 		const severity = severityIn(
 			'`warning` when refused; `critical` when `grantAutoAccept` or `submitterCategory` changed; `warning` otherwise',
@@ -790,7 +809,7 @@ suite("the controller's events, as the document registers them", () => {
 		});
 	});
 
-	test("reads a resource's details update as critical when the access level is among the members changed and info otherwise, at warning when refused", () => {
+	test("reads a resource's details update as critical when the access level is among the members changed or whether the curators reach the staged records was turned off, and info otherwise, at warning when refused", () => {
 		const { severity } = registered('resource.detailsUpdate');
 		if (severity.kind !== 'byChangedName') {
 			assert.fail('the row is not a severity by which names changed');
@@ -798,12 +817,16 @@ suite("the controller's events, as the document registers them", () => {
 
 		assert.deepEqual(severity, {
 			kind: 'byChangedName',
-			names: ['accessLevel'],
+			names: ['accessLevel', 'curatorsReachStagedRecords'],
 			otherwise: 'info',
 			severity: 'critical',
 			whenDenied: 'warning',
 		});
 		assert.equal(severityOfChanges(severity, { changed: ['accessLevel', 'fields.funder'] }), 'critical');
+		assert.equal(
+			severityOfChanges(severity, { changed: ['curatorsReachStagedRecords', 'description'] }),
+			'critical',
+		);
 		assert.equal(severityOfChanges(severity, { changed: ['description', 'fields.funder'] }), 'info');
 	});
 

@@ -27,7 +27,7 @@ const HELD: HeldSettings = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 3600,
 	streamQueueLimit: 64,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 };
 

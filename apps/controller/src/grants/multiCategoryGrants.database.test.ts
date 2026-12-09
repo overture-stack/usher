@@ -12,6 +12,7 @@ import {
 import { AUDIT_EVENT_TYPES, auditRows, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
 import { selectRows } from '../../testing/fixtures/database.js';
 import {
+	ANYONE,
 	B2_OWN_CATEGORY,
 	CAST,
 	CONTROLLED,
@@ -20,7 +21,6 @@ import {
 	HOUR_MS,
 	rowCounts,
 	STUDY_A1,
-	UNMARKED,
 } from '../../testing/fixtures/grants.js';
 import { type Harness, withHarness } from '../../testing/harness/harness.js';
 import { GRANT_OPERATIONS, POLICY_TABLES, qualified } from '../../testing/harness/policy.js';
@@ -67,7 +67,7 @@ suite('a grant naming several categories', () => {
 	test("writes one grant per category in one call, in order, each with its own event and count against the granter's rate", async () => {
 		await withHarness({ fixture: grantsFixture() }, async (harness) => {
 			const created = await createGrant(await personCaller(harness, CAST.ownerOfA1), {
-				categories: [UNMARKED, CONTROLLED],
+				categories: [ANYONE, CONTROLLED],
 				holder: { subject: CAST.newcomer.subject },
 				resource: STUDY_A1,
 				role: 'viewer',
@@ -75,15 +75,15 @@ suite('a grant naming several categories', () => {
 
 			assertSucceeded(created, 'the grant');
 			assert.equal(created.status, 201);
-			assert.deepEqual(categoriesIn(created.body, 'grants'), [UNMARKED, CONTROLLED]);
+			assert.deepEqual(categoriesIn(created.body, 'grants'), [ANYONE, CONTROLLED]);
 			assert.deepEqual(await writtenBy(harness, grants), {
 				calls: 1,
-				categories: [CONTROLLED, UNMARKED],
+				categories: [ANYONE, CONTROLLED],
 			});
 			const events = (await auditRows(harness.clients.migration))
 				.filter((row) => row.type === emittedType(AUDIT_EVENT_TYPES.grantCreation))
 				.map((row) => dataOf(row)['category']);
-			assert.deepEqual(events.toSorted(), [CONTROLLED, UNMARKED]);
+			assert.deepEqual(events.toSorted(), [ANYONE, CONTROLLED]);
 			assert.equal(await operationsBy(harness, CAST.ownerOfA1.subject), 2);
 		});
 	});
@@ -100,13 +100,13 @@ suite('a grant naming several categories', () => {
 				const before = await rowCounts(harness);
 
 				const unoffered = await createGrant(owner, {
-					categories: [UNMARKED, B2_OWN_CATEGORY],
+					categories: [ANYONE, B2_OWN_CATEGORY],
 					holder: { subject: CAST.newcomer.subject },
 					resource: STUDY_A1,
 					role: 'viewer',
 				});
 				const held = await createGrant(owner, {
-					categories: [UNMARKED, CONTROLLED],
+					categories: [ANYONE, CONTROLLED],
 					holder: { subject: CAST.recipient.subject },
 					resource: STUDY_A1,
 					role: 'viewer',
@@ -127,17 +127,17 @@ suite('a grant naming several categories', () => {
 	test("asks once per category for an administrator's self-grant, the requests written by one call", async () => {
 		await withHarness({ fixture: grantsFixture() }, async (harness) => {
 			const asked = await createSelfGrant(await administratorCaller(harness), {
-				categories: [CONTROLLED, UNMARKED],
+				categories: [CONTROLLED, ANYONE],
 				expiresAt: inTwoHours(),
 				resource: STUDY_A1,
 				role: 'viewer',
 			});
 
 			assert.equal(asked.status, 202);
-			assert.deepEqual(categoriesIn(asked.body, 'requests'), [CONTROLLED, UNMARKED]);
+			assert.deepEqual(categoriesIn(asked.body, 'requests'), [CONTROLLED, ANYONE]);
 			assert.deepEqual(await writtenBy(harness, grantRequests), {
 				calls: 1,
-				categories: [CONTROLLED, UNMARKED],
+				categories: [ANYONE, CONTROLLED],
 			});
 		});
 	});
@@ -147,7 +147,7 @@ suite('a grant naming several categories', () => {
 			const issued = await createSelfGrant(
 				await personCaller(harness, CAST.ownerOfA1, { mint: steppedUpSignIn() }),
 				{
-					categories: [CONTROLLED, UNMARKED],
+					categories: [CONTROLLED, ANYONE],
 					expiresAt: inTwoHours(),
 					resource: STUDY_A1,
 					role: 'viewer',
@@ -155,10 +155,10 @@ suite('a grant naming several categories', () => {
 			);
 
 			assert.equal(issued.status, 201);
-			assert.deepEqual(categoriesIn(issued.body, 'grants'), [CONTROLLED, UNMARKED]);
+			assert.deepEqual(categoriesIn(issued.body, 'grants'), [CONTROLLED, ANYONE]);
 			assert.deepEqual(await writtenBy(harness, grants), {
 				calls: 1,
-				categories: [CONTROLLED, UNMARKED],
+				categories: [ANYONE, CONTROLLED],
 			});
 		});
 	});
@@ -170,7 +170,7 @@ suite('a grant naming several categories', () => {
 		cleanupFor(context).defer(() => directory.stop());
 		await withHarness({ configuration: directory.configuration, fixture: grantsFixture() }, async (harness) => {
 			const created = await createGrant(await personCaller(harness, CAST.ownerOfA1), {
-				categories: [CONTROLLED, UNMARKED],
+				categories: [CONTROLLED, ANYONE],
 				holder: { email: CAST.newcomer.email },
 				resource: STUDY_A1,
 				role: 'viewer',
@@ -178,7 +178,7 @@ suite('a grant naming several categories', () => {
 
 			assert.equal(created.status, 202);
 			assert.deepEqual(created.body, {
-				categories: [CONTROLLED, UNMARKED],
+				categories: [CONTROLLED, ANYONE],
 				email: CAST.newcomer.email,
 				kind: 'grantByAddress',
 				resource: STUDY_A1,

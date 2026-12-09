@@ -722,8 +722,8 @@ serves two purposes.
 
 **The check it was first proposed for runs on the payload instead.** Computing `unmarked` by
 complement needs a compensating control: where `unmarked` means "carrying none of the mapped
-categories", an unmapped category is not in the set being subtracted, so records carrying it satisfy
-the complement and are served as open. The failure is silent and points the wrong way: an unmapped
+categories", an unmapped category is not in the set being subtracted, so a record carrying it and a
+level is served at that level without the category's restriction. The failure is silent and points the wrong way: an unmapped
 category does not hide its records, it exposes them. A list of category names cannot close that, since
 it does not say which resources offer the gap, so the check reads the categories each resource offers,
 which the payload carries. See the three states, and where the check runs, in

@@ -39,6 +39,7 @@ const offeringColumns = (table: (name: string) => string): string => `
   coalesce((
     SELECT json_agg(json_build_object(
              'baseTier', resource.base_tier,
+             'curatorsReachStagedRecords', resource.curators_reach_staged_records,
              'externalId', resource.external_id,
              'ownCategories', ARRAY(
                SELECT own.name FROM ${table('categories')} own
@@ -67,6 +68,7 @@ const grantsColumn = (table: (name: string) => string): string => `
              'expiresAt', extract(epoch FROM held.expires_at) * 1000,
              'externalId', resource.external_id,
              'fieldCategory', ${namedCategory('field_category')},
+             'heldDirectly', held.held_directly,
              'latestDecision', (
                SELECT json_build_object('capabilities', answer.capabilities, 'decision', answer.decision)
                  FROM ${table('grant_decisions')} answer
@@ -82,16 +84,17 @@ const grantsColumn = (table: (name: string) => string): string => `
                  JOIN ${table('capabilities')} capability ON capability.id = permission.capability_id
                 WHERE permission.role_id = role.id
                 ORDER BY 1
-             )
+             ),
+             'roleName', role.name
            ) ORDER BY resource.external_id, held.id)
       FROM (
         SELECT direct.id, direct.resource_id, direct.record_category_id, direct.field_category_id,
-               direct.role_id, direct.expires_at
+               direct.role_id, direct.expires_at, true AS held_directly
           FROM ${table('grants')} direct
          WHERE direct.holder_user_id = $2::uuid AND direct.revoked_at IS NULL
         UNION ALL
         SELECT grouped.id, grouped.resource_id, grouped.record_category_id, grouped.field_category_id,
-               grouped.role_id, grouped.expires_at
+               grouped.role_id, grouped.expires_at, false AS held_directly
           FROM ${table('grants')} grouped
           JOIN ${table('group_users')} membership ON membership.group_id = grouped.holder_group_id
          WHERE membership.user_id = $2::uuid AND grouped.revoked_at IS NULL
@@ -160,7 +163,8 @@ export const readAudiencePolicy = async (
  * they belong to on a resource the audience serves. Each grant is read with its resource's
  * identifier, its record category and any field category it names, its expiry, the plane of its role
  * and the capabilities that role carries as the snapshot holds them, and the person's own latest
- * decision on it by its instant, with the capabilities that decision was given on. It returns them as
+ * decision on it by its instant, with the capabilities that decision was given on, its role's name, and
+ * whether the person holds it themselves or through a group. It returns them as
  * the store holds them and judges none: a retired or suppressed resource, and a grant undecided,
  * rejected, expired, at a control-plane role or naming a field category, are read as any other.
  *

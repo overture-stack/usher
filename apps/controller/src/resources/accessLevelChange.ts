@@ -2,7 +2,10 @@ import type { Problem } from '../http/index.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
 import type { AccessLevel } from './types.js';
 
-/** How a change moves a resource's access level: not at all, to a narrower level, or to a wider one. */
+/**
+ * How a change moves who can reach a resource, by its access level or by whether its curators reach
+ * its staged records: not at all, to fewer, or to more.
+ */
 export type AccessLevelChange = 'kept' | 'narrowed' | 'widened';
 
 // How narrowly each access level opens a resource: `open` to everyone, the anonymous visitor
@@ -29,10 +32,25 @@ export const accessLevelChange = (current: AccessLevel, next: AccessLevel): Acce
 };
 
 /**
- * The refusal of an access level change this operation may not make: a widening, which needs someone
- * else to confirm it. A change narrowing the level or keeping it earns none.
+ * How moving whether a resource's curators reach its staged records changes who can reach them:
+ * turning it on widens, turning it off narrows, and sending the value held keeps it.
  *
- * @param change how the change moves the access level.
+ * @param current whether they reach them now.
+ * @param next whether the change names them reaching them.
+ */
+export const curatorsReachChange = (current: boolean, next: boolean): AccessLevelChange => {
+	if (current === next) {
+		return 'kept';
+	}
+	return next ? 'widened' : 'narrowed';
+};
+
+/**
+ * The refusal of a change this operation may not make: a widening, of the access level or of the
+ * curators' reach, which needs someone else to confirm it. A change narrowing or keeping either earns
+ * none.
+ *
+ * @param change how the change moves the access level, or the curators' reach.
  */
 export const accessLevelChangeRefusal = (change: AccessLevelChange): Problem | undefined =>
 	change === 'widened' ? RESOURCE_PROBLEMS.wideningNeedsConfirmation : undefined;

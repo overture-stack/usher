@@ -296,8 +296,12 @@ const VALUE_CLAUSE = /^`(\w+)` for (`\w+`(?:(?:, | or )`\w+`)*)$/u;
 
 const OTHERWISE_CLAUSE = /^else `(\w+)`$/u;
 
-// A severity cell by which names changed: "`critical` when `a`, `b` or `c` changed; `warning` otherwise".
-const CHANGED_NAMES_CELL = /^`(\w+)` when (`\w+`(?:(?:, | or )`\w+`)*) changed; `(\w+)` otherwise$/u;
+// A severity cell by which names changed: "`critical` when `a`, `b` or `c` changed; `warning` otherwise",
+// the last name possibly one turned off rather than changed, as in "`critical` when `a` changed or `b` was
+// turned off; `info` otherwise". A change an operation records as turning a name on is one it refuses, so
+// a recorded change of a name that cell lists as turned off is a turning off.
+const CHANGED_NAMES_CELL =
+	/^`(\w+)` when (`\w+`(?:(?:, | or )`\w+`)*) changed(?: or (`\w+`) was turned off)?; `(\w+)` otherwise$/u;
 
 // A severity by which names changed, beside a refusal's: "`warning` when refused; " and then the changed-names cell.
 const REFUSED_CHANGED_NAMES_CELL = /^`(\w+)` when refused; (.+)$/u;
@@ -537,7 +541,9 @@ const casedSeverityIn = (cell: string, fieldsCell: string): EventSeverity => {
  * case, as `` `warning` when refused; `critical` for `compromised`; else `info` `` reads. A `for`
  * clause's value belongs to the field its fields cell lists it for, and a value of `result`
  * (`succeeded`, `denied` or `failed`) the cell lists for no field belongs to `result`, which every
- * action carries, so `` `error` for `failed`; else `warning` `` is chosen by `result`.
+ * action carries, so `` `error` for `failed`; else `warning` `` is chosen by `result`. A cell by which
+ * names changed may end its names with one turned off, as `` `critical` when `a` changed or `b` was turned
+ * off; `info` otherwise `` reads: that name counts as changed, an operation refusing to turn it on.
  *
  * @param cell the cell.
  * @param fieldsCell the row's fields cell, naming the field each value of a `for` clause belongs to:
@@ -558,8 +564,8 @@ export const severityIn = (cell: string, fieldsCell: string = ''): EventSeverity
 	if (changed !== null) {
 		return {
 			kind: 'byChangedName',
-			names: backtickedIn(changed[2] ?? ''),
-			otherwise: severityNamed(changed[3], cell),
+			names: [...backtickedIn(changed[2] ?? ''), ...backtickedIn(changed[3] ?? '')],
+			otherwise: severityNamed(changed[4], cell),
 			severity: severityNamed(changed[1], cell),
 			...(refused === null ? {} : { whenDenied: severityNamed(refused[1], cell) }),
 		};

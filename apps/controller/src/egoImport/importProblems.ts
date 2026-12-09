@@ -32,6 +32,12 @@ export const IMPORT_PROBLEMS = Object.freeze({
 		'Submitter category missing',
 		"This instance's submitter category is not in the store: a problem in the instance's configuration, not in this request.",
 	),
+	submitterCategoryUnset: problem(
+		'submitterCategoryUnset',
+		422,
+		'Submitter category not set',
+		"The import gives each submitter a grant on the instance's submitter category, and the instance sets none: set submitterCategory, then import again.",
+	),
 	unknownApplication: problem(
 		'unknownApplication',
 		422,

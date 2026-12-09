@@ -20,6 +20,7 @@ import type { Person } from '../../../testing/harness/exchange.js';
 import {
 	answeredInFixture,
 	answerNames,
+	ANYONE,
 	CAST,
 	CONTROLLED,
 	createdId,
@@ -40,7 +41,6 @@ import {
 	STUDY_A1,
 	STUDY_B2,
 	UNKNOWN_STUDY,
-	UNMARKED,
 } from '../../../testing/fixtures/grants.js';
 import { type Harness, withHarness } from '../../../testing/harness/harness.js';
 import { GRANT_REQUEST_NOTIFICATION, inTurn } from '../../../testing/harness/policy.js';
@@ -149,11 +149,11 @@ suite('creating a self-grant', () => {
 			const underFourHours = await administratorCaller(harness);
 			const fiveHours = await createSelfGrant(
 				underFourHours,
-				selfGrantUntil(instantFromNow(5 * HOUR_MS), { category: UNMARKED }),
+				selfGrantUntil(instantFromNow(5 * HOUR_MS), { category: ANYONE }),
 			);
 			const fourHours = await createSelfGrant(
 				underFourHours,
-				selfGrantUntil(instantFromNow(4 * HOUR_MS), { category: UNMARKED }),
+				selfGrantUntil(instantFromNow(4 * HOUR_MS), { category: ANYONE }),
 			);
 
 			assertRuleBroken(pastLongest, 'a minute past 24 hours');

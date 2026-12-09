@@ -12,6 +12,7 @@ export { ACCESS_LEVELS } from './resourceDetailRules.js';
 const MEMBER_SHAPES = {
 	accessLevel: 'a string',
 	applications: 'a list of strings',
+	curatorsReachStagedRecords: 'true or false',
 	description: 'a string',
 	displayName: 'a string',
 	externalId: 'a string',
@@ -32,6 +33,9 @@ const isTaken = (name: string): name is Member => Object.hasOwn(MEMBER_SHAPES, n
 
 const holdsShape = (member: Member, value: unknown): boolean => {
 	const shape = MEMBER_SHAPES[member];
+	if (shape === 'true or false') {
+		return typeof value === 'boolean';
+	}
 	if (shape === 'a string') {
 		return typeof value === 'string';
 	}
@@ -102,9 +106,10 @@ const ownersNamed = (owners: unknown, callerSubject: string): InputReading<reado
 
 /**
  * Reads a resource's registration from its body. A body is first read by its shape alone, refused
- * 400: a member other than `accessLevel`, `applications`, `description`, `displayName`,
- * `externalId`, `fields` and `owners`; `externalId` or `displayName` missing; a member holding a
- * value of another type, `null` included; or an owner naming its subject or its address as anything
+ * 400: a member other than `accessLevel`, `applications`, `curatorsReachStagedRecords`,
+ * `description`, `displayName`, `externalId`, `fields` and `owners`; `externalId` or `displayName`
+ * missing; a member holding a value of another type, `null` included, `curatorsReachStagedRecords`
+ * holding anything but `true` or `false`; or an owner naming its subject or its address as anything
  * but a string. Its rules are then judged in turn, each refused 422: the externalId's form; a
  * display name blank, or longer than 256 characters once normalized to NFC; a description longer
  * than 4096 characters once normalized to NFC; an access level missing, or other than `open`,
@@ -114,7 +119,8 @@ const ownersNamed = (owners: unknown, callerSubject: string): InputReading<reado
  * by one subject or by one address in any letter case, `ownerNamedTwice`. A registration naming its
  * caller an owner is then refused 403 `administratorSelfOwnership`. A display name is blank when it
  * holds nothing once trimmed. The display name and the description are stored exactly as given, a
- * description left out as none, and the owners kept in the order named.
+ * description left out as none, and the owners kept in the order named. Whether the curators reach
+ * the staged records is `false` when left out.
  *
  * @param body the body's object, or none for a request sending none.
  * @param callerSubject the subject of the platform administrator registering.
@@ -136,6 +142,7 @@ export const readRegistration = (
 	const displayName = text('displayName') ?? '';
 	const description = text('description');
 	const accessLevel = text('accessLevel');
+	const curatorsReachStagedRecords = sent['curatorsReachStagedRecords'] === true;
 	const fields = sent['fields'];
 	const owners = sent['owners'];
 	const applications = sent['applications'];
@@ -169,6 +176,7 @@ export const readRegistration = (
 		input: {
 			accessLevel: level,
 			applications: Array.isArray(applications) ? applications.filter((id) => typeof id === 'string') : [],
+			curatorsReachStagedRecords,
 			description: description ?? null,
 			displayName,
 			externalId,

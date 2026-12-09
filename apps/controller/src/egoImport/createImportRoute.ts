@@ -109,10 +109,13 @@ const planned = (input: Parameters<typeof planImport>[0]): ImportPlan => {
  *
  * A dry run reads the store, plans the run as {@link planImport} does, writes one
  * `egoImport.dryRun` line naming the administrator and the counts, and answers the report with
- * `dryRun` true. A real run does the same inside one transaction of its own timeout: an audience
+ * `dryRun` true; a plan writing a submitter grant while the instance sets no submitter category is
+ * refused 422 `submitterCategoryUnset` instead, as a real run is. A real run does the same inside one transaction of its own timeout: an audience
  * naming no registered application refuses it 422 `unknownApplication`; it registers each resource
  * the plan registers, served by every audience, and writes each grant the plan writes, a submitter
- * grant on the instance's submitter category with its holder's acceptance recorded on their behalf.
+ * grant on the instance's submitter category with its holder's acceptance recorded on their behalf. A
+ * plan writing a submitter grant while the instance sets no submitter category refuses it 422
+ * `submitterCategoryUnset`, before anything is written.
  * Every registration, grant and acceptance it records carries `origin` `egoImport` and `causedBy`,
  * the id of the `import.run` event recorded last, at `warning` severity, with the run's counts. If
  * another request registers one of the run's resources while it runs, the run is refused 409
@@ -156,6 +159,12 @@ export const createImportRoute = (
 						export: exported,
 						store: state,
 					});
+					// A run writing submitter grants needs the category they take, so one finding none is
+					// refused before anything is written, and the transaction rolls back whole.
+					const submitterCategory =
+						plan.writes.grants.length === 0
+							? undefined
+							: (settings.submitterCategory ?? refuseWithin(IMPORT_PROBLEMS.submitterCategoryUnset));
 					const grants = sqlGrantStore(connection, {
 						issuer: identityProviderIssuer,
 						schema: databaseSchema,
@@ -222,9 +231,9 @@ export const createImportRoute = (
 						})();
 					const role = plan.writes.grants.length === 0 ? undefined : await grants.findRole('submitter');
 					const category =
-						plan.writes.grants.length === 0
+						submitterCategory === undefined
 							? undefined
-							: ((await grants.findOfferedCategory(settings.submitterCategory, '')) ??
+							: ((await grants.findOfferedCategory(submitterCategory, '')) ??
 								refuseWithin(IMPORT_PROBLEMS.submitterCategoryMissing));
 					await plan.writes.grants.reduce<Promise<unknown>>(
 						(earlier, { externalId, subject }) =>
@@ -303,6 +312,9 @@ export const createImportRoute = (
 			export: exported,
 			store: state,
 		});
+		if (plan.writes.grants.length > 0 && settings.submitterCategory === null) {
+			return { kind: 'refused', problem: IMPORT_PROBLEMS.submitterCategoryUnset };
+		}
 		eventLog.info('egoImport.dryRun', { actorId: principal.subject, ...countsOf(plan.report) });
 		return answered(plan.report, true);
 	};

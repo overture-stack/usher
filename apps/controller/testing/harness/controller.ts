@@ -10,7 +10,14 @@ import { fileURLToPath } from 'node:url';
 
 import type { MigrationOptions as CommandMigrationOptions, SeedFile } from '../../src/migrations/index.js';
 import type { RecordAction } from '@overture-stack/usher-types';
-import type { GrantRuleAction, GrantRateThreshold, GrantRules, Settings } from '../../src/settings/index.js';
+import type {
+	GlobalCategoryName,
+	GrantRateThreshold,
+	GrantRuleAction,
+	GrantRuleCategory,
+	GrantRules,
+	Settings,
+} from '../../src/settings/index.js';
 
 import type { AuditEventType, Severity } from './auditEvents.js';
 import { type BuiltEntry, builtEntry } from './build.js';
@@ -59,8 +66,8 @@ export interface ControllerSettings {
 	backChannelLogoutAudiences: readonly string[];
 
 	/**
-	 * The actions the grant rules confer on open resources for everyone, anonymous visitors included, and
-	 * for signed-in principals too; count, view and export by default. Stored as the grant rules.
+	 * The actions the grant rules confer on open resources' anyone records for everyone, anonymous visitors
+	 * included; count, view and export by default. Stored as the grant rules.
 	 */
 	baseline: readonly RecordAction[];
 
@@ -250,8 +257,8 @@ export interface ControllerSettings {
 	signInTokenMaximumLifetimeSeconds: number;
 
 	/**
-	 * The actions the grant rules confer on registered resources for every signed-in principal; count, view
-	 * and export by default. Stored as the grant rules.
+	 * The actions the grant rules confer on the anyone and signed-in records of open and registered resources
+	 * for every signed-in principal; count, view and export by default. Stored as the grant rules.
 	 */
 	signedInRule: readonly RecordAction[];
 
@@ -276,10 +283,12 @@ export interface ControllerSettings {
 	streamQueueLimit: number;
 
 	/**
-	 * The category a submitter grant naming none takes, as the payload names it: `global.unmarked`
-	 * by default (the contract's `createGrant`).
+	 * The category a submitter grant naming none takes, as the payload names it: `global.anyone` by
+	 * default, a category every harness registers through its grant rules, or `null` for none (the
+	 * contract's `createGrant`). It is written to the store when the Controller starts, since a seed
+	 * file names none.
 	 */
-	submitterCategory: string;
+	submitterCategory: GlobalCategoryName | null;
 
 	/** How long an Usher token lives, in seconds; 300 by default. */
 	tokenLifetimeSeconds: number;
@@ -593,11 +602,18 @@ const grantActionOf = (action: RecordAction): GrantRuleAction => {
 	throw new Error(`the grant rules confer count, view and export, not `);
 };
 
+/** The global category of the records anyone reaches, which every harness registers and its rules name. */
+export const ANYONE_CATEGORY: GlobalCategoryName = 'global.anyone';
+
+/** The global category of the records anyone signed in reaches, which every harness registers and its rules name. */
+export const SIGNED_IN_CATEGORY: GlobalCategoryName = 'global.signed_in';
+
 /**
- * The grant rules a harness's `baseline` and `signedInRule` give: everyone reads open resources in the
- * baseline's actions, signed-in principals read the same on open resources and the signed-in rule's on
- * registered ones, each on `global.unmarked`. The product's default is this shape with count, view and
- * export in both, so a harness that leaves both at their defaults holds the default rules.
+ * The grant rules a harness's `baseline` and `signedInRule` give: everyone reads the {@link ANYONE_CATEGORY}
+ * records of open resources in the baseline's actions, and signed-in principals read both the
+ * {@link ANYONE_CATEGORY} and the {@link SIGNED_IN_CATEGORY} records of open and registered resources in the
+ * signed-in rule's. Both categories are named whatever the actions, an empty list conferring nothing, so a
+ * harness writing its rules registers both.
  *
  * @param rules the baseline and the signed-in rule's actions.
  */
@@ -605,24 +621,21 @@ export const grantRulesOf = ({
 	baseline,
 	signedInRule,
 }: Pick<ControllerSettings, 'baseline' | 'signedInRule'>): GrantRules => {
-	const categoriesOf = (actions: readonly RecordAction[]) =>
-		actions.length === 0
-			? []
-			: [
-					{
-						actions: actions.map(grantActionOf),
-						name: 'global.unmarked' as const,
-					},
-				];
+	const bothCategories: readonly GrantRuleCategory[] = [
+		{ actions: signedInRule.map(grantActionOf), name: ANYONE_CATEGORY },
+		{ actions: signedInRule.map(grantActionOf), name: SIGNED_IN_CATEGORY },
+	];
 	return [
 		{
-			resources: [{ accessLevel: 'open', categories: categoriesOf(baseline) }],
+			resources: [
+				{ accessLevel: 'open', categories: [{ actions: baseline.map(grantActionOf), name: ANYONE_CATEGORY }] },
+			],
 			to: 'everyone',
 		},
 		{
 			resources: [
-				{ accessLevel: 'open', categories: categoriesOf(baseline) },
-				{ accessLevel: 'registered', categories: categoriesOf(signedInRule) },
+				{ accessLevel: 'open', categories: bothCategories },
+				{ accessLevel: 'registered', categories: bothCategories },
 			],
 			to: 'signedIn',
 		},

@@ -21,6 +21,7 @@ import {
 import type { Person } from '../../../testing/harness/exchange.js';
 import {
 	answeredInFixture,
+	ANYONE,
 	CAST,
 	createdId,
 	fixtureGrant,
@@ -38,7 +39,6 @@ import {
 	STUDY_B2,
 	uncategorizedGrantFor,
 	UNKNOWN_STUDY,
-	UNMARKED,
 } from '../../../testing/fixtures/grants.js';
 import { type Harness, withHarness } from '../../../testing/harness/harness.js';
 import { type BaseTier, inTurn, seededId } from '../../../testing/harness/policy.js';
@@ -122,7 +122,7 @@ suite('who may create and revoke a grant', () => {
 					role: stored.role,
 				},
 				{
-					category: UNMARKED,
+					category: ANYONE,
 					granter: CAST.administrator.subject,
 					holder: CAST.recipient.subject,
 					resource: STUDY_B2,

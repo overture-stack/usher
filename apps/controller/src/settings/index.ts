@@ -20,6 +20,7 @@ export type {
 	ChangeableSettingName,
 	FirstUser,
 	FixedSettingName,
+	GlobalCategoryName,
 	GrantRateThreshold,
 	GrantRuleRecipient,
 	GrantRule,

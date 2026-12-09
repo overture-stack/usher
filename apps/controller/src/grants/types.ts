@@ -71,8 +71,14 @@ export interface GrantChangeQuestion {
 
 	change: GrantChange;
 
+	/**
+	 * Whether the grant's resource lets its curators reach its staged records, `global.unmarked`.
+	 * Read only for a grant naming them; `false` for any other.
+	 */
+	curatorsReachStagedRecords: boolean;
+
 	/** The grant as it stands. */
-	current: Pick<StoredGrant, 'endedAt' | 'expiresAt' | 'revokedAt'> & {
+	current: Pick<StoredGrant, 'category' | 'endedAt' | 'expiresAt' | 'revokedAt'> & {
 		role: StoredRole;
 
 		/**
@@ -290,7 +296,6 @@ export type GrantRequestKind = 'orphanedResource' | 'selfGrant';
 /**
  * A grant request as an answer shows it, the principal who asked for it and its holder by subject,
  * and its resource by externalId.
- * by externalId.
  */
 export interface ViewedGrantRequest {
 	/** The scoped record category; `null` for one on the whole resource. */
@@ -505,6 +510,12 @@ export interface GrantStore {
 	 * interleaves with it.
 	 */
 	countLiveAdministrators(): Promise<number>;
+
+	/**
+	 * Whether a resource lets its curators reach its staged records, `global.unmarked`, as its row
+	 * stands in the transaction, which the resource's lock a change already holds keeps from changing.
+	 */
+	curatorsReachStagedRecords(resourceId: string): Promise<boolean>;
 
 	/**
 	 * Ends the grant on the terms given that is neither revoked nor ended and has expired at the

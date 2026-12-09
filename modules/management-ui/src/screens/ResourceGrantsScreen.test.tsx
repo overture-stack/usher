@@ -11,6 +11,7 @@ const RESOURCE: Resource = {
 	accessLevel: 'grant',
 	applications: [],
 	categories: [],
+	curatorsReachStagedRecords: false,
 	description: null,
 	displayName: 'Coastal sampling',
 	externalId: 'STUDY-A1',

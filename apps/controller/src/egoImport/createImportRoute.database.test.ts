@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { suite, test, type TestContext } from 'node:test';
+
+import { administratorCaller, assertRefused, assertSucceeded, importFromEgo } from '../../testing/harness/admin.js';
+import { rowCounts, storedGrants } from '../../testing/fixtures/grants.js';
+import { type Harness, withHarness } from '../../testing/harness/harness.js';
+import { startDirectory } from '../../testing/peripherals/directory.js';
+import { cleanupFor } from '../../testing/harness/waiting.js';
+
+const SUBMITTER = { email: 'ana@example.org', subject: 'subject-ana-import' };
+
+const CONFIGURATION = { accessLevel: 'grant', allStudyPolicies: [], policyPrefixes: ['WW-STUDY-'] };
+
+// EGO's export of one study, A1, whose one group holds the users given with write access: each of them is a
+// submitter the run grants.
+const exportOf = (members: readonly string[]) => ({
+	formatVersion: 1,
+	groups: [{ description: null, id: 'group-a1', members, name: 'a1-submitters' }],
+	policies: [
+		{
+			groupPermissions: [{ accessLevel: 'WRITE', groupId: 'group-a1' }],
+			id: 'policy-a1',
+			name: 'WW-STUDY-A1',
+			userPermissions: [],
+		},
+	],
+	studiesHoldingData: [],
+	users: [
+		{
+			email: SUBMITTER.email,
+			id: 'ego-ana',
+			providerSubjectId: SUBMITTER.subject,
+			providerType: 'KEYCLOAK',
+			status: 'APPROVED',
+		},
+	],
+});
+
+const runOn = async (harness: Harness, members: readonly string[], apply = true) =>
+	importFromEgo(await administratorCaller(harness), exportOf(members), {
+		apply,
+		audiences: [harness.applications[0]?.id ?? ''],
+		configuration: CONFIGURATION,
+	});
+
+const withDirectory = async (
+	context: TestContext,
+	submitterCategory: 'global.anyone' | null,
+	work: (harness: Harness) => Promise<void>,
+): Promise<void> => {
+	const directory = await startDirectory({ accounts: [{ email: SUBMITTER.email, id: SUBMITTER.subject }] });
+	cleanupFor(context).defer(() => directory.stop());
+	await withHarness({ configuration: { ...directory.configuration, submitterCategory } }, work, context);
+};
+
+suite("the EGO import's real run and the instance's submitter category", () => {
+	test('refuses a run writing submitter grants 422 submitterCategoryUnset while the instance sets none, writing nothing', async (context: TestContext) => {
+		await withDirectory(context, null, async (harness) => {
+			const before = await rowCounts(harness);
+
+			const refused = await runOn(harness, ['ego-ana']);
+
+			assertRefused(refused, { code: 'submitterCategoryUnset', status: 422 }, 'the run');
+			assert.deepEqual(await rowCounts(harness), before);
+		});
+	});
+
+	test('refuses a dry run of the same plan 422 submitterCategoryUnset, as it reports what a real run does', async (context: TestContext) => {
+		await withDirectory(context, null, async (harness) => {
+			const refused = await runOn(harness, ['ego-ana'], false);
+
+			assertRefused(refused, { code: 'submitterCategoryUnset', status: 422 }, 'the dry run');
+		});
+	});
+
+	test('gives each submitter a grant on the submitter category the instance sets, so the same run is written once one is set', async (context: TestContext) => {
+		await withDirectory(context, 'global.anyone', async (harness) => {
+			const answered = await runOn(harness, ['ego-ana']);
+
+			assertSucceeded(answered, 'the run');
+			assert.deepEqual(
+				(await storedGrants(harness, { holder: SUBMITTER.subject })).map(({ category, resource, role }) => ({
+					category,
+					resource,
+					role,
+				})),
+				[{ category: 'global.anyone', resource: 'A1', role: 'submitter' }],
+			);
+		});
+	});
+
+	test('registers a study and writes no grant for a run writing no submitter grant while the instance sets none', async (context: TestContext) => {
+		await withDirectory(context, null, async (harness) => {
+			const before = await rowCounts(harness);
+
+			const answered = await runOn(harness, []);
+
+			assertSucceeded(answered, 'the run');
+			const after = await rowCounts(harness);
+			assert.deepEqual(
+				[after.resources, after.grants, after.decisions],
+				[before.resources + 1, before.grants, before.decisions],
+			);
+		});
+	});
+});

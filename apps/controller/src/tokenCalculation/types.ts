@@ -10,6 +10,12 @@ export type BaseTier = 'grant' | 'open' | 'registered';
 export interface ServedResource {
 	baseTier: BaseTier;
 
+	/**
+	 * Whether its curators reach its staged records, those placed at no level, `global.unmarked`,
+	 * through a grant naming that category at the `curator` role.
+	 */
+	curatorsReachStagedRecords: boolean;
+
 	/** The identifier its data carries, which a payload names it by. */
 	externalId: ResourceIdentifier;
 
@@ -61,6 +67,9 @@ export interface ReachingGrant {
 	/** The field category it names within its record category; `null` where it names none. */
 	fieldCategory: NamedCategory | null;
 
+	/** Whether the person holds it themselves, rather than through a group they belong to. */
+	heldDirectly: boolean;
+
 	/** The principal's own latest decision on it, by its instant; `null` where they have made none. */
 	latestDecision: LatestDecision | null;
 
@@ -72,6 +81,9 @@ export interface ReachingGrant {
 
 	/** The capabilities its role carries as the store holds them, as `entity.action` names. */
 	roleCapabilities: readonly string[];
+
+	/** Its role's name. */
+	roleName: string;
 }
 
 /**

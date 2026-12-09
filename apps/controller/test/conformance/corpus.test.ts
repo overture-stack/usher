@@ -21,6 +21,7 @@ import {
 import { suiteFlushedCache } from '../../testing/harness/containers.js';
 import { carriesToken, exchange, PEOPLE, type Person } from '../../testing/harness/exchange.js';
 import {
+	acceptedAnaGrant,
 	type AnaGrant,
 	answerAsAna,
 	ARRANGER_PROD,
@@ -37,7 +38,16 @@ import {
 } from '../../testing/fixtures/conformance.js';
 import { actionsHeld, CATEGORY, CURATOR_ACTIONS } from '../../testing/fixtures/issuance.js';
 import { type Harness, withHarness } from '../../testing/harness/harness.js';
-import { inTurn, type PolicyFixture, removeGroupMember, seededId } from '../../testing/harness/policy.js';
+import {
+	inTransactionAs,
+	inTurn,
+	type PolicyFixture,
+	POLICY_TABLES,
+	qualified,
+	removeGroupMember,
+	seededId,
+	SYSTEM_ACTOR,
+} from '../../testing/harness/policy.js';
 import { eventually, nowSeconds, suiteCleanup } from '../../testing/harness/waiting.js';
 
 // A near expiry for case 11: long enough to create, accept and exchange before it passes,
@@ -103,7 +113,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		run: conformsFor(null),
 	},
 	'02': {
-		name: 'grants an anonymous visitor read on the unmarked records of each open resource',
+		name: 'grants an anonymous visitor read on the anyone records of each open resource',
 		run: conformsFor(null),
 	},
 	'03': {
@@ -151,7 +161,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		policy: groupGrantPolicy(
 			{ ...HEART_CONTROLLED_CURATOR, decision: 'accepted', group: 'G1' },
 			{
-				category: 'unmarked',
+				category: 'anyone',
 				decision: 'accepted',
 				group: 'G2',
 				resource: 'HEART_STUDY',
@@ -316,7 +326,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		run: async (harness, caseNumber) => {
 			await grantedAndAnswered(
 				harness,
-				{ category: 'unmarked', resource: 'STUDY-A1', role: 'curator' },
+				{ category: 'anyone', resource: 'STUDY-A1', role: 'curator' },
 				ROLE_CAPABILITIES.curator,
 			);
 
@@ -330,7 +340,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 
 			// Read from the conformance corpus.
 			assertConformsToCorpus(forArranger, readCorpusEntry(caseNumber), harness);
-			assert.deepEqual(actionsHeld(forLyric, 'STUDY-A1', CATEGORY.unmarked), CURATOR_ACTIONS);
+			assert.deepEqual(actionsHeld(forLyric, 'STUDY-A1', CATEGORY.anyone), CURATOR_ACTIONS);
 		},
 	},
 	'19': {
@@ -338,7 +348,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		run: conformsFor(CORPUS_ANA),
 	},
 	'19b': {
-		name: "reaches a by-grant resource's unmarked records through a grant on unmarked",
+		name: "reaches a by-grant resource's anyone records through a grant naming that category",
 		run: async (harness, caseNumber) => {
 			const holdingNothing = await replayedPayload(harness, {
 				person: CORPUS_ANA,
@@ -346,7 +356,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 
 			await grantedAndAnswered(
 				harness,
-				{ category: 'unmarked', resource: 'HEART_STUDY', role: 'viewer' },
+				{ category: 'anyone', resource: 'HEART_STUDY', role: 'viewer' },
 				ROLE_CAPABILITIES.viewer,
 			);
 			const granted = await replayedPayload(harness, { person: CORPUS_ANA });
@@ -395,7 +405,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		run: async (harness, caseNumber) => {
 			await grantedAndAnswered(
 				harness,
-				{ category: 'unmarked', resource: 'HEART_STUDY', role: ARTIFACT_ROLE },
+				{ category: 'anyone', resource: 'HEART_STUDY', role: ARTIFACT_ROLE },
 				ROLE_CAPABILITIES.artifactCreator,
 			);
 
@@ -414,11 +424,11 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		run: conformsFor(null),
 	},
 	'30': {
-		name: "adds the signed-in rule's grant on a registered resource for a signed-in principal",
+		name: 'gives a signed-in principal both level categories of every open and registered resource under the signed-in rule',
 		run: conformsFor(CORPUS_ANA),
 	},
 	'31': {
-		name: 'grants a signed-in principal the registered resource alone while the baseline is off',
+		name: 'gives a signed-in principal what case 30 gives while the baseline is off, the baseline reaching anonymous visitors alone',
 		run: conformsFor(CORPUS_ANA),
 	},
 	'32': {
@@ -441,7 +451,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 		},
 	},
 	'35': {
-		name: "reaches a by-grant resource's unmarked records once granted under the signed-in rule",
+		name: "reaches a by-grant resource's anyone records once granted under the signed-in rule",
 		run: async (harness, caseNumber) => {
 			const holdingNothing = await replayedPayload(harness, {
 				person: CORPUS_ANA,
@@ -449,7 +459,7 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 
 			await grantedAndAnswered(
 				harness,
-				{ category: 'unmarked', resource: 'SEALED_ARCHIVE', role: 'viewer' },
+				{ category: 'anyone', resource: 'SEALED_ARCHIVE', role: 'viewer' },
 				ROLE_CAPABILITIES.viewer,
 			);
 			const granted = await replayedPayload(harness, { person: CORPUS_ANA });
@@ -458,6 +468,58 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 			assertConformsToCorpus(holdingNothing, readCorpusEntry('30'), harness);
 			assertConformsToCorpus(granted, readCorpusEntry(caseNumber), harness);
 		},
+	},
+	'36': {
+		name: "gives an accepted owner her resource's staged records, and no other resource's",
+		policy: {
+			decisions: [{ decision: 'accepted', grant: 'anaOwnsHeart' }],
+			grants: {
+				anaOwnsHeart: {
+					category: null,
+					holder: { user: CORPUS_ANA_USER },
+					resource: 'HEART_STUDY',
+					role: 'owner',
+				},
+			},
+		},
+		run: conformsFor(CORPUS_ANA),
+	},
+	'37': {
+		name: "gives a viewer grant naming global.unmarked, recorded before such a grant was refused, nothing, so her payload is case 03's",
+		policy: acceptedAnaGrant('anaViewsStaged', { category: 'unmarked', resource: 'HEART_STUDY', role: 'viewer' }),
+		run: conformsFor(CORPUS_ANA),
+	},
+	'38': {
+		name: "gives a curator grant naming global.unmarked the curator's actions once the resource lets its curators reach its staged records, and nothing before",
+		policy: acceptedAnaGrant('anaCuratesStaged', {
+			category: 'unmarked',
+			resource: 'HEART_STUDY',
+			role: 'curator',
+		}),
+		run: async (harness, caseNumber) => {
+			const notLetting = await replayedPayload(harness, { person: CORPUS_ANA });
+			await inTransactionAs(harness.clients.migration, SYSTEM_ACTOR, () =>
+				harness.clients.migration.query(
+					`UPDATE ${qualified(POLICY_TABLES.resources)}
+              SET ${POLICY_TABLES.resources.columns.curatorsReachStagedRecords} = true
+            WHERE ${POLICY_TABLES.resources.columns.externalId} = 'HEART_STUDY'`,
+				),
+			);
+			const letting = await replayedPayload(harness, { person: CORPUS_ANA });
+
+			// Read from the conformance corpus: case 03's entry, her payload before, and the case's own.
+			assertConformsToCorpus(notLetting, readCorpusEntry('03'), harness);
+			assertConformsToCorpus(letting, readCorpusEntry(caseNumber), harness);
+		},
+	},
+	'39': {
+		name: 'serves a record matching both anyone and controlled once she holds both, holding it to the stricter',
+		policy: groupGrantPolicy({
+			...HEART_CONTROLLED_CURATOR,
+			decision: 'accepted',
+			group: 'G1',
+		}),
+		run: conformsFor(CORPUS_ANA),
 	},
 };
 

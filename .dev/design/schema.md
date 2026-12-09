@@ -191,6 +191,7 @@ resource impossible to write. Groups carry no rows in the first release, so this
       description        text
       base_tier          text         not null  check (base_tier in ('open', 'registered', 'grant'))
       suppressed         boolean      not null  default false
+      curators_reach_staged_records  boolean  not null  default false
       registered_by      uuid         not null  references users
       registered_at      timestamptz  not null
       updated_at         timestamptz  not null
@@ -228,7 +229,7 @@ any such value, so every narrowing naming that resource would otherwise fail.
 
 The uniqueness treats a null `resource_id` as equal to another, so two global categories cannot share
 a name; PostgreSQL otherwise counts nulls as distinct. It compares a name in any letter case, as a
-resource's external id is compared, while the name keeps the letter case it was written in. `unmarked` is a seeded global category. A payload names a category with its scope, `global.unmarked`,
+resource's external id is compared, while the name keeps the letter case it was written in. `unmarked` is a seeded global category, naming the staged records. A payload names a category with its scope, `global.unmarked`,
 which is `scope` and `name` joined. That every live resource offers at least one category is enforced
 by the Controller when a resource is registered, since a constraint across two tables at commit would
 cost a deferred trigger for a rule the registration path already holds.

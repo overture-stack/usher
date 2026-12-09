@@ -460,7 +460,7 @@ export const harnessConfiguration = ({
 		streamLimitPerAudience: 64,
 		streamMaximumLifetimeSeconds: 900,
 		streamQueueLimit: 1000,
-		submitterCategory: 'global.unmarked',
+		submitterCategory: 'global.anyone',
 		tokenLifetimeSeconds: RETENTION_DEFAULTS.tokenLifetimeSeconds,
 		trustedProxies: [],
 		...overrides,
@@ -494,7 +494,8 @@ const STARTED_STORE_SETTINGS: Readonly<Pick<SeededPolicySettings, 'clock'>> = Ob
  * (`.dev/design/schema.md` § Capabilities, roles and permissions), under
  * {@link STARTED_STORE_SETTINGS}: the capability vocabulary, `SEEDED_ROLES` with their
  * capabilities, and the settings a start under {@link configurationToRead}'s defaults writes
- * ({@link writeStartSettings}), so a start on it writes no setting. It is a store as a started
+ * ({@link writeStartSettings}) but the grant rules. A start on it writes the grant rules alone,
+ * registering the global categories they name, so a clone no harness writes to holds no notice. It is a store as a started
  * Controller leaves it, but for the key-encryption key's fingerprint and the identity provider's
  * record, which the first start under a configuration records: the record's six rows are left null,
  * as the migration creates them, so a first start on the template fills them. For a test seeding a
@@ -511,7 +512,12 @@ export const STARTED_STORE_TEMPLATE: DatabaseTemplate = Object.freeze({
 				...STARTED_STORE_SETTINGS,
 				databaseSchema: options.schema,
 			});
-			await writeStoredSettings(client, options.schema, storedSettingsOf(configurationToRead()));
+			// A start writes the grant rules, registering the categories they name, each of which writes a notice,
+			// so the template's notice stream stays empty.
+			const startSettings = Object.entries(storedSettingsOf(configurationToRead())).filter(
+				([name]) => name !== 'grantRules',
+			);
+			await writeStoredSettings(client, options.schema, Object.fromEntries(startSettings));
 		} finally {
 			await client.end();
 		}

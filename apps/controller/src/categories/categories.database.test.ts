@@ -291,7 +291,7 @@ suite('the category operations over the Management API, against the store', () =
 				);
 				assert.deepEqual(
 					categoriesOf(await listCategories(administrator)).map(({ name }) => name),
-					['global.community', 'global.raced', 'global.unmarked'],
+					['global.anyone', 'global.community', 'global.raced', 'global.signed_in', 'global.unmarked'],
 				);
 			},
 			context,

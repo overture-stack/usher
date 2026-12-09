@@ -15,6 +15,7 @@ import {
 } from '../../testing/harness/admin.js';
 import { AUDIT_EVENT_TYPES, auditRows, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
 import {
+	ANYONE,
 	CAST,
 	CONTROLLED,
 	createdId,
@@ -32,7 +33,6 @@ import {
 	storedGrantRequest,
 	type StoredGrantRequest,
 	storedGrants,
-	UNMARKED,
 } from '../../testing/fixtures/grants.js';
 import { type Harness, withHarness } from '../../testing/harness/harness.js';
 import { ORPHANED_RESOURCE_REQUEST, seededId } from '../../testing/harness/policy.js';
@@ -278,7 +278,7 @@ suite("an administrator's grant of access to records on an orphaned resource, as
 			});
 			const owner = await personCaller(harness, CAST.spare);
 			const grantedId = requestIdOf(await createGrant(administrator, viewerOn(REGISTERED_STUDY)));
-			const refusedId = requestIdOf(await createGrant(administrator, viewerOn(REGISTERED_STUDY, UNMARKED)));
+			const refusedId = requestIdOf(await createGrant(administrator, viewerOn(REGISTERED_STUDY, ANYONE)));
 			assertSucceeded(
 				await answerGrant(owner, seededId(harness.seeded.grants, PENDING_OWNER), {
 					capabilities: [...SHOWN.owner],
@@ -290,7 +290,7 @@ suite("an administrator's grant of access to records on an orphaned resource, as
 			const byPeer = await decideGrantRequest(peer, grantedId, 'grant');
 			const byOwner = await decideGrantRequest(owner, grantedId, 'grant');
 			const refusedByPeer = await decideGrantRequest(peer, refusedId, 'decline');
-			const onOwned = await createGrant(administrator, viewerOn(REGISTERED_STUDY, UNMARKED));
+			const onOwned = await createGrant(administrator, viewerOn(REGISTERED_STUDY, ANYONE));
 
 			assertRefused(
 				byPeer,

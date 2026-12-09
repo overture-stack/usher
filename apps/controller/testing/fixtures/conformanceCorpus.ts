@@ -81,6 +81,10 @@ export const CORPUS_CASES: Readonly<{
 		'31': 'B-off',
 		'32': 'B',
 		'35': 'B',
+		'36': 'A',
+		'37': 'A',
+		'38': 'A',
+		'39': 'A',
 	}),
 	unreachable: Object.freeze({
 		'17': 'resource categories ship after the first release (`.dev/design/schema.md` § What is not in the first release), and a global category applies to every resource (`.dev/design/decisions.md` § A category is a condition over records, and a record needs every category it matches), so no resource stops offering one: unreachable until resource categories ship',
@@ -93,9 +97,19 @@ export const CORPUS_CASES: Readonly<{
 
 /**
  * The cases `expectations.json` holds, each a `principalId` of a replayed case, so a test file
- * registers its expectations tests without reading the file: four, as the corpus's README lists them.
+ * registers its expectations tests without reading the file: nine, as `expectations.json` holds them.
  */
-export const EXPECTATION_CASES: readonly string[] = Object.freeze(['01', '10', '22', '23']);
+export const EXPECTATION_CASES: readonly string[] = Object.freeze([
+	'01',
+	'03',
+	'10',
+	'22',
+	'23',
+	'36',
+	'37',
+	'38',
+	'39',
+]);
 
 /** One entry of `principals.json`: a principal's payload, computed against one of the corpus's configurations. */
 export interface CorpusEntry {
@@ -182,31 +196,30 @@ const readCorpusFile = (file: string, directory: URL): unknown => {
 
 const UNMARKED = 'global.unmarked';
 
-// An anonymous principal holds what the baseline confers and nothing else, so an anonymous entry
-// granting view alone on unmarked records is the baseline before the correction in
-// `.dev/design/conformance/README.md` made it read.
-const grantsViewAlone = (entry: unknown): boolean => {
+// No rule confers the staged records, so an anonymous entry holding them is a corpus from before record levels,
+// whose baseline granted them.
+const holdsStagedAnonymously = (entry: unknown): boolean => {
 	const payload = member(entry, 'payload');
 	const permissions = member(payload, 'permissions');
 	return (
 		member(payload, 'sub') === null &&
 		isRecord(permissions) &&
-		Object.values(permissions).some((categories) => {
-			const actions = member(member(categories, UNMARKED), 'record');
-			return Array.isArray(actions) && actions.length > 0 && actions.every((action) => action === 'view');
-		})
+		Object.values(permissions).some((categories) => member(categories, UNMARKED) !== undefined)
 	);
 };
 
-// The corrected corpus holds expectations.json beside principals.json, and its baseline grants read
-// (`.dev/design/conformance/README.md`). The form this branch held before the branches meet lacks
-// both, and every payload replayed against it would differ from what a correct Controller issues,
-// so it is refused before any is compared, and no difference can be read as the Controller's.
+// The current corpus holds expectations.json beside principals.json, and its baseline grants the anyone
+// category (`.dev/design/conformance/README.md`). An earlier form lacks one or the other, and every payload
+// replayed against it would differ from what a correct Controller issues, so it is refused before any is
+// compared, and no difference can be read as the Controller's.
 const currentPrincipals = (directory: URL): unknown => {
 	const principals = readCorpusFile(CORPUS_FILES.principals, directory);
 	readCorpusFile(CORPUS_FILES.expectations, directory);
-	if (listOf(member(principals, 'principals')).some(grantsViewAlone)) {
-		throw corpusFailure(CORPUS_FILES.principals, 'is the old corpus here, its baseline granting view alone');
+	if (listOf(member(principals, 'principals')).some(holdsStagedAnonymously)) {
+		throw corpusFailure(
+			CORPUS_FILES.principals,
+			'is a corpus from before record levels here, its baseline granting unmarked',
+		);
 	}
 	return principals;
 };
@@ -217,8 +230,8 @@ const currentPrincipals = (directory: URL): unknown => {
  *
  * @param directory where the corpus is: {@link CORPUS_DIRECTORY} by default.
  * @throws naming the corpus and the branch its corrected form comes with, while a file is missing or
- *   unreadable, or the corpus is its old form: no `expectations.json`, or an anonymous entry, which
- *   holds what the baseline confers, granting view alone.
+ *   unreadable, or the corpus is an earlier form: no `expectations.json`, or an anonymous entry holding
+ *   `global.unmarked`, which no rule confers since record levels.
  */
 export const readCorpusIndex = (directory: URL = CORPUS_DIRECTORY): CorpusIndex => {
 	const principals = currentPrincipals(directory);
@@ -488,6 +501,10 @@ const SIGNED_IN_TABLE: PolicyFixture = {
 	users: { [CORPUS_ANA_USER]: { subject: CORPUS_ANA.subject } },
 };
 
+// The first table's configurations turn the signed-in rule off, so a signed-in principal there holds what an
+// anonymous one does beside her own grants, and every payload of that table holds the anyone category alone.
+const FIRST_TABLE_RULES: Partial<ControllerConfiguration> = { signedInRule: [] };
+
 const configured = (fixture: PolicyFixture, overrides: Partial<ControllerConfiguration>): ConformanceConfiguration =>
 	Object.freeze({
 		applications: Object.values(CONFORMANCE_APPLICATIONS),
@@ -510,7 +527,7 @@ const configured = (fixture: PolicyFixture, overrides: Partial<ControllerConfigu
  * category it matches), so no resource offers one in the store.
  *
  * - `A`: HEART_STUDY, LUNG_COHORT and REEF_ARCHIVE open, VOID_INDEX by grant, all four served by
- *   `arranger-prod`; the baseline on. `STUDY-A1`, by grant, is served by `lyric-example` alone
+ *   `arranger-prod`; the baseline on and the signed-in rule off. `STUDY-A1`, by grant, is served by `lyric-example` alone
  *   (case 18). The same for every A.
  * - `A-off`: A with the baseline off.
  * - `A-auto`: A with auto-accept on.
@@ -519,16 +536,17 @@ const configured = (fixture: PolicyFixture, overrides: Partial<ControllerConfigu
  *   HEART_STUDY open, all four served by `arranger-prod`; the baseline and the signed-in rule on.
  * - `B-off`: B with the baseline off.
  *
- * The baseline and the signed-in rule grant read, which is count, view and export
- * (`.dev/design/conformance/README.md`), and are configuration
- * (`docs/deployment.md` § Grant rules); Ana is seeded in each, as {@link CORPUS_ANA_USER}.
+ * The baseline grants read on the `anyone` category of open resources, and the signed-in rule grants
+ * it on both `anyone` and `signed_in` of open and registered ones; every harness registers both
+ * categories. Read is count, view and export (`.dev/design/conformance/README.md`), and the rules are
+ * configuration (`docs/deployment.md` § Grant rules); Ana is seeded in each, as {@link CORPUS_ANA_USER}.
  */
 export const CONFORMANCE_CONFIGURATIONS: Readonly<Record<ConformanceConfigurationName, ConformanceConfiguration>> =
 	Object.freeze({
-		"A'": configured(firstTable('grant'), {}),
-		A: configured(firstTable('open'), {}),
-		'A-auto': configured(firstTable('open'), { autoAccept: true }),
-		'A-off': configured(firstTable('open'), { baseline: [] }),
+		"A'": configured(firstTable('grant'), FIRST_TABLE_RULES),
+		A: configured(firstTable('open'), FIRST_TABLE_RULES),
+		'A-auto': configured(firstTable('open'), { ...FIRST_TABLE_RULES, autoAccept: true }),
+		'A-off': configured(firstTable('open'), { ...FIRST_TABLE_RULES, baseline: [] }),
 		B: configured(SIGNED_IN_TABLE, {}),
 		'B-off': configured(SIGNED_IN_TABLE, { baseline: [] }),
 	});

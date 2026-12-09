@@ -1903,6 +1903,7 @@ export const DESIGNED_COLUMNS: {
 	},
 	resources: {
 		baseTier: required(TEXT),
+		curatorsReachStagedRecords: required(BOOLEAN),
 		description: optional(TEXT),
 		externalId: required(TEXT),
 		id: required(UUID),

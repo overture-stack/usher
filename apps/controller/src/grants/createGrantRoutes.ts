@@ -17,7 +17,7 @@ import { addressedAnswer, type AddressedTerms, unansweredRefusal } from './addre
 import { countedWithRefusal } from './countedWithRefusal.js';
 import { unresolvedByDirectory } from './directoryOutcome.js';
 import { administratorGrants, grantAuthority } from './grantAuthority.js';
-import { categoryNamingsOf, forCategory, offeredCategory } from './grantCategory.js';
+import { categoryNamingsOf, forCategory, judgeStagedRecords, offeredCategory } from './grantCategory.js';
 import { grantChangeOperation } from './grantChangeOperation.js';
 import {
 	ownGrantListingOperation,
@@ -102,11 +102,13 @@ const showsRole = (shown: readonly string[], { capabilities }: StoredRole): bool
  * Creating a grant, `POST /admin/grants`, reads its body with {@link readGrantCreation}, then
  * judges in turn: a role the instance does not define, in its exact letter case, 422 `unknownRole`;
  * a control-plane role naming categories 422 `wholeResourceRole`, and a data-plane role naming none
- * 422 `categoryRequired`, except `submitter`, which takes the instance's submitter category; the
+ * 422 `categoryRequired`, except `submitter`, which takes the instance's submitter category and is refused 422
+ * `submitterCategoryUnset` while the instance sets none; the
  * grant's authority, decided by {@link grantAuthority} on the resource's row locked for share,
  * whether the resource has a counted owner read for a platform administrator granting a role other
  * than `submitter` and `owner` alone; each category named, in order, that the resource does not
- * offer 422 `categoryNotOffered`; and a request's expiry, as {@link orphanedResourceExpiry} judges
+ * offer 422 `categoryNotOffered`, and one naming `global.unmarked`, the staged records, in any role but `curator`, or
+ * as a curator on a resource not letting its curators reach them, 422 `stagedRecordsCuratorOnly`; and a request's expiry, as {@link orphanedResourceExpiry} judges
  * it. It then writes a grant per category, in order, with {@link writeGrant}, its granter the
  * caller, recorded on first meeting them, every grant sharing one creation id, refusing 409
  * `alreadyHolds` a holder holding one on its terms neither revoked nor ended, and answers 201 with
@@ -236,10 +238,11 @@ export const createGrantRoutes = (
 			refuseWithin(authority.problem, authority.recordedReason);
 		}
 		const resource = standing ?? refuseWithin(GRANT_PROBLEMS.resourceNotFound);
-		const categories = await inOrder(namings, async (naming) => ({
-			category: await offeredCategory(grants, naming, resource.id),
-			naming,
-		}));
+		const categories = await inOrder(namings, async (naming) => {
+			const category = await offeredCategory(grants, naming, resource.id);
+			await judgeStagedRecords(grants, { category, naming, resourceId: resource.id, role });
+			return { category, naming };
+		});
 		return {
 			authority:
 				authority.kind === 'request'

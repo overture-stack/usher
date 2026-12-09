@@ -80,7 +80,7 @@ suite('setting definitions', () => {
 		assert.equal(SETTING_DEFINITIONS.streamQueueLimit.fallback, 1000);
 		assert.equal(SETTING_DEFINITIONS.grantAutoAccept.fallback, false);
 		assert.equal(SETTING_DEFINITIONS.backChannelLogout.fallback, true);
-		assert.equal(SETTING_DEFINITIONS.submitterCategory.fallback, 'global.unmarked');
+		assert.equal(SETTING_DEFINITIONS.submitterCategory.fallback, null);
 		assert.deepEqual(SETTING_DEFINITIONS.firstUser.fallback, { realmRole: 'usher-first-user' });
 		assert.equal(SETTING_DEFINITIONS.stepUpLevel.fallback, 'confirmation');
 		assert.equal(SETTING_DEFINITIONS.stepUpWindowSeconds.fallback, 300);
@@ -143,11 +143,19 @@ suite('setting definitions', () => {
 		assert.equal(refusedBy('backChannelLogout', 1), true);
 	});
 
-	test('reads a submitter category only as global. followed by a name holding no dot', () => {
+	test('reads a submitter category only as global. followed by a name holding no dot, or as null', () => {
 		assert.equal(valueOf('submitterCategory', 'global.controlled'), 'global.controlled');
+		assert.equal(valueOf('submitterCategory', null), null);
 		assert.equal(refusedBy('submitterCategory', 'controlled'), true);
 		assert.equal(refusedBy('submitterCategory', 'global.a.b'), true);
 		assert.equal(refusedBy('submitterCategory', 'global.'), true);
+		assert.equal(refusedBy('submitterCategory', 3), true);
+	});
+
+	test('refuses global.unmarked as the submitter category, the staged records, in any letter case', () => {
+		['global.unmarked', 'global.Unmarked', 'GLOBAL.UNMARKED', 'global.UNMARKED'].forEach((value) =>
+			assert.equal(refusedBy('submitterCategory', value), true, value),
+		);
 	});
 
 	test('reads issuer and eventSource as non-empty text', () => {

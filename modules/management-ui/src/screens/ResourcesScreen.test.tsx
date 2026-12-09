@@ -12,6 +12,7 @@ const resource = (externalId: string, displayName: string): Resource => ({
 	accessLevel: 'grant',
 	applications: [],
 	categories: ['global.controlled'],
+	curatorsReachStagedRecords: false,
 	description: null,
 	displayName,
 	externalId,

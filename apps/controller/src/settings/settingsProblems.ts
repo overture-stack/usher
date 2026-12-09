@@ -20,4 +20,16 @@ export const SETTINGS_PROBLEMS = Object.freeze({
 		'Stored settings invalid',
 		'A stored setting breaks its rule, so the settings cannot be answered. Correct its row in the store, then try again.',
 	),
+	unregisteredRuleCategory: problem(
+		'unregisteredRuleCategory',
+		422,
+		'Unregistered rule category',
+		'Each category a grant rule names is a global category the instance has registered.',
+	),
+	unregisteredSubmitterCategory: problem(
+		'unregisteredSubmitterCategory',
+		422,
+		'Unregistered submitter category',
+		'The submitter category is a global category the instance has registered.',
+	),
 }) satisfies Readonly<Record<string, Problem>>;

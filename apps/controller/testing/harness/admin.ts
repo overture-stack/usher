@@ -111,6 +111,9 @@ export interface ResourceRegistration {
 	/** The applications serving it from registration on, by id. */
 	applications?: readonly string[];
 
+	/** Whether its curators reach its staged records: off when left out. */
+	curatorsReachStagedRecords?: boolean;
+
 	description?: string;
 	displayName: string;
 	externalId: string;
@@ -132,6 +135,10 @@ export const EXTERNAL_ID_MAXIMUM_LENGTH = 128;
 /** What updating a resource sends, as a JSON Merge Patch: an absent member is left as it is, and `null` clears. */
 export interface ResourceUpdate {
 	accessLevel?: AccessLevel;
+
+	/** Whether its curators reach its staged records: turning it off is a narrowing, turning it on is refused. */
+	curatorsReachStagedRecords?: boolean;
+
 	description?: string | null;
 	displayName?: string;
 
@@ -1979,7 +1986,7 @@ export interface GrantView {
 /**
  * A resource as a registration's answer, a read's and a listing's entry show it, each member as the
  * answer holds it: the registration's members (`externalId`, `displayName`, `description`,
- * `accessLevel`, `applications` by id, `fields` as values by field name), `categories` (the
+ * `accessLevel`, `applications` by id, `curatorsReachStagedRecords`, `fields` as values by field name), `categories` (the
  * resource's own, scoped), `registeredAt` and `updatedAt` (instants), `registeredBy`
  * (`{ subject }`), `suppressed`, `retired` (`true` for a retired resource, listed only to an
  * administrator asking, the contract's `listResources`), `grants` (its grants, holders included)
@@ -1995,6 +2002,8 @@ export interface ResourceView {
 
 	/** Sorted, when the member is a list. */
 	categories: unknown;
+
+	curatorsReachStagedRecords: unknown;
 
 	/** `null` whether the member is `null` or absent, as a cleared description reads either way. */
 	description: unknown;
@@ -2075,6 +2084,7 @@ export const resourceView = (value: unknown): ResourceView => {
 		accessLevel: member(value, 'accessLevel'),
 		applications: sortedIfList(member(value, 'applications')),
 		categories: sortedIfList(member(value, 'categories')),
+		curatorsReachStagedRecords: member(value, 'curatorsReachStagedRecords'),
 		description: member(value, 'description') ?? null,
 		displayName: member(value, 'displayName'),
 		externalId: member(value, 'externalId'),

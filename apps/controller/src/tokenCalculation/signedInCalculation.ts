@@ -10,7 +10,8 @@ import type { Calculation, PrincipalPolicy } from './types.js';
  * resource and category.
  *
  * Through the rules: the `everyone` and `signedIn` entries of the grant rules, each conferring its record
- * actions on `global.unmarked` of every resource the audience serves at the entry's access level. Where
+ * actions on each global category it names, of every resource the audience serves at the entry's access
+ * level; a category the store does not hold is conferred on nobody. Where
  * several entries reach one resource, their actions are unioned. Each recipient conferring an entry is
  * named once, in the order the rules are stored; an entry conferring nothing is not named.
  *
@@ -18,7 +19,11 @@ import type { Calculation, PrincipalPolicy } from './types.js';
  * and it expires after the second the token is issued in, or never, confers under its record category
  * what its role carries as read that the decision accepted, of the actions payload version 1 lists for
  * artifacts, records and revisions, each under its entity. A control-plane role confers nothing, nor
- * does a grant naming no record category, and a grant naming a field category is left out entirely.
+ * does a grant naming no record category, but for a person's own owner grant, which confers count, view
+ * and export on its resource's staged records, `global.unmarked`; a grant naming `global.unmarked` is
+ * otherwise a curator's, drawn on only where its resource lets its curators reach the staged records, and
+ * confers nothing, and is not counted, elsewhere or in any other role; a grant naming a field category is
+ * left out entirely.
  * Every grant drawn on is counted in `grantCount`, a rule never, and the earliest of their expiries,
  * rounded down to the whole second, is `earliestGrantExpiry`.
  *
@@ -36,7 +41,7 @@ export const signedInCalculation = (
 	policy: PrincipalPolicy,
 	{ grantRules, issuedAt }: { grantRules: GrantRules; issuedAt: number },
 ): Calculation => {
-	const ruled = ruleEntries(policy.served, grantRuleConferrals(grantRules, ['everyone', 'signedIn']));
+	const ruled = ruleEntries(policy, grantRuleConferrals(grantRules, ['everyone', 'signedIn']));
 	const granted = grantEntries(policy.served, policy.grants, issuedAt);
 	return calculationOf(policy, [...ruled.entries, ...granted.entries], {
 		...(granted.earliestExpiry === undefined ? {} : { earliestGrantExpiry: granted.earliestExpiry }),

@@ -298,6 +298,7 @@ export const createResourceRoutes = (
 								accessLevel: input.accessLevel,
 								applications: applicationIds,
 								categories: [],
+								curatorsReachStagedRecords: input.curatorsReachStagedRecords,
 								description: input.description,
 								displayName: input.displayName,
 								externalId: input.externalId,

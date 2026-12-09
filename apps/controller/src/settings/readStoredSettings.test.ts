@@ -28,7 +28,7 @@ const DEFAULT_VALUES: Readonly<Record<string, unknown>> = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 };
 
@@ -61,7 +61,7 @@ const settingsOfDefaults = (): Settings => ({
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 });
 

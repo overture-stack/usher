@@ -48,7 +48,7 @@ const SEEDED_ROWS: readonly { name: string; value: unknown }[] = [
 	{ name: 'streamLimitPerAudience', value: 64 },
 	{ name: 'streamMaximumLifetimeSeconds', value: 900 },
 	{ name: 'streamQueueLimit', value: 1000 },
-	{ name: 'submitterCategory', value: 'global.unmarked' },
+	{ name: 'submitterCategory', value: 'global.controlled' },
 	{ name: 'tokenLifetimeSeconds', value: 300 },
 ];
 
@@ -248,7 +248,7 @@ suite('the settings operations, for platform administrators alone', () => {
 			streamLimitPerAudience: 64,
 			streamMaximumLifetimeSeconds: 900,
 			streamQueueLimit: 1000,
-			submitterCategory: 'global.unmarked',
+			submitterCategory: 'global.controlled',
 			tokenLifetimeSeconds: 300,
 		});
 		assert.deepEqual(stand.recorded, []);

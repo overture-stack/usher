@@ -316,6 +316,82 @@ suite("a resource's registration in the store", () => {
 		);
 	});
 
+	test('stores and shows true for whether the curators reach the staged records when a registration gives it, in the answer to the registration and to a read', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				const answer = await registerResource(
+					administrator,
+					registration('STUDY-S1', { curatorsReachStagedRecords: true }),
+				);
+				const read = await readResource(administrator, 'STUDY-S1');
+				const [stored] = await selectRows<{ reach: boolean }>(
+					harness.clients.migration,
+					`SELECT ${resources.columns.curatorsReachStagedRecords} AS reach FROM ${qualified(resources)} WHERE ${resources.columns.externalId} = 'STUDY-S1'`,
+				);
+
+				assertSucceeded(answer, 'the registration');
+				assert.equal(answer.status, 201);
+				assert.equal(resourceViewOf(answer, 'the registration').curatorsReachStagedRecords, true);
+				assert.equal(resourceViewOf(read, 'the read').curatorsReachStagedRecords, true);
+				assert.deepEqual(stored, { reach: true });
+			},
+			context,
+		);
+	});
+
+	test('stores and shows false for whether the curators reach the staged records when a registration gives none, or gives false', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				const answers = await inTurn(
+					[registration('STUDY-S2'), registration('STUDY-S3', { curatorsReachStagedRecords: false })],
+					(sent) => registerResource(administrator, sent),
+				);
+				const read = await readResource(administrator, 'STUDY-S2');
+				const stored = await selectRows<{ reach: boolean }>(
+					harness.clients.migration,
+					`SELECT ${resources.columns.curatorsReachStagedRecords} AS reach FROM ${qualified(resources)} WHERE ${resources.columns.externalId} IN ('STUDY-S2', 'STUDY-S3')`,
+				);
+
+				answers.forEach((answer, index) => {
+					assertSucceeded(answer, `registration ${index}`);
+					assert.equal(resourceViewOf(answer, `registration ${index}`).curatorsReachStagedRecords, false);
+				});
+				assert.equal(resourceViewOf(read, 'the read').curatorsReachStagedRecords, false);
+				assert.deepEqual(stored, [{ reach: false }, { reach: false }]);
+			},
+			context,
+		);
+	});
+
+	test('records neither the access level nor whether the curators reach the staged records on a registration event', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				assertSucceeded(
+					await registerResource(
+						administrator,
+						registration('STUDY-S4', { curatorsReachStagedRecords: true }),
+					),
+					'the registration',
+				);
+				const [event] = await eventsNaming(harness.clients.migration, resourceRegistration, 'STUDY-S4');
+
+				assert.equal(event?.['resourceId'], 'STUDY-S4');
+				assert.equal(Object.hasOwn(event ?? {}, 'accessLevel'), false);
+				assert.equal(Object.hasOwn(event ?? {}, 'curatorsReachStagedRecords'), false);
+			},
+			context,
+		);
+	});
+
 	test('refuses a registration naming an application that is not registered 422 unknownApplication whole, and one naming one owner twice 422, writing nothing of either and recording each denied', async (context) => {
 		await withHarness(
 			{ fixture: FIXTURE },

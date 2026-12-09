@@ -7,6 +7,7 @@ import {
 	type OperationOutcome,
 } from '../managementApi/index.js';
 import { countedWithRefusal } from './countedWithRefusal.js';
+import { STAGED_RECORDS_CATEGORY } from './grantCategory.js';
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import { grantView } from './grantView.js';
 import { judgeGrantChange } from './judgeGrantChange.js';
@@ -149,9 +150,13 @@ export const grantChangeOperation = (
 				const grant = (await grants.readGrant(grantId)) ?? refuseWithin(GRANT_PROBLEMS.grantNotFound);
 				const role = (await grants.findRole(grant.role)) ?? roleMissing();
 				const holderIsCaller = (await grants.findPerson(principal.subject)) === grant.holderUserId;
+				const curatorsReachStagedRecords =
+					grant.category === STAGED_RECORDS_CATEGORY &&
+					(await grants.curatorsReachStagedRecords(grant.resourceId));
 				const judgement = judgeGrantChange({
 					authority,
 					change: input,
+					curatorsReachStagedRecords,
 					current: { ...grant, role },
 					holderIsCaller,
 					maximumSeconds: settings.selfGrantMaximumLifetimeSeconds,

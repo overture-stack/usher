@@ -38,7 +38,7 @@ const DAY_MS = 24 * HOUR_MS;
 
 const instantIn = (milliseconds: number): string => new Date(Date.now() + milliseconds).toISOString();
 
-// Cy's accepted viewer grant on STUDY-A1 ending in a day, an expired one on `unmarked` nothing
+// Cy's accepted viewer grant on STUDY-A1 ending in a day, an expired one on `anyone` nothing
 // replaced, and the spare owner's accepted owner grant on STUDY-A1.
 const fixture = (): ReturnType<typeof grantsFixture> =>
 	grantsFixture({
@@ -52,7 +52,7 @@ const fixture = (): ReturnType<typeof grantsFixture> =>
 				expiresAt: new Date(Date.now() + DAY_MS),
 			}),
 			expired: fixtureGrant('recipient', 'viewer', {
-				category: 'unmarked',
+				category: 'anyone',
 				expiresAt: new Date(Date.now() - HOUR_MS),
 				grantedAt: new Date(Date.now() - 3 * DAY_MS),
 			}),
@@ -91,7 +91,7 @@ suite("a grant's change in the store", () => {
 			const owner = await personCaller(harness, CAST.ownerOfA1);
 			const expiredId = seededId(harness.seeded.grants, 'expired');
 			createdId(
-				await createGrant(owner, grantFor(CAST.recipient, { category: 'global.unmarked' })),
+				await createGrant(owner, grantFor(CAST.recipient, { category: 'global.anyone' })),
 				'the newer grant',
 			);
 

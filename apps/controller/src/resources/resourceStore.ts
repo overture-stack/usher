@@ -44,6 +44,7 @@ const resourceColumns = (schema: string, now: string): string => {
           ARRAY(SELECT 'resource.' || own.name FROM ${table('categories')} own
                  WHERE own.scope = 'resource' AND own.resource_id = resource.id
                  ORDER BY own.name COLLATE "C") AS categories,
+          resource.curators_reach_staged_records AS "curatorsReachStagedRecords",
           resource.description,
           resource.name AS "displayName",
           resource.external_id AS "externalId",
@@ -192,12 +193,14 @@ export const insertResource = async (
 	schema: string,
 	{
 		accessLevel,
+		curatorsReachStagedRecords = false,
 		description,
 		displayName,
 		externalId,
 		registeredAt,
 		registeredBy,
-	}: Omit<Registration, 'applications'> & {
+	}: Omit<Registration, 'applications' | 'curatorsReachStagedRecords'> & {
+		curatorsReachStagedRecords?: boolean;
 		registeredAt: Date;
 		registeredBy: string;
 	},
@@ -205,10 +208,10 @@ export const insertResource = async (
 	(
 		await connection.query<IdRow>(
 			`INSERT INTO ${tableIn(schema)('resources')}
-         (external_id, name, description, base_tier, registered_by, registered_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $6)
+         (external_id, name, description, base_tier, curators_reach_staged_records, registered_by, registered_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
        ON CONFLICT DO NOTHING RETURNING id::text AS id`,
-			[externalId, displayName, description, accessLevel, registeredBy, registeredAt],
+			[externalId, displayName, description, accessLevel, curatorsReachStagedRecords, registeredBy, registeredAt],
 		)
 	).rows[0]?.id;
 
@@ -332,7 +335,8 @@ export const readNamedResource = async (
 
 /**
  * Writes a resource's details and the time they changed, which the store's trigger answers with a
- * baseline notice when the access level is not the one it held.
+ * baseline notice when the access level, or whether the curators reach the staged records, is not
+ * the one it held.
  *
  * @param connection a connection in the change's transaction.
  * @param schema the Controller's schema.
@@ -343,12 +347,14 @@ export const updateResourceDetails = async (
 	schema: string,
 	{
 		accessLevel,
+		curatorsReachStagedRecords,
 		description,
 		displayName,
 		resourceId,
 		updatedAt,
 	}: {
 		accessLevel: AccessLevel;
+		curatorsReachStagedRecords: boolean;
 		description: string | null;
 		displayName: string;
 		resourceId: string;
@@ -357,9 +363,9 @@ export const updateResourceDetails = async (
 ): Promise<void> => {
 	await connection.query(
 		`UPDATE ${tableIn(schema)('resources')}
-        SET base_tier = $2, description = $3, name = $4, updated_at = $5
+        SET base_tier = $2, curators_reach_staged_records = $3, description = $4, name = $5, updated_at = $6
       WHERE id = $1`,
-		[resourceId, accessLevel, description, displayName, updatedAt],
+		[resourceId, accessLevel, curatorsReachStagedRecords, description, displayName, updatedAt],
 	);
 };
 

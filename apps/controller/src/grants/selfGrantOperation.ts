@@ -11,7 +11,13 @@ import {
 import type { ResourceStanding } from '../resourceStanding/index.js';
 import { selfGrantAuthority } from './grantAuthority.js';
 import { countedWithRefusal } from './countedWithRefusal.js';
-import { type CategoryNaming, categoryNamingsOf, forCategory, offeredCategory } from './grantCategory.js';
+import {
+	type CategoryNaming,
+	categoryNamingsOf,
+	forCategory,
+	judgeStagedRecords,
+	offeredCategory,
+} from './grantCategory.js';
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import { grantRequestView } from './grantRequestView.js';
 import { grantView } from './grantView.js';
@@ -227,9 +233,12 @@ const request = async (
  * anything is read. In one transaction it then judges in turn: a role the instance does not define,
  * in its exact letter case, 422 `unknownRole`; a control-plane role 422 `controlPlaneSelfGrant`; a
  * data-plane role naming no category 422 `categoryRequired`, except `submitter`, which takes the
- * instance's submitter category; the caller's authority on the resource, its row locked against
+ * instance's submitter category, and refused 422 `submitterCategoryUnset` while the instance sets
+ * none; the caller's authority on the resource, its row locked against
  * every other change's, as {@link selfGrantAuthority} decides it; and each category named, in order,
- * that the resource does not offer 422 `categoryNotOffered`; and, for a self-grant issued at once,
+ * that the resource does not offer 422 `categoryNotOffered`, and one naming `global.unmarked`, the
+ * staged records, in any role but `curator`, or as a curator on a resource not letting its curators
+ * reach them, 422 `stagedRecordsCuratorOnly`; and, for a self-grant issued at once,
  * a step-up, refused 401 `stepUpRequired` with its challenge unless the principal signed in
  * at the step-up level within the window, as `judgeStepUp` judges it. The caller is
  * recorded on first meeting them, after every judgement. One self-grant, or one request, is then written per category, in order, sharing one
@@ -313,13 +322,12 @@ export const selfGrantOperation = ({
 				const resource = standing ?? refuseWithin(GRANT_PROBLEMS.resourceNotFound);
 				const judgedCategories = await namings.reduce<
 					Promise<readonly { category: JudgedSelfGrant['category']; naming: CategoryNaming }[]>
-				>(
-					async (earlier, naming) => [
-						...(await earlier),
-						{ category: await offeredCategory(grants, naming, resource.id), naming },
-					],
-					Promise.resolve([]),
-				);
+				>(async (earlier, naming) => {
+					const before = await earlier;
+					const category = await offeredCategory(grants, naming, resource.id);
+					await judgeStagedRecords(grants, { category, naming, resourceId: resource.id, role });
+					return [...before, { category, naming }];
+				}, Promise.resolve([]));
 				// Judged last, so a principal steps up only for a self-grant nothing else refuses, and
 				// before the first write.
 				if (authority.kind === 'issue') {

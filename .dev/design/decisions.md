@@ -2281,6 +2281,8 @@ This defends nothing: calling the baseline a role sends a developer or administr
 role row that cannot exist, since an unauthenticated request has no holder, and the synthetic role
 it replaces filled tokens with a value held by nobody.
 
+Superseded in part by [Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
 An instance configures a **baseline** whose grants are the floor for every principal, applied
 whether or not a principal is authenticated. Open access is what the baseline ordinarily grants, and
 an authenticated principal's grants are this baseline together with their own rather than an
@@ -2322,6 +2324,8 @@ already was.
 Without it, a rule over an attribute a person can edit would let them grant themselves access, the
 same rule evaluated in each Bridge would drift between applications, and an auditor could not say
 who could reach what, and when, since a rule's grant has no row.
+
+Superseded in part by [Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
 
 **Some grants are conferred by a rule rather than recorded one per holder.** The baseline is the
 first: it gives every principal the `unmarked` grant on each resource whose unmarked records are
@@ -2384,7 +2388,8 @@ It also could not express a real tier difference: an anonymous principal holding
 **No role name and no ownership travel in the token.** A role is how access is authored; the
 Controller resolves it to permissions at issuance, so no adapter learns what an instance means by
 `viewer`. Ownership is a management permission enforced by Usher's own API, so an enforcement
-payload has no use for it.
+payload has no use for it. An owner's reach to its resource's staged records travels as an ordinary
+`unmarked` entry, which says nothing about who owns the resource.
 
 **There is no empty-list case, and categories are therefore not optional.** Any access to a resource
 means holding at least one grant on it, so an empty list would mean what absence already means. The
@@ -3458,6 +3463,8 @@ This defends nothing. Without a grantable name for the records not covered by an
 resource taken off open held records no grant named, so no researcher, not even an administrator
 through a self-grant, could reach them.
 
+Superseded in part by [Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
 **Every resource has one implicit category, `global.unmarked`, covering the records not covered by
 its other categories.** Every other category is concrete: it is defined by a condition in the
 category mapping. `unmarked` has no condition of its own. It is what is left once the concrete
@@ -3600,6 +3607,83 @@ role it will mean.
 
 ---
 
+### Every record is placed at a level, and an unplaced one is staged
+
+Without it, records open to everyone and records for signed-in users alone could not sit in one
+resource, since the tier belonged to the whole resource, and no record could be held back from its
+resource's tier. So every record is placed at a level the instance chose, and a record whose value
+is blank or outside the dictionary's list is staged rather than served at the tier. Decided by the
+developer, 2026-12-04.
+
+**A data manager places each record at one of three levels, and Usher holds each level as a
+category.** The catalogue's category mapping defines each level's condition over the record's own
+fields, typically one column whose values are listed in the dictionary:
+
+| Level     | Category                                        | Who reaches the records       |
+| --------- | ----------------------------------------------- | ----------------------------- |
+| anyone    | the category granted by both rules              | everyone, signed out included |
+| signed in | the category granted by the signed-in rule      | anyone signed in              |
+| reviewed  | a concrete category such as `global.controlled` | holders of a grant naming it  |
+
+The instance registers the first two as ordinary global categories, under names of its own choosing,
+and its grant rules name them. Usher fixes no name.
+
+**`global.unmarked` is staging: the records selected by no level, shared with nobody.** A blank value, a
+value outside the list, and every record of an enforced catalogue whose mapping defines no level are
+unmarked. Its resource's owners reach it with count, view and export, and so do its curators where the resource allows it, a
+setting on the resource that is off by default and changes under the update operation's rules for
+widening and narrowing. No grant rule names `unmarked`, and a grant naming it is refused unless its
+role is curator on a resource allowing it. An owner reaching staged records departs from "an owner
+is not a wider viewer": reviewing records before they are released is the steward's work, so an
+owner reads staged records, and no others, by owning the resource.
+
+**A resource's tier stays, as a cap on what its records' levels reach.** The grant rules already
+grant per tier, so the rules as written are the cap, and no new mechanism is needed:
+
+| Tier       | The anyone level reaches | The signed-in level reaches |
+| ---------- | ------------------------ | --------------------------- |
+| open       | everyone                 | anyone signed in            |
+| registered | anyone signed in         | anyone signed in            |
+| grant      | holders of a grant       | holders of a grant          |
+
+So a resource its owners have closed stays closed, whatever its records' levels.
+
+**A record matching two levels is held to the stricter.** The rendering already excludes, one clause
+per category, every record matching a category the principal lacks, so a record selected by both the
+anyone level and `global.controlled` is withheld from everyone not granted `global.controlled`.
+Overlapping conditions need no check of their own.
+
+**The signed-in rule grants both level categories, on open and registered resources.** So an
+instance turning its baseline off withholds the anyone level from signed-out principals alone, and a
+signed-in principal still reaches it. Decided by the developer, 2026-12-04.
+
+**Staging is Usher's own fallback, never an application's choice.** No ushered application names or
+offers `global.unmarked`: a submission system asks each submitter for a record's category, from those
+its study offers, before a submission is sent, and refuses one without it. Which category a
+submitter's records take is the submission system's to define, so the instance's submitter category
+has no default and is never `global.unmarked`. Decided by the developer, 2026-12-04.
+
+**What this changes:**
+
+- the baseline and the signed-in rule grant the instance's two level categories, and never
+  `global.unmarked`; the default rules grant nothing, and a seed file's rules name no category, since a
+  first run has registered none, so an instance writes its rules through the Management API after
+  registering its categories;
+- the token calculation gives a resource's owners, and its curators where the resource allows it,
+  the `unmarked` grant;
+- a grant naming `unmarked` for any other role confers nothing from then on, and a new one is
+  refused;
+- a resource gains the setting allowing its curators to reach staged records;
+- an enforced catalogue's mapping defines the level categories' conditions, or declares them absent
+  and so stages every record.
+
+**Superseded by this decision:** in "Records not covered by any category are `unmarked`, and open is
+who reaches them", the three settings as who reaches the unmarked records, and an owner granting
+`unmarked` like any other category; in "The baseline is instance configuration, not a role, and it
+may be empty" and "Who holds a grant can follow a rule, and the Controller evaluates it", each rule's
+grant of `global.unmarked`, and the latter's statement that an empty baseline reaches nobody on an
+open resource, signed in or not.
+
 ### A category either partitions or overlays, and only the first decides what `unmarked` covers
 
 A partitioning category configured as an overlay leaves its records inside `unmarked`, so every
@@ -3643,7 +3727,8 @@ each category selects, and there is nowhere else it could go.
 **The failure directions are asymmetric, and the dangerous one is silent.** Mark an overlay as
 partitioning and `unmarked` empties: loud, immediate, and impossible to miss. Mark a partitioning
 category as an overlay and the complement no longer excludes it, so `unmarked` now covers the records it was
-meant to remove, and every principal holding the open grant reaches controlled data. Nothing
+meant to remove, and every principal holding the open grant reaches controlled data. Under
+[Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), a record left in `unmarked` is staged, so this mistake now withholds those records from everyone but their owners instead of exposing them. Nothing
 downstream can notice, because the clause is well-formed and the token is correct; only the adapter's
 own configuration holds the mistake. **That makes it a sixth condition for the reconciliation check,
 and an unusual one: not a mismatch between two declarations, but a single declaration that is wrong.**
@@ -4042,7 +4127,7 @@ the token is written, so there is nothing to collapse into a single field.
 **Ownership is absent from the token for a second, independent reason.** An owner's powers are
 management operations, granting, revoking and setting visibility, performed against Usher's own API,
 which checks them directly. No adapter enforces them, so the enforcement payload never has to say
-who is an owner.
+who is an owner, and an owner's `unmarked` entry, its reach to staged records, does not say so either.
 
 **The same move retired the detached permission list and the empty list.** With open content a
 category like any other, a resource maps to the categories held on it, every reachable record is
