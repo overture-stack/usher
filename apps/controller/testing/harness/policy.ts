@@ -495,6 +495,22 @@ export const POLICY_TABLES = {
 		},
 		name: 'users',
 	},
+	wideningRequests: {
+		columns: {
+			baseTierAfter: 'base_tier_after',
+			baseTierBefore: 'base_tier_before',
+			closedAt: 'closed_at',
+			closedBy: 'closed_by',
+			curatorsReachStagedRecordsAfter: 'curators_reach_staged_records_after',
+			curatorsReachStagedRecordsBefore: 'curators_reach_staged_records_before',
+			id: 'id',
+			outcome: 'outcome',
+			requestedAt: 'requested_at',
+			requestedBy: 'requested_by',
+			resourceId: 'resource_id',
+		},
+		name: 'widening_requests',
+	},
 } as const;
 
 /**

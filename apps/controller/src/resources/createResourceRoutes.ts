@@ -35,6 +35,7 @@ import {
 import { resourceUpdateOperation } from './resourceUpdateOperation.js';
 import { resourceView } from './resourceView.js';
 import type { ListingQuery, Reader, Registration, ResourceOperationsSettings } from './types.js';
+import { wideningRequestOperations } from './wideningRequestOperations.js';
 
 const ownerRoleMissing = (): never => {
 	throw new ControllerError('the store holds no owner role');
@@ -123,9 +124,11 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
 /**
  * Creates the routes of the Management API's resource operations: registering a resource, reading
  * one, listing them, updating one's details, adding or removing one application of a resource's
- * served set, and the operations ending a resource's life that {@link resourceLifecycleOperations}
- * describes. {@link resourceUpdateOperation} describes the update: it is for a platform administrator
- * and for a counted owner of the resource, and it only narrows the access level.
+ * served set, the operations ending a resource's life that {@link resourceLifecycleOperations}
+ * describes, and the widening requests that {@link wideningRequestOperations} describes.
+ * {@link resourceUpdateOperation} describes the update: it is for a platform administrator
+ * and for a counted owner of the resource, and it applies a narrowing at once, while a widening
+ * waits for someone else to confirm it as a widening request.
  *
  * Registering, and changing a served set, are for platform administrators alone. A registration
  * names its access level, and every application it names must be registered, else it is refused 422
@@ -387,6 +390,7 @@ export const createResourceRoutes = (
 
 	const lifecycle = resourceLifecycleOperations({ settings, store, trail });
 	const update = resourceUpdateOperation({ settings, store, trail });
+	const widening = wideningRequestOperations({ settings, store, trail });
 
 	return [
 		managementRoute(registration, dependencies),
@@ -395,6 +399,9 @@ export const createResourceRoutes = (
 		managementRoute(servingChange('added'), dependencies),
 		managementRoute(servingChange('removed'), dependencies),
 		managementRoute(update, dependencies),
+		managementRoute(widening.listing, dependencies),
+		managementRoute(widening.decision, dependencies),
+		managementRoute(widening.withdrawal, dependencies),
 		managementRoute(lifecycle.deletion, dependencies),
 		managementRoute(lifecycle.retirement, dependencies),
 		managementRoute(lifecycle.revocation, dependencies),

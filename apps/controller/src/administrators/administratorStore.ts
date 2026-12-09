@@ -44,9 +44,15 @@ const notRemoved = (schema: string, alias: string): string =>
 	`NOT EXISTS (SELECT 1 FROM ${tableIn(schema)('administrator_removals')} removal
                   WHERE removal.nomination_id = ${alias}.nomination_id)`;
 
-// A live administrator: one whose row no removal ends, and whose person holds no standing revocation, as `alias`
-// names the row. A revoked administrator acts as no administrator, though their row stays until removed.
-const liveAdministrator = (schema: string, alias: string): string =>
+/**
+ * The condition, in SQL, that the administrator a statement names by an alias is live: one whose row no removal ends,
+ * and whose person holds no standing revocation. A revoked administrator acts as no administrator, though their row
+ * stays until removed.
+ *
+ * @param schema the Controller's schema.
+ * @param alias the alias the statement gives the administrator's row.
+ */
+export const liveAdministrator = (schema: string, alias: string): string =>
 	`${notRemoved(schema, alias)}
      AND NOT EXISTS (SELECT 1 FROM ${tableIn(schema)('principal_revocations')} revocation
                       WHERE revocation.user_id = ${alias}.user_id AND revocation.lifted_at IS NULL)`;

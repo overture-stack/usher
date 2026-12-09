@@ -1,5 +1,3 @@
-import type { Problem } from '../http/index.js';
-import { RESOURCE_PROBLEMS } from './resourceProblems.js';
 import type { AccessLevel } from './types.js';
 
 /**
@@ -44,13 +42,3 @@ export const curatorsReachChange = (current: boolean, next: boolean): AccessLeve
 	}
 	return next ? 'widened' : 'narrowed';
 };
-
-/**
- * The refusal of a change this operation may not make: a widening, of the access level or of the
- * curators' reach, which needs someone else to confirm it. A change narrowing or keeping either earns
- * none.
- *
- * @param change how the change moves the access level, or the curators' reach.
- */
-export const accessLevelChangeRefusal = (change: AccessLevelChange): Problem | undefined =>
-	change === 'widened' ? RESOURCE_PROBLEMS.wideningNeedsConfirmation : undefined;

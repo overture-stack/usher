@@ -51,6 +51,46 @@ export interface Registration {
 	owners: readonly NamedHolder[];
 }
 
+/** A decision on a widening request as read from its body, the word sent stored as `confirmed` or `declined`. */
+export type WideningDecision = { decision: 'confirmed' | 'declined' };
+
+/** How a widening request closed: decided by a person, withdrawn, superseded, or closed by the Controller alone. */
+export type WideningOutcome = 'askerLostStanding' | 'confirmed' | 'declined' | 'lapsed' | 'superseded' | 'withdrawn';
+
+/** A widening request as the store holds it, locked, with the ids the change checks against: the asker's and the resource's. */
+export interface StoredWideningRequest extends ViewedWideningRequest {
+	/** The resource's id, which never leaves the store's own statements. */
+	resourceId: string;
+
+	/** The asker's users.id. */
+	requestedById: string;
+}
+
+/** A widening request as an answer shows it: its pairs of values, and when and how it closed, if it did. */
+export interface ViewedWideningRequest {
+	/** The access level before and after the widening, or `null` when the request does not widen it. */
+	accessLevel: { after: AccessLevel; before: AccessLevel } | null;
+
+	/** When it closed; `null` while it is open. */
+	closedAt: Date | null;
+
+	id: string;
+
+	/** The outcome it closed with; `null` while it is open. */
+	outcome: WideningOutcome | null;
+
+	requestedAt: Date;
+
+	/** The subject of the person who asked for it. */
+	requestedBySubject: string;
+
+	/** The resource's externalId. */
+	resource: string;
+
+	/** Whether the request turns on whether the curators reach the staged records, from off. */
+	widensCuratorsReachStagedRecords: boolean;
+}
+
 /**
  * An update of a resource's details as read from its JSON Merge Patch, each text as it is stored: a
  * member left out is left as it is, and `null` clears a description or a field's value.
@@ -63,6 +103,15 @@ export interface ResourceUpdate {
 
 	/** The values set, or cleared with `null`, by resource field name, as sent. */
 	fields?: Readonly<Record<string, string | null>>;
+}
+
+/** What the widening request listing reads from its query: the id it starts after, and the page size. */
+export interface WideningRequestListing {
+	/** The id of the request the page starts after, for a page after the first. */
+	after: string | undefined;
+
+	/** The most requests on the page. */
+	limit: number;
 }
 
 /** What the listing reads from its query. */
@@ -122,9 +171,18 @@ export interface ResourceOperationsSettings {
 
 	/**
 	 * Whether an owner grant written at registration is accepted with it, the clock each time written
-	 * is read from, the schema, and the trusted issuer people are found under.
+	 * is read from, the schema, the trusted issuer people are found under, and the step-up's level and
+	 * window, which confirming a widening needs.
 	 */
-	settings: Pick<ControllerSettings, 'clock' | 'databaseSchema' | 'grantAutoAccept' | 'identityProviderIssuer'>;
+	settings: Pick<
+		ControllerSettings,
+		| 'clock'
+		| 'databaseSchema'
+		| 'grantAutoAccept'
+		| 'identityProviderIssuer'
+		| 'stepUpLevel'
+		| 'stepUpWindowSeconds'
+	>;
 
 	/** Where a resource is read, on the control pool. */
 	store: StoreReader;

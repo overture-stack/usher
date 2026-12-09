@@ -809,7 +809,7 @@ suite("the controller's events, as the document registers them", () => {
 		});
 	});
 
-	test("reads a resource's details update as critical when the access level is among the members changed or whether the curators reach the staged records was turned off, and info otherwise, at warning when refused", () => {
+	test("reads a resource's details update as critical when the access level or whether the curators reach the staged records changed in either direction, and info otherwise, at warning when refused", () => {
 		const { severity } = registered('resource.detailsUpdate');
 		if (severity.kind !== 'byChangedName') {
 			assert.fail('the row is not a severity by which names changed');

@@ -75,6 +75,7 @@ const {
 	usedChannelAssertions,
 	userIdentities,
 	users,
+	wideningRequests,
 } = POLICY_TABLES;
 
 const VERSION_4_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -101,6 +102,7 @@ const UUID_KEYED_TABLES = [
 	roles,
 	userIdentities,
 	users,
+	wideningRequests,
 ].map(({ name }) => name);
 
 // Two rows in each table keyed by a generated uuid, none of them given an id. Seeding gives an
@@ -257,6 +259,15 @@ suite("the schema's shape", () => {
 					[GRANT_OPERATIONS.columns.occurredAt]: new Date(),
 				}),
 			);
+			await inTurn(['STUDY-A1', 'STUDY-B2'], (externalId) =>
+				insertRow(owner, wideningRequests, {
+					[wideningRequests.columns.baseTierAfter]: 'open',
+					[wideningRequests.columns.baseTierBefore]: 'grant',
+					[wideningRequests.columns.requestedAt]: new Date(),
+					[wideningRequests.columns.requestedBy]: steward,
+					[wideningRequests.columns.resourceId]: seededId(seeded.resources, externalId),
+				}),
+			);
 		});
 
 		const keyedByUuid = (await readColumns(owner))
@@ -319,6 +330,10 @@ suite("the schema's shape", () => {
 				[grantRequests.columns.decidedAt, 36],
 				[grantRequests.columns.expiresAt, 37],
 				[grantRequests.columns.requestedAt, 34],
+			],
+			wideningRequests: [
+				[wideningRequests.columns.closedAt, 43],
+				[wideningRequests.columns.requestedAt, 42],
 			],
 			grants: [
 				[grants.columns.endedAt, 52],
@@ -467,6 +482,15 @@ suite("the schema's shape", () => {
 				[grantRequests.columns.roleId]: roleId,
 				...timed(times.grantRequests),
 			});
+			const widening = await insertRow(toronto, wideningRequests, {
+				[wideningRequests.columns.baseTierAfter]: 'open',
+				[wideningRequests.columns.baseTierBefore]: 'grant',
+				[wideningRequests.columns.closedBy]: userId,
+				[wideningRequests.columns.outcome]: 'withdrawn',
+				[wideningRequests.columns.requestedBy]: userId,
+				[wideningRequests.columns.resourceId]: resourceId,
+				...timed(times.wideningRequests),
+			});
 			const revocation = await insertRow(toronto, principalRevocations, {
 				...revocationRow({
 					lifted: { at: new Date(), by: steward },
@@ -603,6 +627,12 @@ suite("the schema's shape", () => {
 					key: grantRequests.columns.id,
 					keyValue: request[grantRequests.columns.id],
 					table: grantRequests,
+				},
+				{
+					columns: times.wideningRequests,
+					key: wideningRequests.columns.id,
+					keyValue: widening[wideningRequests.columns.id],
+					table: wideningRequests,
 				},
 				{
 					columns: times.principalRevocations,

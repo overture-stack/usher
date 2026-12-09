@@ -289,6 +289,10 @@ const PATHS = {
 	grantRequests: 'admin/grant-requests',
 	grants: 'admin/grants',
 	liveness: 'health/live',
+	wideningRequest: (wideningRequestId: string): string => `admin/widening-requests/${segment(wideningRequestId)}`,
+	wideningRequestDecisions: (wideningRequestId: string): string =>
+		`admin/widening-requests/${segment(wideningRequestId)}/decisions`,
+	wideningRequests: 'admin/widening-requests',
 	nomination: (nominationId: string): string => `admin/nominations/${segment(nominationId)}`,
 	nominationDecisions: (nominationId: string): string => `admin/nominations/${segment(nominationId)}/decisions`,
 	nominations: 'admin/nominations',
@@ -365,6 +369,9 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/roles/{roleName}/capabilities', ['PUT']),
 	...routes('/admin/settings', ['GET', 'PATCH']),
 	...routes('/admin/settings/grant-rules', ['GET', 'PUT']),
+	...routes('/admin/widening-requests', ['GET']),
+	...routes('/admin/widening-requests/{wideningRequestId}', ['DELETE']),
+	...routes('/admin/widening-requests/{wideningRequestId}/decisions', ['POST']),
 ]);
 
 const isParameter = (segment: string): boolean => segment.startsWith('{') && segment.endsWith('}');
@@ -987,6 +994,54 @@ export const decideGrantRequest = async (
  */
 export const listGrantRequests = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
 	send(caller, { method: 'GET', path: PATHS.grantRequests }, overrides);
+
+/**
+ * Lists the widening requests the caller may confirm or decline, and the caller's own in any state:
+ * `GET /admin/widening-requests`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request, its paging parameters included.
+ */
+export const listWideningRequests = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.wideningRequests }, overrides);
+
+/**
+ * Confirms or declines a widening request: `POST /admin/widening-requests/{wideningRequestId}/decisions`,
+ * its body `{ decision }`.
+ *
+ * @param caller the Controller and the decider's token.
+ * @param requestId the request's id.
+ * @param decision `confirm` or `decline`.
+ * @param overrides departures from the request.
+ */
+export const decideWideningRequest = (
+	caller: AdminCaller,
+	requestId: string,
+	decision: 'confirm' | 'decline',
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> =>
+	send(
+		caller,
+		{
+			json: { decision },
+			method: 'POST',
+			path: PATHS.wideningRequestDecisions(requestId),
+		},
+		overrides,
+	);
+
+/**
+ * Withdraws a widening request, by the person who asked for it: `DELETE /admin/widening-requests/{wideningRequestId}`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param requestId the request's id.
+ * @param overrides departures from the request.
+ */
+export const withdrawWideningRequest = (
+	caller: AdminCaller,
+	requestId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'DELETE', path: PATHS.wideningRequest(requestId) }, overrides);
 
 /**
  * Revokes a grant: `DELETE /admin/grants/{grantId}`, carrying a body only when a reason is given.
@@ -1635,8 +1690,7 @@ const problem = <Code extends string, Status extends number>(
  *   administering; `administratorGrantsNoConsumerAccess`, an administrator granting someone
  *   consumer access, which is the owner's (the contract's `createGrant`);
  *   `administratorSelfOwnership`, an administrator naming themself owner; `noAuthorityOnResource`,
- *   a caller who may see the resource and holds no authority for the operation on it;
- *   `wideningNeedsConfirmation`, an update of a resource widening its access level.
+ *   a caller who may see the resource and holds no authority for the operation on it.
  * - 404: `resourceNotFound`, a resource the caller may not see or that does not exist;
  *   `holderNotFound`, no account, only once the caller's authority on the resource is established;
  *   `grantNotFound`, any grant id the caller may not act on; `applicationNotFound`, an unregistered
@@ -1744,7 +1798,17 @@ export const PROBLEMS = Object.freeze({
 	unknownDecision: problem('unknownDecision', 422),
 	unknownResourceField: problem('unknownResourceField', 422),
 	unsupportedMediaType: problem('unsupportedMediaType', 415),
-	wideningNeedsConfirmation: problem('wideningNeedsConfirmation', 403),
+	ownWideningRequest: problem('ownWideningRequest', 403),
+	stepUpRequired: problem('stepUpRequired', 401),
+	wideningAskerLostStanding: problem('wideningAskerLostStanding', 409),
+	wideningDecided: problem('wideningDecided', 409),
+	wideningLapsed: problem('wideningLapsed', 409),
+	wideningNotAlone: problem('wideningNotAlone', 422),
+	wideningOfRetiredResource: problem('wideningOfRetiredResource', 409),
+	wideningPending: problem('wideningPending', 409),
+	wideningRequestNotFound: problem('wideningRequestNotFound', 404),
+	wideningSuperseded: problem('wideningSuperseded', 409),
+	wideningWithdrawn: problem('wideningWithdrawn', 409),
 });
 
 type Problems = typeof PROBLEMS;

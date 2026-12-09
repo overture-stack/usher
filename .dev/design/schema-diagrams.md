@@ -123,6 +123,19 @@ erDiagram
     uuid resource_id PK, FK
     uuid category_id PK, FK
   }
+  widening_requests {
+    uuid id PK
+    uuid resource_id FK
+    uuid requested_by FK
+    timestamptz requested_at
+    text base_tier_before "nullable"
+    text base_tier_after "nullable"
+    boolean curators_reach_staged_records_before "nullable"
+    boolean curators_reach_staged_records_after "nullable"
+    text outcome "nullable"
+    timestamptz closed_at "nullable"
+    uuid closed_by FK "nullable"
+  }
   users ||--o{ resources : "registered_by"
   users |o--o{ resources : "retired_by"
   resource_fields ||--o{ resource_field_values : "field_id"
@@ -130,6 +143,9 @@ erDiagram
   resources |o--o{ categories : "resource_id"
   categories ||--o{ resource_categories : "category_id"
   resources ||--o{ resource_categories : "resource_id"
+  users |o--o{ widening_requests : "closed_by"
+  users ||--o{ widening_requests : "requested_by"
+  resources ||--o{ widening_requests : "resource_id"
 ```
 
 ## Applications

@@ -1,15 +1,17 @@
 import type { Actor, JsonValue } from '../eventLog/index.js';
 import type { Problem } from '../http/index.js';
-import type { InputReading, OperationOutcome, Principal } from '../managementApi/index.js';
+import type { InputReading, OperationOutcome, Principal, StepUpJudgement } from '../managementApi/index.js';
 
 // A refusal reached inside a change's transaction, thrown so the transaction rolls back and nothing
 // of the change is written, including any person record the change first created.
 class RefusedWithin extends Error {
+	readonly challenge: string | undefined;
 	readonly problem: Problem;
 	readonly recordedReason: string | undefined;
 
-	constructor(problem: Problem, recordedReason: string | undefined) {
+	constructor(problem: Problem, recordedReason: string | undefined, challenge?: string) {
 		super(problem.code);
+		this.challenge = challenge;
 		this.problem = problem;
 		this.recordedReason = recordedReason;
 	}
@@ -24,6 +26,18 @@ class RefusedWithin extends Error {
  */
 export const refuseWithin = (problem: Problem, recordedReason?: string): never => {
 	throw new RefusedWithin(problem, recordedReason);
+};
+
+/**
+ * Refuses a change from inside its transaction, as {@link refuseWithin} does, unless its principal stepped up
+ * recently: the refusal answers the judgement's problem with its `WWW-Authenticate` challenge.
+ *
+ * @param judgement whether the principal stepped up recently, as `judgeStepUp` judges it.
+ */
+export const steppedUpWithin = (judgement: StepUpJudgement): void => {
+	if (judgement.kind === 'refused') {
+		throw new RefusedWithin(judgement.problem, undefined, judgement.challenge);
+	}
 };
 
 /**
@@ -60,7 +74,10 @@ export const answered = (status: number, body: JsonValue | undefined): Operation
 export const changeOutcome = (change: Promise<OperationOutcome>): Promise<OperationOutcome> =>
 	change.catch((failure: unknown) => {
 		if (failure instanceof RefusedWithin) {
-			return refused(failure.problem, failure.recordedReason);
+			return {
+				...refused(failure.problem, failure.recordedReason),
+				...(failure.challenge === undefined ? {} : { challenge: failure.challenge }),
+			};
 		}
 		throw failure;
 	});

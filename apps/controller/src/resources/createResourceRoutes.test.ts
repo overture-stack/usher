@@ -77,6 +77,8 @@ const standUp = (context: TestContext, directory: DirectoryWorld = ACCOUNTS): St
 				grantAutoAccept: false,
 				databaseSchema: 'usher',
 				identityProviderIssuer: ISSUER,
+				stepUpLevel: 'confirmation',
+				stepUpWindowSeconds: 300,
 			},
 			store: {
 				query: async (text) => {

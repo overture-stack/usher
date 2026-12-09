@@ -16,6 +16,7 @@ import { type LifecycleStore, type LiveGrant, sqlLifecycleStore } from './resour
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
 import { readNamedResource } from './resourceStore.js';
 import type { ResourceOperationsSettings } from './types.js';
+import { closeWideningRequest, readOpenWidening } from './wideningRequestStore.js';
 
 /** The reasons revoking a resource's access may name, each recorded on its `resource.revocation`. */
 export const RESOURCE_REVOCATION_REASONS = Object.freeze([
@@ -125,15 +126,18 @@ export interface ResourceLifecycleOperations {
  * Retiring a resource (`retireResource`) is refused 409 `grantsOrInvitationsRemain` while a live
  * grant other than an owner grant, or a pending invitation, names it. Otherwise it revokes each
  * owner grant, takes the resource out of every application's served set, each application told once
- * by its servedResources notice, marks it retired, records `resource.retirement` counting the owner
- * grants ended, then a `grant.revocation` for each, reason `resourceRetired` and caused by it, and
- * an `application.servedResourcesChange` for each application that served it, and answers 204. A
- * resource retired already is answered 204 and nothing is written.
+ * by its servedResources notice, closes its open widening request, if it has one, as `superseded`,
+ * closed by the retiring administrator at the retirement's instant, marks it retired, records
+ * `resource.retirement` counting the owner grants ended, naming the request closed as
+ * `closedWideningRequestId` when one was, then a `grant.revocation` for each, reason
+ * `resourceRetired` and caused by it, and an `application.servedResourcesChange` for each application
+ * that served it, and answers 204. A resource retired already is answered 204 and nothing is written.
+ * A retired resource therefore never holds an open widening request.
  *
  * Deleting a registration (`deleteResource`) is refused 422 `registrationHasHistory` when the resource
  * is retired, or a grant, an invitation, a grant request or a group ever named it. Otherwise it
  * removes the resource from every application's served set, deletes its category links, its field
- * values, its own categories and its row, records `resource.deletion` and an
+ * values, its widening requests, its own categories and its row, records `resource.deletion` and an
  * `application.servedResourcesChange` for each application that served it, and answers 204.
  *
  * Each answers 404 `resourceNotFound` for an externalId that matches no resource exactly.
@@ -258,10 +262,21 @@ export const resourceLifecycleOperations = ({
 					// Taken out of every served set before it is retired, so each application that served it
 					// is told once, by the notice its served row's removal writes.
 					const servedBy = await lifecycle.stopServing(resource.id);
+					// Read after the resource is locked above, the order every change takes.
+					const open = await readOpenWidening(connection, databaseSchema, { resourceId: resource.id });
+					if (open !== undefined) {
+						await closeWideningRequest(connection, databaseSchema, {
+							closedAt: now,
+							closedBy: actor,
+							id: open.id,
+							outcome: 'superseded',
+						});
+					}
 					await lifecycle.retire(resource.id, now, actor);
 					const causedBy = await record({
 						data: {
 							grantCount: live.length,
+							...(open === undefined ? {} : { closedWideningRequestId: open.id }),
 							resourceId: resource.externalId,
 							result: 'succeeded',
 							sourceIp,

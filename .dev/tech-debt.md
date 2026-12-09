@@ -8,6 +8,18 @@ Open design questions are tracked in `.dev/design/` and the OWASP gap analysis i
 
 ---
 
+The Management API's outcome helpers are kept twice: `RefusedWithin`, `refuseWithin`, `refused`,
+`answered`, `changeOutcome`, `actorOf` and `steppedUpWithin` in both
+`apps/controller/src/grants/operationOutcome.ts` and `apps/controller/src/resources/operationOutcomes.ts`,
+and `STORED_ID_FORM` in `grants/operationOutcome.ts` and
+`apps/controller/src/resources/wideningRequestOperations.ts`. Each
+module's `changeOutcome` catches only its own `RefusedWithin` by `instanceof`, so a helper imported
+from the other module answers its refusal as a 500. The two `RefusedWithin` constructors already take
+their arguments differently.
+fix: one copy of the family in `apps/controller/src/managementApi/`, beside `judgeStepUp` and
+`OperationOutcome`, imported by every operation module.
+standalone: yes
+
 With a custom `extract`, a host reading credentials from cookies or service headers still answers
 with Bearer challenges: the 400 says `Bearer error="invalid_request"`, and its fixed text asks for a
 Bearer token in the Authorization header.

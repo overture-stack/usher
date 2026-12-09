@@ -711,7 +711,7 @@ mapping defines no level are all staged. No grant rule reaches them. A resource'
 with count, view and export, through their accepted owner grant. Its curators reach them through a
 grant naming `global.unmarked` with the curator role, on a resource whose setting
 `curatorsReachStagedRecords` is on. The setting is off by default and set at registration. Turning
-it on through the update operation is a widening. Turning
+it on through the update operation is a widening, which needs a second person to confirm it. Turning
 it off is a narrowing, recorded at `critical` with the values before and after.
 
 **Submitter** _(a role, and separately a record of who uploaded)_
@@ -726,6 +726,14 @@ having uploaded nothing. The tell is the article: **the** submitter is one fixed
 submitter is whoever currently holds the role.
 
 ---
+
+**Widening**
+A change letting more principals reach a resource's records: a wider access level, or its curators
+reaching staged records.
+
+It takes effect only once someone else confirms it, within 14 days, except where nobody else could.
+Narrowing, the opposite, is done alone. See
+[decisions.md](decisions.md#a-widening-takes-effect-only-once-someone-else-confirms-it-within-14-days).
 
 ## Who governs access
 

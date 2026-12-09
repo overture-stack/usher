@@ -2,6 +2,7 @@ import { type Problem, problem } from '../http/index.js';
 import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
 import { EXTERNAL_ID_MAXIMUM_LENGTH } from './externalId.js';
 import type { ExternalIdRule } from './types.js';
+import { WIDENING_LAPSE_DAYS } from './wideningRequest.js';
 
 /** The longest a resource's display name may be, in characters once normalized to NFC. */
 export const DISPLAY_NAME_MAXIMUM_LENGTH = 256;
@@ -72,6 +73,12 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Owner named twice',
 		'owners names each person once, by one subject or one address.',
 	),
+	ownWideningRequest: problem(
+		'ownWideningRequest',
+		403,
+		'Own widening request',
+		'A widening request is confirmed or declined by someone other than the person who asked for it: ask another owner or a platform administrator to decide it, or withdraw the request.',
+	),
 	registrationHasHistory: problem(
 		'registrationHasHistory',
 		422,
@@ -109,11 +116,60 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Unknown resource field',
 		'A registration sets no field values: register the resource, then set them by updating it.',
 	),
-	wideningNeedsConfirmation: problem(
-		'wideningNeedsConfirmation',
-		403,
-		'Widening needs confirmation',
-		'Widening who reaches a resource needs someone else to confirm it, and this operation only narrows it.',
+	unknownWideningDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is confirm or decline.'),
+	wideningAskerLostStanding: problem(
+		'wideningAskerLostStanding',
+		409,
+		'Asker lost standing',
+		'The person who asked for this widening no longer owns the resource and is no longer a platform administrator, so the widening cannot be confirmed. They or someone else may ask again.',
+	),
+	wideningDecided: problem(
+		'wideningDecided',
+		409,
+		'Widening already decided',
+		'This widening request was confirmed or declined already, and keeps that decision.',
+	),
+	wideningLapsed: problem(
+		'wideningLapsed',
+		409,
+		'Widening lapsed',
+		`This widening request reached ${WIDENING_LAPSE_DAYS} days undecided and can no longer be decided: ask again.`,
+	),
+	wideningNotAlone: problem(
+		'wideningNotAlone',
+		422,
+		'Widening not alone',
+		'An update that widens the access level, or turns curatorsReachStagedRecords on, waits for someone else to confirm it, so it may change nothing else: send the widening alone and the other changes separately.',
+	),
+	wideningOfRetiredResource: problem(
+		'wideningOfRetiredResource',
+		409,
+		'Widening of a retired resource',
+		"The resource is retired, and a retired resource's access is never widened.",
+	),
+	wideningPending: problem(
+		'wideningPending',
+		409,
+		'Widening already pending',
+		'The resource already has a widening request waiting for a decision: decide it or withdraw it first.',
+	),
+	wideningRequestNotFound: problem(
+		'wideningRequestNotFound',
+		404,
+		'Widening request not found',
+		'No widening request has the id, or you may neither confirm nor see it.',
+	),
+	wideningSuperseded: problem(
+		'wideningSuperseded',
+		409,
+		'Widening superseded',
+		"The resource's access level, or whether its curators reach its staged records, changed after this widening was asked for, which closed it: ask again if the widening is still wanted.",
+	),
+	wideningWithdrawn: problem(
+		'wideningWithdrawn',
+		409,
+		'Widening withdrawn',
+		'The person who asked withdrew this widening request, so it can no longer be decided.',
 	),
 });
 

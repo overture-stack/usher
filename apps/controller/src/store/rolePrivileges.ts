@@ -112,6 +112,11 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 		used_channel_assertions: { deletes: true, inserts: true, updates: [] },
 		user_identities: { deletes: false, inserts: true, updates: [] },
 		users: { deletes: false, inserts: true, updates: [] },
+		widening_requests: {
+			deletes: true,
+			inserts: true,
+			updates: ['closed_at', 'closed_by', 'outcome'],
+		},
 	} satisfies Record<string, PermittedWrites>),
 );
 

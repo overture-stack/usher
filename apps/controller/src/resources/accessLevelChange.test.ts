@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
-import { accessLevelChange, accessLevelChangeRefusal, curatorsReachChange } from './accessLevelChange.js';
+import { accessLevelChange, curatorsReachChange } from './accessLevelChange.js';
 import type { AccessLevel } from './types.js';
 
 const LEVELS: readonly AccessLevel[] = ['open', 'registered', 'grant'];
@@ -34,23 +34,6 @@ suite("judging a change of a resource's access level", () => {
 				[true, true],
 			].map(([current = false, next = false]) => curatorsReachChange(current, next)),
 			['kept', 'widened', 'narrowed', 'kept'],
-		);
-	});
-
-	test('refuses a widening 403 wideningNeedsConfirmation, naming that it only narrows', () => {
-		const refusal = accessLevelChangeRefusal('widened');
-
-		assert.deepEqual([refusal?.status, refusal?.code], [403, 'wideningNeedsConfirmation']);
-		assert.equal(
-			refusal?.detail,
-			'Widening who reaches a resource needs someone else to confirm it, and this operation only narrows it.',
-		);
-	});
-
-	test('gives a narrowing and a level kept no refusal', () => {
-		assert.deepEqual(
-			[accessLevelChangeRefusal('narrowed'), accessLevelChangeRefusal('kept')],
-			[undefined, undefined],
 		);
 	});
 });

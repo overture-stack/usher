@@ -74,4 +74,13 @@ export const MANAGEMENT_OPERATIONS: readonly ManagementOperation[] = Object.free
 	Object.freeze({ methods: Object.freeze(['GET', 'PATCH'] as const), path: '/admin/settings' }),
 	Object.freeze({ methods: Object.freeze(['GET', 'PUT'] as const), path: '/admin/settings/grant-rules' }),
 	Object.freeze({ methods: Object.freeze(['POST'] as const), path: '/admin/sign-outs' }),
+	Object.freeze({ methods: Object.freeze(['GET'] as const), path: '/admin/widening-requests' }),
+	Object.freeze({
+		methods: Object.freeze(['DELETE'] as const),
+		path: '/admin/widening-requests/{wideningRequestId}',
+	}),
+	Object.freeze({
+		methods: Object.freeze(['POST'] as const),
+		path: '/admin/widening-requests/{wideningRequestId}/decisions',
+	}),
 ]);

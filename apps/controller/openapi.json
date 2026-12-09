@@ -81,6 +81,15 @@
 					"type": "string"
 				}
 			},
+			"WideningRequestId": {
+				"description": "The widening request's id: the `id` in the `202` answer that recorded the request, and in each request `GET /admin/widening-requests` lists.",
+				"in": "path",
+				"name": "wideningRequestId",
+				"required": true,
+				"schema": {
+					"type": "string"
+				}
+			},
 			"IncludeRetired": {
 				"description": "`true` lists retired resources too, and `false`, like leaving it out, lists none. Any other value is refused with `400`. A principal other than a platform administrator sending `true` is refused with `403` `administratorOnly`.",
 				"in": "query",
@@ -2808,6 +2817,143 @@
 					}
 				},
 				"required": ["removedAt", "revokedNominations", "subject"],
+				"type": "object"
+			},
+			"WideningRequest": {
+				"additionalProperties": false,
+				"description": "A request to widen who can reach a resource, asked for by one person and waiting for another to confirm it. Once closed, it keeps its outcome as recorded.",
+				"properties": {
+					"accessLevel": {
+						"anyOf": [
+							{
+								"additionalProperties": false,
+								"properties": {
+									"after": {
+										"$ref": "#/components/schemas/AccessLevel"
+									},
+									"before": {
+										"$ref": "#/components/schemas/AccessLevel"
+									}
+								},
+								"required": ["after", "before"],
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "The access level the request widens, as a pair of values, before and after; `null` when it does not widen the access level."
+					},
+					"closedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Instant"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "When it was confirmed, declined, withdrawn or closed by Usher; `null` while it is open."
+					},
+					"curatorsReachStagedRecords": {
+						"anyOf": [
+							{
+								"additionalProperties": false,
+								"properties": {
+									"after": {
+										"type": "boolean"
+									},
+									"before": {
+										"type": "boolean"
+									}
+								},
+								"required": ["after", "before"],
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Whether the request turns on whether the curators reach the staged records, as a pair of values, off and then on; `null` when it does not."
+					},
+					"id": {
+						"description": "The request's opaque id.",
+						"format": "uuid",
+						"type": "string"
+					},
+					"kind": {
+						"const": "wideningRequest",
+						"description": "Marks the answer as a widening request.",
+						"type": "string"
+					},
+					"lapsesAt": {
+						"$ref": "#/components/schemas/Instant",
+						"description": "When the request lapses if it is still undecided: fourteen days after it was asked for."
+					},
+					"requestedAt": {
+						"$ref": "#/components/schemas/Instant"
+					},
+					"requestedBy": {
+						"$ref": "#/components/schemas/PrincipalBySubject",
+						"description": "The person who asked for the widening."
+					},
+					"resource": {
+						"$ref": "#/components/schemas/ExternalId"
+					},
+					"state": {
+						"description": "`pending` while undecided and before its lapse; `lapsed` once it lapses undecided; `askerLostStanding` while undecided once the person who asked is neither a counted owner of the resource nor a platform administrator. Once closed, the state is its outcome: `confirmed`, `declined`, `withdrawn`, `superseded`, `lapsed` or `askerLostStanding`.",
+						"enum": [
+							"askerLostStanding",
+							"confirmed",
+							"declined",
+							"lapsed",
+							"pending",
+							"superseded",
+							"withdrawn"
+						],
+						"type": "string"
+					}
+				},
+				"required": [
+					"accessLevel",
+					"closedAt",
+					"curatorsReachStagedRecords",
+					"id",
+					"kind",
+					"lapsesAt",
+					"requestedAt",
+					"requestedBy",
+					"resource",
+					"state"
+				],
+				"type": "object"
+			},
+			"WideningRequestDecision": {
+				"description": "A decision on a widening request. Members not listed here are refused with `400`.",
+				"properties": {
+					"decision": {
+						"description": "`confirm` or `decline`; any other string is refused with `422`.",
+						"type": "string"
+					}
+				},
+				"required": ["decision"],
+				"type": "object"
+			},
+			"WideningRequestPage": {
+				"additionalProperties": false,
+				"properties": {
+					"next": {
+						"description": "The cursor of the next page; `null` or left out on the last.",
+						"type": ["string", "null"]
+					},
+					"requests": {
+						"items": {
+							"$ref": "#/components/schemas/WideningRequest"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["requests"],
 				"type": "object"
 			}
 		},
@@ -6665,7 +6811,7 @@
 				"tags": ["Resources"]
 			},
 			"patch": {
-				"description": "Widening who can reach a resource shows its records to more people, so no one widens it alone: this operation narrows access, and refuses a widening.\n\nUpdates a resource's details, access level, whether its curators reach its staged records, and field values, as a JSON Merge Patch, for platform administrators and the resource's owners. A string sets a member, a member left out keeps its value, and `null` clears a description or a field value. The externalId stays as registered. It only narrows the access level, from `open` to `registered` to `grant`, in one step or two, and only turns `curatorsReachStagedRecords` off: widening either needs someone else to confirm it, so an update that widens either is refused whole, whatever else it narrows, for an administrator and an owner alike.\n\nChecked in this order:\n\n1. The body is not one object, or `accessLevel`, `description` or `displayName` holds something other than a string or `null`, or `curatorsReachStagedRecords` something other than `true` or `false`, or `fields` something other than an object of strings and `null`s: `400`.\n2. The body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, such as `externalId`: `422` `memberNotSettable`.\n3. A rule applied at registration is broken, judged in registration's order: a display name that is `null`, blank or longer than 256 characters once normalized to NFC, `displayNameBlank` or `displayNameTooLong`; a description longer than 4096 characters, `descriptionTooLong`; an access level that is `null` or other than `open`, `registered` and `grant`, `unknownAccessLevel`: each `422`.\n4. No resource holds the externalId, or you may not see the one that does: `404` `resourceNotFound`. A platform administrator sees a retired resource, and its former owners do not.\n5. You are neither a platform administrator nor an owner of the resource who accepted their owner grant: `403` `noAuthorityOnResource`.\n6. `fields` names a field the instance does not define: `422` `unknownResourceField`.\n7. The update moves the access level from `registered` to `open`, or from `grant` to `registered` or `open`, or turns `curatorsReachStagedRecords` on: `403` `wideningNeedsConfirmation`.\n\nA member sent with the value the resource holds is no change, and a field cleared that holds no value is none either. A patch changing nothing, an empty one included, writes nothing, records nothing, and is answered with the resource as it is. Otherwise Usher writes the change in one transaction, and a change of the access level or of `curatorsReachStagedRecords` sends the baseline notice to every Bridge. It logs one audit event, `resource.detailsUpdate`, naming the members changed, each field as `fields.<name>`, and never their values: at `critical` with the access level before and after when the access level is among them, at `critical` with `curatorsReachStagedRecords` before and after when it is among them, at `info` otherwise.\n\nThe answer is the resource as a read shows it to you, as it stands after the change.",
+				"description": "Widening who can reach a resource shows its records to more people, so no one widens it alone: a widening is asked for as a widening request, answered `202`, while another person could confirm it, and applied at once only where nobody else could.\n\nUpdates a resource's details, access level, whether its curators reach its staged records, and field values, as a JSON Merge Patch, for platform administrators and the resource's owners. A string sets a member, a member left out keeps its value, and `null` clears a description or a field value. The externalId stays as registered. It narrows the access level, from `open` to `registered` to `grant`, in one step or two, and turns `curatorsReachStagedRecords` off; it widens either, from `grant` to `registered` or `open` and from `registered` to `open`, and turns `curatorsReachStagedRecords` on, for an administrator and an owner alike.\n\nChecked in this order:\n\n1. The body is not one object, or `accessLevel`, `description` or `displayName` holds something other than a string or `null`, or `curatorsReachStagedRecords` something other than `true` or `false`, or `fields` something other than an object of strings and `null`s: `400`.\n2. The body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, such as `externalId`: `422` `memberNotSettable`.\n3. A rule applied at registration is broken, judged in registration's order: a display name that is `null`, blank or longer than 256 characters once normalized to NFC, `displayNameBlank` or `displayNameTooLong`; a description longer than 4096 characters, `descriptionTooLong`; an access level that is `null` or other than `open`, `registered` and `grant`, `unknownAccessLevel`: each `422`.\n4. No resource holds the externalId, or you may not see the one that does: `404` `resourceNotFound`. A platform administrator sees a retired resource, and its former owners do not.\n5. You are neither a platform administrator nor an owner of the resource who accepted their owner grant: `403` `noAuthorityOnResource`.\n6. `fields` names a field the instance does not define: `422` `unknownResourceField`.\n7. The update widens the access level or turns `curatorsReachStagedRecords` on, and changes any other member too: `422` `wideningNotAlone`. Both members widening together are allowed.\n8. The update widens either, and the resource is retired: `409` `wideningOfRetiredResource`. A retired resource holds no open widening request, its retirement having closed it.\n9. The update widens either, and the resource's open widening request is not lapsed and its asker still owns the resource or is a platform administrator: `409` `wideningPending`. A request that has lapsed, or whose asker lost that standing, is closed and the widening goes on.\n10. The update widens either, and another counted owner of the resource or another live platform administrator, other than the caller, exists: the widening is written as a widening request, not applied, and answered `202` with the request, as a read of it shows it, its state `pending`. The resource is left as it was, and no baseline notice is sent. Where nobody else could confirm it, the widening is applied at once, as a narrowing is.\n\nAn update narrowing the access level, or turning `curatorsReachStagedRecords` off, closes an open widening request that widens the member it narrows, as `superseded`. An update changing only another member leaves an open request as it is.\n\nA member sent with the value the resource holds is no change, and a field cleared that holds no value is none either. A patch changing nothing, an empty one included, writes nothing, records nothing, and is answered with the resource as it is. Otherwise Usher writes the change in one transaction, and a change of the access level or of `curatorsReachStagedRecords` sends the baseline notice to every Bridge. An applied change logs one audit event, `resource.detailsUpdate`, naming the members changed, each field as `fields.<name>` and never their values: at `critical` when the access level or `curatorsReachStagedRecords` moved in either direction, with each member that moved before and after, and at `info` otherwise. A widening asked for logs `resource.wideningRequest` at `info`, naming the request.\n\nThe answer is the resource as a read shows it to you, as it stands after the change.",
 				"operationId": "updateResource",
 				"parameters": [
 					{
@@ -6694,6 +6840,16 @@
 						},
 						"description": "The resource as a read shows it to the caller, as it stands after the update."
 					},
+					"202": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequest"
+								}
+							}
+						},
+						"description": "A widening asked for, while another person could confirm it: the widening request as a read of it shows it, its state `pending`. The resource is left as it was."
+					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
 					},
@@ -6714,8 +6870,7 @@
 													"enum": [
 														"noAdministratorYet",
 														"noAuthorityOnResource",
-														"serviceAccountNotPermitted",
-														"wideningNeedsConfirmation"
+														"serviceAccountNotPermitted"
 													]
 												}
 											},
@@ -6725,7 +6880,7 @@
 								}
 							}
 						},
-						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `noAuthorityOnResource`: the principal may see the resource and is neither a platform administrator nor an owner of it who accepted their owner grant. `serviceAccountNotPermitted`: a service account calls, before any lookup. `wideningNeedsConfirmation`: the update moves the access level from `registered` to `open`, or from `grant` to `registered` or `open`, or turns `curatorsReachStagedRecords` on, which needs someone else to confirm it; refused for an administrator and an owner alike."
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `noAuthorityOnResource`: the principal may see the resource and is neither a platform administrator nor an owner of it who accepted their owner grant. `serviceAccountNotPermitted`: a service account calls, before any lookup."
 					},
 					"404": {
 						"content": {
@@ -6782,7 +6937,29 @@
 								}
 							}
 						},
-						"description": "A rule is broken. `descriptionTooLong`: a description longer than 4096 characters once normalized to NFC. `displayNameBlank`: a display name that is `null`, empty or only whitespace. `displayNameTooLong`: a display name longer than 256 characters once normalized to NFC. `memberNotSettable`: the body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, such as `externalId`. `unknownAccessLevel`: an access level that is `null` or other than `open`, `registered` and `grant`. `unknownResourceField`: `fields` names a resource field the instance does not define."
+						"description": "A rule is broken. `descriptionTooLong`: a description longer than 4096 characters once normalized to NFC. `displayNameBlank`: a display name that is `null`, empty or only whitespace. `displayNameTooLong`: a display name longer than 256 characters once normalized to NFC. `memberNotSettable`: the body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, such as `externalId`. `unknownAccessLevel`: an access level that is `null` or other than `open`, `registered` and `grant`. `unknownResourceField`: `fields` names a resource field the instance does not define. `wideningNotAlone`: the update widens the access level or turns `curatorsReachStagedRecords` on and changes another member too, so the widening is sent alone."
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["wideningOfRetiredResource", "wideningPending"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningOfRetiredResource`: the resource is retired, and a retired resource's access is never widened. `wideningPending`: the resource already has a widening request waiting for a decision, which is decided or withdrawn first; a request that has lapsed, or whose asker lost standing, is closed instead and does not count."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
@@ -7209,7 +7386,7 @@
 		},
 		"/admin/resources/{externalId}/retirement": {
 			"post": {
-				"description": "Retiring ends a resource's owner grants and takes it out of every Usher token while keeping its row, so its externalId stays reserved and no later registration can claim the records still carrying it, which would let a new owner grant access to data governed under the old one.\n\nRetires a resource, for platform administrators, once its owners' grants are the only live grants on it and no invitation to it is pending. Retiring ends its owner grants, each revoked for `resourceRetired`, and takes it out of every application's served set, a servedResources notice reaching each application that served it. Retiring a resource already retired succeeds and changes nothing.\n\nA retired resource is named in no Usher token, and its externalId stays reserved in every letter case.",
+				"description": "Retiring ends a resource's owner grants and takes it out of every Usher token while keeping its row, so its externalId stays reserved and no later registration can claim the records still carrying it, which would let a new owner grant access to data governed under the old one.\n\nRetires a resource, for platform administrators, once its owners' grants are the only live grants on it and no invitation to it is pending. Retiring ends its owner grants, each revoked for `resourceRetired`, and takes it out of every application's served set, a servedResources notice reaching each application that served it. An open widening request on it is closed as `superseded`, by the retiring administrator. Retiring a resource already retired succeeds and changes nothing.\n\nA retired resource is named in no Usher token, and its externalId stays reserved in every letter case.",
 				"operationId": "retireResource",
 				"parameters": [
 					{
@@ -8350,6 +8527,342 @@
 				],
 				"summary": "Replaces the grant rules",
 				"tags": ["Settings"]
+			}
+		},
+		"/admin/widening-requests": {
+			"get": {
+				"description": "This defends nothing: without it, a confirmer could not find the widenings waiting for their decision, and one nobody finds lapses undecided.\n\nLists widening requests, a page at a time, in a stable order: those the principal may confirm or decline that are pending and have not lapsed, and the principal's own, in any state. A widening is confirmed or declined by a counted owner of its resource or a platform administrator, as `decideWideningRequest` judges it, and never by the person who asked for it.\n\nA request on a retired resource is listed to nobody.",
+				"operationId": "listWideningRequests",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/Cursor"
+					},
+					{
+						"$ref": "#/components/parameters/ListingLimit"
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequestPage"
+								}
+							}
+						},
+						"description": "A page of widening requests, each as a read of it shows it, and the cursor of the next page."
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProblemDetails"
+								}
+							}
+						},
+						"description": "`pageSizeTooSmall`: the page size is zero or below it."
+					},
+					"503": {
+						"$ref": "#/components/responses/ReadUnavailable"
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Lists widening requests",
+				"tags": ["Resources"]
+			}
+		},
+		"/admin/widening-requests/{wideningRequestId}": {
+			"delete": {
+				"description": "This defends the asker's own choice: only the person who asked for a widening withdraws it, so no confirmer closes a request they could have decided, and a request no longer wanted closes without anyone else's decision.\n\nWithdraws a widening request the principal asked for, answering `200` with the request, `state` `withdrawn`. Judged in this order: a request not found, on a retired resource, or asked for by someone else, `404` `wideningRequestNotFound`; a request closed already, `409` by its outcome, as a decision on it answers; a request lapsed undecided, `409` `wideningLapsed`. A request whose asker lost standing may still be withdrawn.",
+				"operationId": "withdrawWideningRequest",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/WideningRequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequest"
+								}
+							}
+						},
+						"description": "The request withdrawn, as it now stands."
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["wideningRequestNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningRequestNotFound`: the id is unknown or malformed, names a request on a retired resource, or names a request the principal did not ask for, which is answered the same as an unknown id."
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"wideningAskerLostStanding",
+														"wideningDecided",
+														"wideningLapsed",
+														"wideningSuperseded",
+														"wideningWithdrawn"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningDecided`: the request was confirmed or declined already. `wideningWithdrawn`: it was withdrawn already. `wideningSuperseded`: the access level or the curators setting it asked for changed first. `wideningAskerLostStanding`: it was closed once the asker lost standing. `wideningLapsed`: it reached fourteen days undecided."
+					},
+					"503": {
+						"$ref": "#/components/responses/ChangeUnavailable"
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Withdraws a widening request",
+				"tags": ["Resources"]
+			}
+		},
+		"/admin/widening-requests/{wideningRequestId}/decisions": {
+			"post": {
+				"description": "Widening shows a resource's records to more people, so no one widens it alone: the person who asked for a widening never confirms it, and a second person must.\n\nConfirms or declines a widening request, its body `{ decision }`. Judged in this order, the request's resource locked before the request:\n\n1. The id names no widening request, or the request is on a retired resource: `404` `wideningRequestNotFound`.\n2. The principal asked for the widening: `403` `ownWideningRequest`.\n3. The principal is neither a counted owner of the resource nor a platform administrator: `404` `wideningRequestNotFound`.\n4. The request is closed: `409` by its outcome, `wideningDecided` when it was confirmed or declined, `wideningWithdrawn`, `wideningSuperseded`, `wideningLapsed` or `wideningAskerLostStanding`.\n5. The request is open but has lapsed, fourteen days after it was asked for: `409` `wideningLapsed`.\n6. The person who asked is no longer a counted owner of the resource or a live platform administrator: `409` `wideningAskerLostStanding`.\n7. The principal may not confirm this widening, judged now: a widening asked for by an owner is confirmed by a counted owner or a platform administrator; one asked for by an administrator is confirmed by a counted owner where the resource has one, and by a platform administrator only where it has none. Otherwise `404` `wideningRequestNotFound`.\n8. A confirmation without a recent step-up: `401` `stepUpRequired`, with its `WWW-Authenticate` challenge. A decline needs no step-up.\n\nA confirmation applies the widening to the resource, leaving every other member as it is, and answers `200` with the request, `state` `confirmed`. Where the resource no longer holds the access level or the curators setting the request was asked against, it is `409` `wideningSuperseded`. A decline answers `200` with the request, `state` `declined`. A refusal changes nothing.",
+				"operationId": "decideWideningRequest",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/WideningRequestId"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WideningRequestDecision"
+							}
+						}
+					},
+					"description": "The decision.",
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequest"
+								}
+							}
+						},
+						"description": "The request decided: confirmed, with the widening applied to the resource, or declined."
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialOrStepUpRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"noAdministratorYet",
+														"ownWideningRequest",
+														"serviceAccountNotPermitted"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`ownWideningRequest`: the principal asked for the widening, and may neither confirm nor decline it. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["wideningRequestNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningRequestNotFound`: the id is unknown or malformed, names a request on a retired resource, or names a request the principal may neither see nor confirm, which is answered the same as an unknown id."
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"wideningAskerLostStanding",
+														"wideningDecided",
+														"wideningLapsed",
+														"wideningSuperseded",
+														"wideningWithdrawn"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningDecided`: the request was confirmed or declined already, and keeps that decision. `wideningWithdrawn`: the asker withdrew it. `wideningSuperseded`: the resource changed the access level or the curators setting the request was asked against. `wideningLapsed`: it reached fourteen days undecided. `wideningAskerLostStanding`: the person who asked no longer owns the resource and is no longer a platform administrator."
+					},
+					"413": {
+						"$ref": "#/components/responses/BodyTooLarge"
+					},
+					"415": {
+						"$ref": "#/components/responses/JsonOnly"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["unknownDecision"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`unknownDecision`: the decision is neither `confirm` nor `decline`."
+					},
+					"503": {
+						"$ref": "#/components/responses/ChangeUnavailable"
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Confirms or declines a widening request",
+				"tags": ["Resources"]
 			}
 		},
 		"/backchannel-logout": {

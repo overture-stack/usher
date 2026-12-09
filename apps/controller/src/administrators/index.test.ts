@@ -10,6 +10,7 @@ suite('the administrators module', () => {
 			'confirmAdministratorAuthority',
 			'countLiveAdministrators',
 			'createAdministratorRoutes',
+			'liveAdministrator',
 			'readAdministratorStatus',
 			'sqlAdministratorStore',
 		]);

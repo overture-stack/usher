@@ -4028,6 +4028,37 @@ and a detail repeating them could come to disagree with them.
 needs nothing from the application: the key it issues is held in the instance's secret store until
 the application's Bridge uses it.
 
+### A widening takes effect only once someone else confirms it, within 14 days
+
+Without it, one person could open a resource's records to more people alone: an owner or an
+administrator widening its access level, or letting its curators reach staged records, exposes
+records nobody else agreed to expose. Decided by the developer, 2026-12-04 and 2026-12-08.
+
+**Narrowing is done alone, and a widening is asked.** An owner or a platform administrator narrows a
+resource's access level alone. A widening is recorded as a widening request and changes nothing until
+someone else confirms it:
+
+| Asker                                                             | Who confirms                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| An owner, an administrator who is also an owner included          | a fellow owner, or a platform administrator other than the asker |
+| An administrator who is not an owner, on a resource with an owner | an owner                                                         |
+| An administrator, on a resource with no owner                     | another platform administrator                                   |
+
+Who may confirm is judged at the decision, against the resource as it then stands. Where nobody else
+could confirm, counted when the widening is asked, the asker widens alone, and the record names the
+exception.
+
+**A widening request lapses after 14 days.** It is asked for a present need, and one confirmed weeks
+later would act on reasoning that may no longer hold. Its asker may withdraw it while it waits, and a
+second widening of the same resource is refused while one waits. A later change to the same setting,
+by any path, closes it, and so does its asker losing the standing to ask, since two people agreeing
+must still hold when the change applies. A request mixing a widening with other changes is refused,
+so a confirmer never confirms half of one. A retired resource holds no open widening request: retiring one closes
+any it has, and widening
+one is refused, since a retired resource's access is never widened. Confirming needs a recent step-up, because it is the act
+that exposes records. Confirmers find waiting requests in a list, as with grant requests; notifying
+them belongs to Usher's notification mechanism.
+
 ### The two planes are the same four acts on different objects, which is why `curator` came back
 
 This defends nothing; it is vocabulary. Without a name for the data-plane write role, documents

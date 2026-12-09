@@ -8,7 +8,9 @@ suite('the grants module', () => {
 		assert.deepEqual(Object.keys(grants).toSorted(), [
 			'GRANT_PROBLEMS',
 			'createGrantRoutes',
+			'cursorAfterId',
 			'grantsOnResources',
+			'idOfCursor',
 			'readHolder',
 			'sqlGrantStore',
 			'unresolvedByDirectory',

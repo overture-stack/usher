@@ -56,6 +56,9 @@ import {
 	listCategories,
 	listedGrants,
 	listGrantRequests,
+	decideWideningRequest,
+	listWideningRequests,
+	withdrawWideningRequest,
 	listedResources,
 	listOwnGrants,
 	listNominations,
@@ -369,6 +372,25 @@ const OPERATIONS: readonly Expected[] = [
 		method: 'GET',
 		name: 'listGrantRequests',
 		target: '/admin/grant-requests?limit=50',
+	},
+	{
+		body: { decision: 'confirm' },
+		call: (caller) => decideWideningRequest(caller, GRANT, 'confirm'),
+		method: 'POST',
+		name: 'decideWideningRequest',
+		target: `/admin/widening-requests/${GRANT}/decisions`,
+	},
+	{
+		call: (caller) => listWideningRequests(caller, { query: { limit: '50' } }),
+		method: 'GET',
+		name: 'listWideningRequests',
+		target: '/admin/widening-requests?limit=50',
+	},
+	{
+		call: (caller) => withdrawWideningRequest(caller, GRANT),
+		method: 'DELETE',
+		name: 'withdrawWideningRequest',
+		target: `/admin/widening-requests/${GRANT}`,
 	},
 	{
 		call: (caller) => revokeGrant(caller, GRANT),
@@ -920,6 +942,7 @@ suite('the problem codes and reason vocabularies', () => {
 		);
 
 		assert.deepEqual(byStatus, {
+			401: ['stepUpRequired'],
 			403: [
 				'administratorGrantsNoConsumerAccess',
 				'administratorOnly',
@@ -928,10 +951,10 @@ suite('the problem codes and reason vocabularies', () => {
 				'noAuthorityOnResource',
 				'notFirstUser',
 				'ownRequest',
+				'ownWideningRequest',
 				'ownersAndAdministratorsOnly',
 				'selfWideningNotPermitted',
 				'serviceAccountNotPermitted',
-				'wideningNeedsConfirmation',
 			],
 			404: [
 				'administratorNotFound',
@@ -943,6 +966,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'nomineeNotFound',
 				'requestNotFound',
 				'resourceNotFound',
+				'wideningRequestNotFound',
 			],
 			409: [
 				'alreadyExists',
@@ -964,6 +988,13 @@ suite('the problem codes and reason vocabularies', () => {
 				'requestDecided',
 				'requestLapsed',
 				'resourceNeedsAnOwner',
+				'wideningAskerLostStanding',
+				'wideningDecided',
+				'wideningLapsed',
+				'wideningOfRetiredResource',
+				'wideningPending',
+				'wideningSuperseded',
+				'wideningWithdrawn',
 			],
 			413: ['bodyTooLarge'],
 			415: ['unsupportedMediaType'],
@@ -987,6 +1018,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'unknownApplication',
 				'unknownDecision',
 				'unknownResourceField',
+				'wideningNotAlone',
 			],
 			503: ['directoryNotConfigured', 'directoryUnavailable', 'storeUnavailable'],
 		});
