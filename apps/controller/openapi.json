@@ -4104,7 +4104,7 @@
 										{
 											"properties": {
 												"code": {
-													"enum": ["serviceAccountNotPermitted"]
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
 												}
 											},
 											"type": "object"
@@ -4113,7 +4113,7 @@
 								}
 							}
 						},
-						"description": "`serviceAccountNotPermitted`: a service account calls."
+						"description": "`serviceAccountNotPermitted`: a service account calls. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
 					"422": {
 						"content": {
@@ -4205,6 +4205,7 @@
 												"code": {
 													"enum": [
 														"administratorGrantsNoConsumerAccess",
+														"noAdministratorYet",
 														"ownRequest",
 														"serviceAccountNotPermitted"
 													]
@@ -4216,7 +4217,7 @@
 								}
 							}
 						},
-						"description": "`ownRequest`: the principal asked for the request or is its holder. `administratorGrantsNoConsumerAccess`: a grant of an orphaned resource's request, once the resource has a counted owner, by a principal who is not one. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+						"description": "`ownRequest`: the principal asked for the request or is its holder. `administratorGrantsNoConsumerAccess`: a grant of an orphaned resource's request, once the resource has a counted owner, by a principal who is not one. `serviceAccountNotPermitted`: a service account calls, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
 					"404": {
 						"content": {
