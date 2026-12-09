@@ -1628,7 +1628,8 @@ const problem = <Code extends string, Status extends number>(
  *   administering; `administratorGrantsNoConsumerAccess`, an administrator granting someone
  *   consumer access, which is the owner's (the contract's `createGrant`);
  *   `administratorSelfOwnership`, an administrator naming themself owner; `noAuthorityOnResource`,
- *   a caller who may see the resource and holds no authority for the operation on it.
+ *   a caller who may see the resource and holds no authority for the operation on it;
+ *   `wideningNeedsConfirmation`, an update of a resource widening its access level.
  * - 404: `resourceNotFound`, a resource the caller may not see or that does not exist;
  *   `holderNotFound`, no account, only once the caller's authority on the resource is established;
  *   `grantNotFound`, any grant id the caller may not act on; `applicationNotFound`, an unregistered
@@ -1662,8 +1663,11 @@ const problem = <Code extends string, Status extends number>(
  *   revocation's reason outside the identity revocation reasons; `invalidResourceRevocationReason`,
  *   a reason for revoking a resource's access outside the resource revocation reasons;
  *   `invalidSignOutReason`, a sign-out of everyone's reason outside the sign-out reasons;
- *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`. Other 422s carry
- *   no code the rulings name.
+ *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`;
+ *   `memberNotSettable`, a resource update naming a member it does not take, `externalId` among
+ *   them; `displayNameBlank`, `displayNameTooLong`, `descriptionTooLong` and `unknownAccessLevel`,
+ *   a registration's or an update's details breaking a rule; `unknownResourceField`, a field value
+ *   for a field the instance does not define. Other 422s carry no code the rulings name.
  * - 503: `directoryNotConfigured`, an address operation on an instance with no directory, with no
  *   `Retry-After`; `directoryUnavailable`, an address operation the directory cannot answer;
  *   `storeUnavailable`, an operation that would write on a Controller whose
@@ -1683,8 +1687,11 @@ export const PROBLEMS = Object.freeze({
 	applicationKeyNotFound: problem('applicationKeyNotFound', 404),
 	applicationNotFound: problem('applicationNotFound', 404),
 	bodyTooLarge: problem('bodyTooLarge', 413),
+	descriptionTooLong: problem('descriptionTooLong', 422),
 	directoryNotConfigured: problem('directoryNotConfigured', 503),
 	directoryUnavailable: problem('directoryUnavailable', 503),
+	displayNameBlank: problem('displayNameBlank', 422),
+	displayNameTooLong: problem('displayNameTooLong', 422),
 	doesNotHold: problem('doesNotHold', 409),
 	grantNotFound: problem('grantNotFound', 404),
 	grantReplaced: problem('grantReplaced', 409),
@@ -1698,6 +1705,7 @@ export const PROBLEMS = Object.freeze({
 	noAdministratorYet: problem('noAdministratorYet', 403),
 	noAuthorityOnResource: problem('noAuthorityOnResource', 403),
 	lastAdministrator: problem('lastAdministrator', 409),
+	memberNotSettable: problem('memberNotSettable', 422),
 	nominationAlreadyDecided: problem('nominationAlreadyDecided', 409),
 	nominationNotFound: problem('nominationNotFound', 404),
 	nominationReplaced: problem('nominationReplaced', 409),
@@ -1724,9 +1732,12 @@ export const PROBLEMS = Object.freeze({
 	selfWideningNotPermitted: problem('selfWideningNotPermitted', 403),
 	serviceAccountNotPermitted: problem('serviceAccountNotPermitted', 403),
 	storeUnavailable: problem('storeUnavailable', 503),
+	unknownAccessLevel: problem('unknownAccessLevel', 422),
 	unknownApplication: problem('unknownApplication', 422),
 	unknownDecision: problem('unknownDecision', 422),
+	unknownResourceField: problem('unknownResourceField', 422),
 	unsupportedMediaType: problem('unsupportedMediaType', 415),
+	wideningNeedsConfirmation: problem('wideningNeedsConfirmation', 403),
 });
 
 type Problems = typeof PROBLEMS;

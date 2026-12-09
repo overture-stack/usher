@@ -48,6 +48,19 @@ export interface Registration {
 	owners: readonly NamedHolder[];
 }
 
+/**
+ * An update of a resource's details as read from its JSON Merge Patch, each text as it is stored: a
+ * member left out is left as it is, and `null` clears a description or a field's value.
+ */
+export interface ResourceUpdate {
+	accessLevel?: AccessLevel;
+	description?: string | null;
+	displayName?: string;
+
+	/** The values set, or cleared with `null`, by resource field name, as sent. */
+	fields?: Readonly<Record<string, string | null>>;
+}
+
 /** What the listing reads from its query. */
 export interface ListingQuery {
 	/** The externalId the page starts after, for a page after the first. */

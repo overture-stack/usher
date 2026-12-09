@@ -59,6 +59,13 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Reason not accepted',
 		'reason is one of credentialCompromise, custodianRequest or securityIncident.',
 	),
+	memberNotSettable: problem(
+		'memberNotSettable',
+		422,
+		'Member not settable',
+		'The update names a member it may not set. Only accessLevel, description, displayName and fields can be changed; a resource keeps the externalId it was registered under.',
+	),
+	noAuthorityOnResource: STANDING_PROBLEMS.noAuthorityOnResource,
 	ownerNamedTwice: problem(
 		'ownerNamedTwice',
 		422,
@@ -94,7 +101,19 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'unknownResourceField',
 		422,
 		'Unknown resource field',
-		'Each member of fields names a resource field the instance defines, and it defines none.',
+		'Each member of fields names a resource field the instance defines.',
+	),
+	unknownResourceFieldAtRegistration: problem(
+		'unknownResourceField',
+		422,
+		'Unknown resource field',
+		'A registration sets no field values: register the resource, then set them by updating it.',
+	),
+	wideningNeedsConfirmation: problem(
+		'wideningNeedsConfirmation',
+		403,
+		'Widening needs confirmation',
+		"Widening a resource's access level needs someone else to confirm it, and this operation only narrows it.",
 	),
 });
 

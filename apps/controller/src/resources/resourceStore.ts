@@ -9,7 +9,7 @@ import {
 	type ResourceStanding,
 	standingColumns,
 } from '../resourceStanding/index.js';
-import type { ListingQuery, Registration, StoredResource } from './types.js';
+import type { AccessLevel, ListingQuery, Registration, StoredResource } from './types.js';
 
 // An id as the store generates one; any other text names no application, and is never sent to the
 // store, which would refuse it as a uuid.
@@ -307,4 +307,124 @@ export const readNamedServing = async (
 		...(named.applicationId === null ? {} : { applicationId: named.applicationId }),
 		...(named.externalId === null ? {} : { resourceId: named.externalId }),
 	};
+};
+
+/**
+ * The resource an externalId names, as the event recording a change to it names it: its externalId as
+ * sent when a resource holds it exactly, none otherwise, so a caller's text is never recorded for a
+ * resource that does not exist.
+ *
+ * @param store where it is read.
+ * @param schema the Controller's schema.
+ * @param externalId the externalId as sent.
+ */
+export const readNamedResource = async (
+	store: StoreReader,
+	schema: string,
+	externalId: string,
+): Promise<{ resourceId?: string }> => {
+	const { rows } = await store.query<{ exists: boolean }>(
+		`SELECT EXISTS (SELECT 1 FROM ${tableIn(schema)('resources')} WHERE external_id = $1) AS exists`,
+		[externalId],
+	);
+	return rows[0]?.exists === true ? { resourceId: externalId } : {};
+};
+
+/**
+ * Writes a resource's details and the time they changed, which the store's trigger answers with a
+ * baseline notice when the access level is not the one it held.
+ *
+ * @param connection a connection in the change's transaction.
+ * @param schema the Controller's schema.
+ * @param details the resource's id, each detail as it is to be held, and the configured clock's instant.
+ */
+export const updateResourceDetails = async (
+	connection: pg.ClientBase,
+	schema: string,
+	{
+		accessLevel,
+		description,
+		displayName,
+		resourceId,
+		updatedAt,
+	}: {
+		accessLevel: AccessLevel;
+		description: string | null;
+		displayName: string;
+		resourceId: string;
+		updatedAt: Date;
+	},
+): Promise<void> => {
+	await connection.query(
+		`UPDATE ${tableIn(schema)('resources')}
+        SET base_tier = $2, description = $3, name = $4, updated_at = $5
+      WHERE id = $1`,
+		[resourceId, accessLevel, description, displayName, updatedAt],
+	);
+};
+
+/**
+ * The ids of the resource fields the names given define, by name: a name no field holds is left out.
+ *
+ * @param connection a connection in the change's transaction.
+ * @param schema the Controller's schema.
+ * @param names the field names as sent.
+ */
+export const findResourceFieldIds = async (
+	connection: pg.ClientBase,
+	schema: string,
+	names: readonly string[],
+): Promise<ReadonlyMap<string, string>> =>
+	new Map(
+		(
+			await connection.query<{ id: string; name: string }>(
+				`SELECT id::text AS id, name FROM ${tableIn(schema)('resource_fields')} WHERE name = ANY ($1::text[])`,
+				[names],
+			)
+		).rows.map(({ id, name }) => [name, id]),
+	);
+
+/**
+ * Sets a resource's values for fields, each replacing the value it held.
+ *
+ * @param connection a connection in the change's transaction.
+ * @param schema the Controller's schema.
+ * @param values the resource's id, and each field's id with the value it is set to.
+ */
+export const setResourceFieldValues = async (
+	connection: pg.ClientBase,
+	schema: string,
+	{ resourceId, values }: { resourceId: string; values: readonly { fieldId: string; value: string }[] },
+): Promise<void> => {
+	if (values.length === 0) {
+		return;
+	}
+	await connection.query(
+		`INSERT INTO ${tableIn(schema)('resource_field_values')} (resource_id, field_id, value)
+       SELECT $1::uuid, set.field_id, set.value
+         FROM unnest($2::uuid[], $3::text[]) AS set (field_id, value)
+       ON CONFLICT (resource_id, field_id) DO UPDATE SET value = EXCLUDED.value`,
+		[resourceId, values.map(({ fieldId }) => fieldId), values.map(({ value }) => value)],
+	);
+};
+
+/**
+ * Clears a resource's values for fields.
+ *
+ * @param connection a connection in the change's transaction.
+ * @param schema the Controller's schema.
+ * @param cleared the resource's id, and the ids of the fields whose values are cleared.
+ */
+export const clearResourceFieldValues = async (
+	connection: pg.ClientBase,
+	schema: string,
+	{ fieldIds, resourceId }: { fieldIds: readonly string[]; resourceId: string },
+): Promise<void> => {
+	if (fieldIds.length === 0) {
+		return;
+	}
+	await connection.query(
+		`DELETE FROM ${tableIn(schema)('resource_field_values')} WHERE resource_id = $1 AND field_id = ANY ($2::uuid[])`,
+		[resourceId, fieldIds],
+	);
 };

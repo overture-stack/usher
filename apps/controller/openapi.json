@@ -2196,10 +2196,10 @@
 				"type": "object"
 			},
 			"ResourceUpdate": {
-				"description": "A JSON Merge Patch: a member left out keeps its value. Naming `externalId` is refused with `422`.",
+				"description": "A JSON Merge Patch: a member left out keeps its value. Naming a member other than the four below, `externalId` included, is refused with `422`.",
 				"properties": {
 					"accessLevel": {
-						"description": "`open`, `registered` or `grant`. `null` and any other string are refused with `422`.",
+						"description": "`open`, `registered` or `grant`. `null` and any other string are refused with `422`. A change that widens the access level, `registered` to `open` or `grant` to either of the others, is refused with `403`.",
 						"type": ["string", "null"]
 					},
 					"description": {
@@ -6645,7 +6645,7 @@
 				"tags": ["Resources"]
 			},
 			"patch": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nThis defends nothing: without it, an owner can't correct a resource's details or change who can reach it.\n\nUpdates a resource's details, access level and field values as a JSON Merge Patch: a member left out keeps its value, and `null` clears a description or a field value. The externalId stays as registered.\n\nPlatform administrators and the resource's owners update it, under the rules applied at registration.",
+				"description": "Widening a resource's access level shows its records to more people, so no one widens it alone: this operation narrows it, and refuses a widening.\n\nUpdates a resource's details, access level and field values, as a JSON Merge Patch, for platform administrators and the resource's owners. A string sets a member, a member left out keeps its value, and `null` clears a description or a field value. The externalId stays as registered. It only narrows the access level, from `open` to `registered` to `grant`, in one step or two: widening it needs someone else to confirm it, so an update that widens it is refused, for an administrator and an owner alike.\n\nChecked in this order:\n\n1. The body is not one object, or `accessLevel`, `description` or `displayName` holds something other than a string or `null`, or `fields` something other than an object of strings and `null`s: `400`.\n2. The body names a member other than `accessLevel`, `description`, `displayName` and `fields`, such as `externalId`: `422` `memberNotSettable`.\n3. A rule applied at registration is broken, judged in registration's order: a display name that is `null`, blank or longer than 256 characters once normalized to NFC, `displayNameBlank` or `displayNameTooLong`; a description longer than 4096 characters, `descriptionTooLong`; an access level that is `null` or other than `open`, `registered` and `grant`, `unknownAccessLevel`: each `422`.\n4. No resource holds the externalId, or you may not see the one that does: `404` `resourceNotFound`. A platform administrator sees a retired resource, and its former owners do not.\n5. You are neither a platform administrator nor an owner of the resource who accepted their owner grant: `403` `noAuthorityOnResource`.\n6. `fields` names a field the instance does not define: `422` `unknownResourceField`.\n7. The update moves the access level from `registered` to `open`, or from `grant` to `registered` or `open`: `403` `wideningNeedsConfirmation`.\n\nA member sent with the value the resource holds is no change, and a field cleared that holds no value is none either. A patch changing nothing, an empty one included, writes nothing, records nothing, and is answered with the resource as it is. Otherwise Usher writes the change in one transaction, and a change of the access level sends the baseline notice to every Bridge. It logs one audit event, `resource.detailsUpdate`, naming the members changed, each field as `fields.<name>`, and never their values: at `critical` with the access level before and after when the access level is among them, at `info` otherwise.\n\nThe answer is the resource as a read shows it to you, as it stands after the change.",
 				"operationId": "updateResource",
 				"parameters": [
 					{
@@ -6664,6 +6664,16 @@
 					"required": true
 				},
 				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Resource"
+								}
+							}
+						},
+						"description": "The resource as a read shows it to the caller, as it stands after the update."
+					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
 					},
@@ -6684,7 +6694,8 @@
 													"enum": [
 														"noAdministratorYet",
 														"noAuthorityOnResource",
-														"serviceAccountNotPermitted"
+														"serviceAccountNotPermitted",
+														"wideningNeedsConfirmation"
 													]
 												}
 											},
@@ -6694,7 +6705,7 @@
 								}
 							}
 						},
-						"description": "`noAuthorityOnResource`: the principal may see the resource and holds no authority to update it. `serviceAccountNotPermitted`: a service account calls. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `noAuthorityOnResource`: the principal may see the resource and is neither a platform administrator nor an owner of it who accepted their owner grant. `serviceAccountNotPermitted`: a service account calls, before any lookup. `wideningNeedsConfirmation`: the update moves the access level from `registered` to `open`, or from `grant` to `registered` or `open`, which needs someone else to confirm it; refused for an administrator and an owner alike."
 					},
 					"404": {
 						"content": {
@@ -6728,20 +6739,33 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"descriptionTooLong",
+														"displayNameBlank",
+														"displayNameTooLong",
+														"memberNotSettable",
+														"unknownAccessLevel",
+														"unknownResourceField"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "A rule applied at registration is broken, a display name is cleared, or the update names a member it may not set, such as `externalId`."
-					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+						"description": "A rule is broken. `descriptionTooLong`: a description longer than 4096 characters once normalized to NFC. `displayNameBlank`: a display name that is `null`, empty or only whitespace. `displayNameTooLong`: a display name longer than 256 characters once normalized to NFC. `memberNotSettable`: the body names a member other than `accessLevel`, `description`, `displayName` and `fields`, such as `externalId`. `unknownAccessLevel`: an access level that is `null` or other than `open`, `registered` and `grant`. `unknownResourceField`: `fields` names a resource field the instance does not define."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
-					},
-					"2XX": {
-						"description": "The resource is updated."
 					}
 				},
 				"security": [

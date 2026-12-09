@@ -691,21 +691,26 @@ export const NOT_EMITTED_IN_THIS_EPIC: Readonly<Partial<Record<AuditEventType, s
 });
 
 /**
- * The severity a `byChangedName` severity gives an event whose `changes` list names each change's `name`:
- * `severity` when any of the severity's names is among them, `otherwise` when none is.
+ * The severity a `byChangedName` severity gives an event naming the changes it records: `severity` when
+ * any of the severity's names is among them, `otherwise` when none is. An event names them in a `changes`
+ * list of `{ name, ... }` entries, or in a `changed` list of the names alone.
  *
  * @param severity the severity, read from its cell by {@link severityIn}.
- * @param data the event's data; a `changes` list of `{ name, ... }` entries, or none.
+ * @param data the event's data; a `changes` list of `{ name, ... }` entries, a `changed` list of names, or none.
  */
 export const severityOfChanges = (
 	severity: Extract<EventSeverity, { kind: 'byChangedName' }>,
 	data: Readonly<Record<string, unknown>>,
 ): Severity => {
-	const changed = Array.isArray(data['changes'])
+	const changes: readonly string[] = Array.isArray(data['changes'])
 		? data['changes'].map((change: unknown) =>
 				change !== null && typeof change === 'object' ? String(Reflect.get(change, 'name')) : '',
 			)
 		: [];
+	const names: readonly string[] = Array.isArray(data['changed'])
+		? data['changed'].map((name: unknown) => String(name))
+		: [];
+	const changed = [...changes, ...names];
 	return severity.names.some((name) => changed.includes(name)) ? severity.severity : severity.otherwise;
 };
 

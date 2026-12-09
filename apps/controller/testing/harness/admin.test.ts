@@ -931,6 +931,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'ownersAndAdministratorsOnly',
 				'selfWideningNotPermitted',
 				'serviceAccountNotPermitted',
+				'wideningNeedsConfirmation',
 			],
 			404: [
 				'administratorNotFound',
@@ -967,10 +968,14 @@ suite('the problem codes and reason vocabularies', () => {
 			413: ['bodyTooLarge'],
 			415: ['unsupportedMediaType'],
 			422: [
+				'descriptionTooLong',
+				'displayNameBlank',
+				'displayNameTooLong',
 				'importNeedsAnAudience',
 				'invalidResourceRevocationReason',
 				'invalidRevocationReason',
 				'invalidSignOutReason',
+				'memberNotSettable',
 				'notConfirmed',
 				'orphanedResourceExpiryRequired',
 				'orphanedResourceGrantTooLong',
@@ -978,8 +983,10 @@ suite('the problem codes and reason vocabularies', () => {
 				'registrationHasHistory',
 				'selfGrantExpiryRequired',
 				'selfGrantTooLong',
+				'unknownAccessLevel',
 				'unknownApplication',
 				'unknownDecision',
+				'unknownResourceField',
 			],
 			503: ['directoryNotConfigured', 'directoryUnavailable', 'storeUnavailable'],
 		});

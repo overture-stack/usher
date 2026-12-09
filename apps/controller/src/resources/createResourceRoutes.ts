@@ -32,6 +32,7 @@ import {
 	serveResource,
 	stopServingResource,
 } from './resourceStore.js';
+import { resourceUpdateOperation } from './resourceUpdateOperation.js';
 import { resourceView } from './resourceView.js';
 import type { ListingQuery, Reader, Registration, ResourceOperationsSettings } from './types.js';
 
@@ -121,8 +122,10 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
 
 /**
  * Creates the routes of the Management API's resource operations: registering a resource, reading
- * one, listing them, adding or removing one application of a resource's served set, and the
- * operations ending a resource's life that {@link resourceLifecycleOperations} describes.
+ * one, listing them, updating one's details, adding or removing one application of a resource's
+ * served set, and the operations ending a resource's life that {@link resourceLifecycleOperations}
+ * describes. {@link resourceUpdateOperation} describes the update: it is for a platform administrator
+ * and for a counted owner of the resource, and it only narrows the access level.
  *
  * Registering, and changing a served set, are for platform administrators alone. A registration
  * names its access level, and every application it names must be registered, else it is refused 422
@@ -382,6 +385,7 @@ export const createResourceRoutes = (
 	};
 
 	const lifecycle = resourceLifecycleOperations({ settings, store, trail });
+	const update = resourceUpdateOperation({ settings, store, trail });
 
 	return [
 		managementRoute(registration, dependencies),
@@ -389,6 +393,7 @@ export const createResourceRoutes = (
 		managementRoute(reading, dependencies),
 		managementRoute(servingChange('added'), dependencies),
 		managementRoute(servingChange('removed'), dependencies),
+		managementRoute(update, dependencies),
 		managementRoute(lifecycle.deletion, dependencies),
 		managementRoute(lifecycle.retirement, dependencies),
 		managementRoute(lifecycle.revocation, dependencies),

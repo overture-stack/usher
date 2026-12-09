@@ -6,10 +6,12 @@ import type { InputReading, OperationOutcome, Principal } from '../managementApi
 // of the change is written, including any person record the change first created.
 class RefusedWithin extends Error {
 	readonly problem: Problem;
+	readonly recordedReason: string | undefined;
 
-	constructor(problem: Problem) {
+	constructor(problem: Problem, recordedReason: string | undefined) {
 		super(problem.code);
 		this.problem = problem;
+		this.recordedReason = recordedReason;
 	}
 }
 
@@ -18,19 +20,22 @@ class RefusedWithin extends Error {
  * the refusal.
  *
  * @param problem the refusal.
+ * @param recordedReason the reason its event records, where it differs from the code answered.
  */
-export const refuseWithin = (problem: Problem): never => {
-	throw new RefusedWithin(problem);
+export const refuseWithin = (problem: Problem, recordedReason?: string): never => {
+	throw new RefusedWithin(problem, recordedReason);
 };
 
 /**
  * An operation's refusal.
  *
  * @param problem the refusal.
+ * @param recordedReason the reason its event records, where it differs from the code answered.
  */
-export const refused = (problem: Problem): OperationOutcome => ({
+export const refused = (problem: Problem, recordedReason?: string): OperationOutcome => ({
 	kind: 'refused',
 	problem,
+	...(recordedReason === undefined ? {} : { recordedReason }),
 });
 
 /**
@@ -55,7 +60,7 @@ export const answered = (status: number, body: JsonValue | undefined): Operation
 export const changeOutcome = (change: Promise<OperationOutcome>): Promise<OperationOutcome> =>
 	change.catch((failure: unknown) => {
 		if (failure instanceof RefusedWithin) {
-			return refused(failure.problem);
+			return refused(failure.problem, failure.recordedReason);
 		}
 		throw failure;
 	});

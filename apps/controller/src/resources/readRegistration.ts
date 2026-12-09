@@ -2,16 +2,11 @@ import { GRANT_PROBLEMS, type HolderReading, type NamedHolder, readHolder } from
 import type { Problem } from '../http/index.js';
 import { type InputReading, unreadableBody } from '../managementApi/index.js';
 import { externalIdRuleBroken } from './externalId.js';
-import {
-	DESCRIPTION_MAXIMUM_LENGTH,
-	DISPLAY_NAME_MAXIMUM_LENGTH,
-	externalIdProblem,
-	RESOURCE_PROBLEMS,
-} from './resourceProblems.js';
-import type { AccessLevel, Registration } from './types.js';
+import { accessLevelNamed, descriptionProblem, displayNameProblem } from './resourceDetailRules.js';
+import { externalIdProblem, RESOURCE_PROBLEMS } from './resourceProblems.js';
+import type { Registration } from './types.js';
 
-/** The access levels a resource takes, by the names the API gives them. */
-export const ACCESS_LEVELS: readonly AccessLevel[] = Object.freeze(['grant', 'open', 'registered']);
+export { ACCESS_LEVELS } from './resourceDetailRules.js';
 
 // What each member a registration takes must hold, by its shape alone.
 const MEMBER_SHAPES = {
@@ -48,11 +43,6 @@ const holdsShape = (member: Member, value: unknown): boolean => {
 	}
 	return isRecord(value) && Object.values(value).every((item) => typeof item === 'string');
 };
-
-const isAccessLevel = (value: string): value is AccessLevel => ACCESS_LEVELS.some((level) => level === value);
-
-// Characters once normalized to NFC, a character outside the Basic Multilingual Plane counting once.
-const charactersOnceNormalized = (text: string): number => [...text.normalize('NFC')].length;
 
 const refused = (problem: Problem): InputReading<never> => ({
 	kind: 'refused',
@@ -116,10 +106,10 @@ const ownersNamed = (owners: unknown, callerSubject: string): InputReading<reado
  * `externalId`, `fields` and `owners`; `externalId` or `displayName` missing; a member holding a
  * value of another type, `null` included; or an owner naming its subject or its address as anything
  * but a string. Its rules are then judged in turn, each refused 422: the externalId's form; a
- * display name blank, or longer than {@link DISPLAY_NAME_MAXIMUM_LENGTH} characters once normalized
- * to NFC; a description longer than {@link DESCRIPTION_MAXIMUM_LENGTH} characters once normalized
- * to NFC; an access level missing, or other than `open`, `registered` and `grant`; a value for any
- * resource field, since the instance defines none; an owner naming other than exactly one person,
+ * display name blank, or longer than 256 characters once normalized to NFC; a description longer
+ * than 4096 characters once normalized to NFC; an access level missing, or other than `open`,
+ * `registered` and `grant`; a value for any resource field, which a registration does not set,
+ * `unknownResourceField`; an owner naming other than exactly one person,
  * or an address out of an address's form, as a grant's holder is read; and one person named twice,
  * by one subject or by one address in any letter case, `ownerNamedTwice`. A registration naming its
  * caller an owner is then refused 403 `administratorSelfOwnership`. A display name is blank when it
@@ -153,23 +143,23 @@ export const readRegistration = (
 	if (broken !== undefined) {
 		return refused(externalIdProblem(broken));
 	}
-	if (displayName.trim() === '') {
-		return refused(RESOURCE_PROBLEMS.displayNameBlank);
+	const nameProblem = displayNameProblem(displayName);
+	if (nameProblem !== undefined) {
+		return refused(nameProblem);
 	}
-	if (charactersOnceNormalized(displayName) > DISPLAY_NAME_MAXIMUM_LENGTH) {
-		return refused(RESOURCE_PROBLEMS.displayNameTooLong);
-	}
-	if (description !== undefined && charactersOnceNormalized(description) > DESCRIPTION_MAXIMUM_LENGTH) {
-		return refused(RESOURCE_PROBLEMS.descriptionTooLong);
+	const textProblem = description === undefined ? undefined : descriptionProblem(description);
+	if (textProblem !== undefined) {
+		return refused(textProblem);
 	}
 	if (accessLevel === undefined) {
 		return refused(RESOURCE_PROBLEMS.accessLevelRequired);
 	}
-	if (!isAccessLevel(accessLevel)) {
+	const level = accessLevelNamed(accessLevel);
+	if (level === undefined) {
 		return refused(RESOURCE_PROBLEMS.unknownAccessLevel);
 	}
 	if (isRecord(fields) && Object.keys(fields).length > 0) {
-		return refused(RESOURCE_PROBLEMS.unknownResourceField);
+		return refused(RESOURCE_PROBLEMS.unknownResourceFieldAtRegistration);
 	}
 	const named = ownersNamed(owners, callerSubject);
 	if (named.kind === 'refused') {
@@ -177,7 +167,7 @@ export const readRegistration = (
 	}
 	return {
 		input: {
-			accessLevel,
+			accessLevel: level,
 			applications: Array.isArray(applications) ? applications.filter((id) => typeof id === 'string') : [],
 			description: description ?? null,
 			displayName,

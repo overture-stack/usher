@@ -14,6 +14,7 @@ import {
 import { actorOf, answered, changeOutcome, noInput, refuseWithin } from './operationOutcomes.js';
 import { type LifecycleStore, type LiveGrant, sqlLifecycleStore } from './resourceLifecycleStore.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
+import { readNamedResource } from './resourceStore.js';
 import type { ResourceOperationsSettings } from './types.js';
 
 /** The reasons revoking a resource's access may name, each recorded on its `resource.revocation`. */
@@ -147,15 +148,8 @@ export const resourceLifecycleOperations = ({
 	const lifecycleOf = (connection: pg.ClientBase): LifecycleStore =>
 		sqlLifecycleStore(connection, { issuer: identityProviderIssuer, schema: databaseSchema });
 
-	const namedResource = async ({ params }: NamedByRequest): Promise<EventMembers> => {
-		const externalId = params['externalId'] ?? '';
-		const { rows } = await store.query<{ exists: boolean }>(
-			`SELECT EXISTS (SELECT 1 FROM ${pg.escapeIdentifier(databaseSchema)}.resources
-                       WHERE external_id = $1) AS exists`,
-			[externalId],
-		);
-		return rows[0]?.exists === true ? { resourceId: externalId } : {};
-	};
+	const namedResource = ({ params }: NamedByRequest): Promise<EventMembers> =>
+		readNamedResource(store, databaseSchema, params['externalId'] ?? '');
 
 	const actingPerson = (connection: pg.ClientBase, principal: Principal, now: Date): Promise<string> =>
 		findOrRecordPerson(

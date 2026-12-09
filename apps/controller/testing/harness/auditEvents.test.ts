@@ -765,7 +765,6 @@ suite("the controller's events, as the document registers them", () => {
 				'identity.revocationLift',
 				'identity.signOutEveryone',
 				'resource.deletion',
-				'resource.detailsUpdate',
 				'resource.retirement',
 				'resource.revocation',
 			] as const
@@ -786,10 +785,26 @@ suite("the controller's events, as the document registers them", () => {
 			'identity.revocationLift': 'critical',
 			'identity.signOutEveryone': 'critical',
 			'resource.deletion': 'info',
-			'resource.detailsUpdate': 'info',
 			'resource.retirement': 'info',
 			'resource.revocation': 'critical',
 		});
+	});
+
+	test("reads a resource's details update as critical when the access level is among the members changed and info otherwise, at warning when refused", () => {
+		const { severity } = registered('resource.detailsUpdate');
+		if (severity.kind !== 'byChangedName') {
+			assert.fail('the row is not a severity by which names changed');
+		}
+
+		assert.deepEqual(severity, {
+			kind: 'byChangedName',
+			names: ['accessLevel'],
+			otherwise: 'info',
+			severity: 'critical',
+			whenDenied: 'warning',
+		});
+		assert.equal(severityOfChanges(severity, { changed: ['accessLevel', 'fields.funder'] }), 'critical');
+		assert.equal(severityOfChanges(severity, { changed: ['description', 'fields.funder'] }), 'info');
 	});
 
 	test("records a principal's refused request as its operation's event carrying reason at warning, and applies that to no row of the system's or an anonymous actor's", () => {
