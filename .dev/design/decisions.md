@@ -1781,23 +1781,30 @@ principal whose grants are on hold. Decided 2026-11-02; the shape is in
 
 ---
 
-### An application's own filtering stays its own, whatever its enforcement switch says
+### An application's own filtering stays its own, whatever its content declares
 
-Without it, turning enforcement on could drop a filter the application applies for its own reasons
-and serve records it meant to withhold, or the application's filter could displace Usher's and turn
-enforcement off while the operator's switch says on.
+Without it, enforcing access over protected content could drop a filter the application applies for
+its own reasons and serve records it meant to withhold, or the application's filter could displace
+Usher's and serve protected content unenforced.
 
-Every application's switch, named `ENABLE_ACCESS_ENFORCEMENT`, turns on Usher's enforcement over
-principals. A filter the application applies for its own reasons, such as serving a subset of its
-data, applies with the switch off as well, and off behaves exactly as unset. With the switch on, an
-application unable to apply both filters refuses to start. Decided 2026-11-02.
+A filter the application applies for its own reasons, such as serving a subset of its data, applies
+whether or not its content is protected. Where content is protected, an application unable to apply
+both filters refuses to start. Decided 2026-11-02.
 
-| Alternative                                        | Why not                                                                                    |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| refuse an application's filter with the switch off | treats every filter as access control, so a filter scoping data for performance is refused |
-| drop the application's filter with the switch on   | serves records the application meant to withhold                                           |
-| drop Usher's filter when the application has one   | turns enforcement off while the switch says on                                             |
-| name the switch `ENABLE_ACCESS_CONTROL`            | access control is approval and enforcement together, and approval happens elsewhere        |
+**Superseded in mechanism, not in principle: protection follows the content's declaration.** The
+decision first tied enforcement to a switch, named `ENABLE_ACCESS_ENFORCEMENT` in every application,
+and the application's own filter applied with the switch off as well. Auth only enables access, so no
+setting turns enforcement off: whatever the content declares protected is enforced, and the
+application's own filter applies either way. Decided 2026-12-02, in
+[adapter-integration.md](adapter-integration.md) § Content declaring protection is withheld whenever
+access cannot be established.
+
+| Alternative                                                    | Why not                                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| refuse an application's filter when its content is unprotected | treats every filter as access control, so a filter scoping data for performance is refused |
+| drop the application's filter when its content is protected    | serves records the application meant to withhold                                           |
+| drop Usher's filter when the application has one               | serves protected content unenforced                                                        |
+| a switch that turns enforcement on                             | a switch has an off position, and no setting may turn enforcement off                      |
 
 ---
 
@@ -3909,6 +3916,32 @@ categories before anything can be submitted to it, so it is often registered fir
 study before its records arrive reads as naturally as registering a company before it trades.
 
 The reader-facing documents use the same word: an administrator registers a dataset.
+
+### A resource's data domain is read from the applications serving it
+
+Without it, a submission service could reach the studies of another data domain, and a job writing
+Usher's studies into a data store would have nothing in Usher saying which store a study belongs
+in. Decided by the developer, 2026-12-07.
+
+**The applications serving a resource say which domain it belongs to.** iMicroSeq holds two:
+environmental data, wastewater, submitted through Lyric into one SONG, and clinical data, viral RNA
+sequences, submitted through Muse into another. A study belongs to one domain in practice. A
+registration already names every application serving the resource, and an application reaches only
+the resources registered as served by it:
+
+1. A steward registers a wastewater study, naming Arranger and Lyric as serving it.
+2. Lyric reaches the study; Muse does not.
+3. A job creating Usher's studies in SONG finds Lyric among the serving applications and writes the
+   study to the environmental SONG.
+
+A resource whose records span both domains names both applications.
+
+**No sample-type detail.** The serving applications already say which domain a resource belongs to,
+and a detail repeating them could come to disagree with them.
+
+**Each submission service is registered as an application before anything reads it.** Registering
+needs nothing from the application: the key it issues is held in the instance's secret store until
+the application's Bridge uses it.
 
 ### The two planes are the same four acts on different objects, which is why `curator` came back
 

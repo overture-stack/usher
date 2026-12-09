@@ -64,7 +64,7 @@ anything, as [deployment.md](../../docs/deployment.md) § The two database roles
 ## Conformance
 
 **The conformance corpus is replayed against the Controller under six configurations**: A, A', B,
-and the variants A-off, with enforcement switched off, A-auto, with grants accepted automatically,
+and the variants A-off, with the baseline off, A-auto, with grants accepted automatically,
 and B-off. The base configurations are those in
 [conformance/README.md](../design/conformance/README.md) § The configuration these payloads were
 computed against.

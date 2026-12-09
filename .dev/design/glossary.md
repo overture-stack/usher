@@ -244,9 +244,8 @@ for compliance, which is why both are written out here.
 Usher's half of the access control plane: making each grant hold in every ushered application, on
 every request, until it expires or is revoked. Usher enforces as a system. The Controller keeps the
 grants and computes each person's permissions, the Bridge turns them into each request's
-**enforcement result**, and the adapter applies that result at its application's own hook. Every
-application's switch for it is named for this half, `ENABLE_ACCESS_ENFORCEMENT`, since approval
-happens elsewhere.
+**enforcement result**, and the adapter applies that result at its application's own hook. Approval
+happens elsewhere, so the term names this half and not access control as a whole.
 
 **Approval**
 A decision reached before a grant and outside Usher: an ethics approval, a data access committee's
@@ -982,6 +981,16 @@ A PEP adapter's call to Usher, presenting an IdP bearer token and receiving a sc
 return. The `audience` parameter identifies the calling service; Usher returns a token containing
 only the resources managed by that service. Modelled on OAuth 2.0 Token
 Exchange (RFC 8693). See [adapter-integration.md](adapter-integration.md).
+
+**`usher` value** _(a data store's declaration of its content's protection)_
+What the data store itself says about whether its content needs Usher's enforcement: `protected`,
+`unprotected`, or unset. It lives with the data, so every application reading the data or writing it
+sees the same declaration, and it changes without moving the data. It is named `usher`, not
+`controlled` or `open`, so the declaration says it relies on Usher's design and means nothing outside
+it, rather than naming a sensitivity class another system might read differently. An application's own
+configuration says the same thing from the application's side; where the two disagree, the
+catalogue fails rather than either side winning. See "Content declaring protection is withheld
+whenever access cannot be established" in [adapter-integration.md](adapter-integration.md).
 
 ---
 

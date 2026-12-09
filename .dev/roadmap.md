@@ -356,6 +356,22 @@ Per-instance specifics belong in that integration's own repository, not here.
 
 MVP uses pre-registration: cohorts exist in Usher before data is submitted. Three design items gate Lyric integration. See [cohort registration and Lyric integration](docs/atlas/roadmap/cohort-registration-lyric.md).
 
+### A resource's data domain comes from its serving applications (decided 2026-12-07)
+
+iMicroSeq's environmental and clinical studies are told apart by the submission service serving
+each, Lyric or Muse, never by a sample-type detail. See "A resource's data domain is read from the
+applications serving it" in [decisions.md](design/decisions.md#a-resources-data-domain-is-read-from-the-applications-serving-it). The work: Lyric and Muse registered
+as applications on the iMicroSeq instance before the job creating Usher's studies in SONG (Epic 3)
+runs, ahead of their own integration; that job choosing each study's SONG from its serving
+applications; and administration over every study of one domain (Epic 4) scoped by serving
+application, which needs its design.
+
+**For Epic 5: a submitter grant must be limitable to one domain** before Lyric or Muse enforces
+submitter grants, as the iMicroSeq portal limits a submitter to one study and sample type. A
+submitter grant names a category on the resource, and the submitter category is one per instance,
+so Epic 5 designs the limit, choosing among one submission service per resource, a submitter grant
+naming its application, and a submitter category per domain.
+
 ### A submitter chooses each record's category (Epic 5, controlled submissions)
 
 Recorded 2026-11-19 as a requirement, not yet planned. In iMicroSeq's terms, a submitter chooses
@@ -364,6 +380,17 @@ offers. The submission system (Stage, and possibly Lyric) offers that choice and
 predefined column of the uploaded data. Where the submitted data already holds a value in that
 column, the value is read from the data instead, so one CSV can mix records of different categories.
 Whether consumers see that column is Arranger's concern.
+
+**Where an index's `usher` value comes from is for Epic 5 to design through Lyric and Maestro.**
+Until then an administrator sets it: in each index template, so an index created later carries it,
+and by hand on existing indices (decided by the developer, 2026-12-04). No Maestro that reads Lyric
+creates an index, so the value cannot come from Maestro today. Epic 5 designs a way for Lyric and
+Maestro to settle it through their own communication.
+
+**How a compound document takes a category is also left to Epic 5** (decided by the developer,
+2026-12-04). Maestro indexes a record with its ancestors and descendants nested, so an open
+record's document can nest a controlled one. The facts gathered so far, and the two approaches
+weighed, are in [controlled-submissions.md](docs/controlled-submissions.md).
 
 ### Two procedures still want a standard operating procedure
 
@@ -404,7 +431,7 @@ High-availability design for stateless Usher instances sharing a policy database
 
 **Container strategy decided (developer, 2026-11-06).** One image on distroless Node 26 with two commands: serving, and the migrate command, which runs before each rollout under the schema migration role, so the Controller's pods never hold that role's password. Local development runs on docker compose, with Keycloak importing a committed dev realm. Health endpoints exist: `/health/live` and `/health/ready`. Built in the Controller's deployability units, with an operator page, `docs/deployment.md`, and standard operating procedures in `docs/sops/`. The first deployment target is overture-dev, reached by Arranger once the exchange exists.
 
-**Asked of the Jenkins pipeline library: build the Controller's image and run its schema migration before each rollout.** The build and runtime contract:
+**The Jenkins pipeline library builds the Controller's image (`pipelineOvertureUsher`, pushing to ghcr), and overture-dev runs it with its schema migration before each rollout.** The build and runtime contract:
 
 - **Build:** `apps/controller/Dockerfile`, with the repository's root as context, to its default final stage, `runtime`, for linux/amd64, with no build arguments. linux/arm64 is added when a deployment needs it. The build reaches the npm registry, Docker Hub and gcr.io.
 - **Serving:** the Controller listens on `USHER_PORT`, which has no default, and answers `GET /health/live` and `GET /health/ready` without authentication.
@@ -589,11 +616,11 @@ deliberately, and its open questions. The Controller's read, `GET /admin/me/gran
 
 ### `@overture-stack/usher-types`
 
-Types and runtime validators shared by the Controller, the Bridge and adapters: the permissions payload, the enforcement result, the request's access value and the notices. Lives in `modules/types`. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` and `0.0.1-beta.2`, with `rc` on `0.0.1-beta.2`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
+Types and runtime validators shared by the Controller, the Bridge and adapters: the permissions payload, the enforcement result, the request's access value and the notices. Lives in `modules/types`. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` to `0.0.1-beta.3`, with `rc` on `0.0.1-beta.3`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
 
 ### `@overture-stack/usher-bridge--express`
 
-Shared library embedded in every ushered application: the authenticated token exchange, decryption, rendering, the caches, the notice stream by poll and push, and the degraded modes. Lives in `modules/bridge--express`, with its core free of Express so a Bridge for another framework can reuse it. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` and `0.0.1-beta.2`, with `rc` on `0.0.1-beta.2`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
+Shared library embedded in every ushered application: the authenticated token exchange, decryption, rendering, the caches, the notice stream by poll and push, and the degraded modes. Lives in `modules/bridge--express`, with its core free of Express so a Bridge for another framework can reuse it. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` to `0.0.1-beta.3`, with `rc` on `0.0.1-beta.3`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
 
 **A testing entry point, before Arranger's adapter merges (decided by the developer, 2026-11-20).** A consumer's tests mount the real Express layer over a stand-in core through `createUsherMiddleware(core: LayerCore)`, and reach the core's degraded states, `uncertain` and a failed exchange, only by copying what the core computes in them, since the real core reaches them only by failing against a Controller. The package gains a testing entry point that builds those outcomes with the core's own functions, so each consumer imports them and no copy drifts from the core. Arranger's adapter tests are its first consumer.
 

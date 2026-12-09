@@ -40,7 +40,7 @@ predicate" in [decisions.md](decisions.md).
 
 **Content declaring protection is withheld whenever access cannot be established (developer,
 2026-12-02).** This keeps protected content from being served by a deployment that cannot establish
-access, or by a build that cannot enforce it. Three requirements hold for every ushered application:
+access, or by a build that cannot enforce it. Four requirements hold for every ushered application:
 
 - **Protection follows the content's own declaration, never a switch.** Auth only enables access, so
   no setting turns enforcement off. Whatever the application's configuration marks as protected is
@@ -57,6 +57,28 @@ access, or by a build that cannot enforce it. Three requirements hold for every 
   engine's index permissions do this, as do a relational database's table permissions or row-level
   security, and an object store's bucket policies. Where the store cannot, the first two requirements
   are all that hold, and the application's adapter design document says so.
+- **Where the data store can hold it, the content's own declaration lives with the data (developer,
+  2026-12-03).** An application's configuration can drift from what its data holds, so the store
+  carries an `usher` value of its own, which every application reading the data or writing it sees,
+  and which changes without moving the data. It holds one of three states, matched exactly, case
+  included:
+    - `protected`: the content needs Usher's enforcement. A reader whose configuration does not
+      enforce the catalogue fails it, and so does one that enforces it while the store still admits a
+      reader that does not enforce. A writer refuses a protected record for any destination not
+      declared `protected`, unset included.
+    - `unprotected`: the content needs none. A reader whose configuration enforces the catalogue fails
+      it, since the two disagree.
+    - Unset: the application's configuration decides, as without a declaration, and the application
+      warns that the declaration is missing.
+
+    Any other value, or a key differing from `usher` only in case, or stores behind one name
+    declaring different values, fail the catalogue. A failure is the catalogue's alone: the
+    application serves the rest. A store is declared `protected` only after it refuses the reader that
+    does not enforce, so an application that has not yet read the new declaration serves nothing
+    rather than serving the content openly. Arranger reads the value at startup from each index
+    mapping's `_meta`, as its feature-flags reference describes. Where a store has nowhere to hold a
+    declaration, the application's configuration alone decides, and its adapter design document says
+    so.
 
 **How an adapter receives the Bridge, and each request's result.**
 
@@ -646,18 +668,18 @@ A complete audit trail for a health data access event requires correlating Usher
 must ensure their adapter logs are shipped to the same log aggregation infrastructure as Usher's
 logs, with a shared `userId` field suitable for cross-system correlation.
 
-**An application's switch turns on access enforcement, and its own filtering stays its own.** The
-switch, named `ENABLE_ACCESS_ENFORCEMENT` in every application, decides whether Usher's enforcement
-applies to principals, people and service accounts alike. An application may also narrow what it serves for
-reasons unrelated to principals, such as serving a subset of its data, and that filter applies
-whatever the switch says: off and unset behave the same. With the switch on, an application unable
-to apply its own filter beside Usher's refuses to start, naming both, rather than drop either.
-Dropping its own would serve what it meant to withhold, and dropping Usher's would turn enforcement
-off while the switch says on.
+**Protection follows the content's declaration, and an application's own filtering stays its own.**
+Enforcement applies to principals, people and service accounts alike, to whatever the content
+declares protected, as "Content declaring protection is withheld whenever access cannot be
+established" above rules. An application may also narrow what it serves for reasons unrelated to
+principals, such as serving a subset of its data, and that filter applies whether or not its content
+is protected. Where content is protected, an application unable to apply its own filter beside
+Usher's refuses to start, naming both, rather than drop either. Dropping its own would serve what it
+meant to withhold, and dropping Usher's would serve protected content unenforced.
 
-**Every application reads the Bridge's configuration under the same names**, and only while its
-access enforcement is on. A missing or malformed value refuses startup, naming the variable and never
-its value. Whitespace around the key's value is ignored, since it is never part of a key and a
+**Every application reads the Bridge's configuration under the same names**, whenever any of them is
+set. A missing or malformed value then refuses startup, naming the variable and never its value.
+Whitespace around the key's value is ignored, since it is never part of a key and a
 pasted value often carries it. The Bridge's tuning options keep their defaults, with no variable
 until one is needed.
 
