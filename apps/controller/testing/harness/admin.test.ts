@@ -975,6 +975,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'alreadyRevoked',
 				'applicationKeyLimit',
 				'doesNotHold',
+				'grantLapsed',
 				'grantReplaced',
 				'grantsOrInvitationsRemain',
 				'importInProgress',

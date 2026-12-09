@@ -45,7 +45,7 @@ const read = (connection: pg.ClientBase, lock: StandingLock): Promise<ResourceSt
 	});
 
 suite("reading a principal's standing on a resource", () => {
-	test('binds the externalId, the trusted issuer, the subject and the configured instant, writing none of them into the statement', async () => {
+	test("binds the externalId, the trusted issuer, the subject, the configured instant and the lapse's cutoff 14 days before it, writing none of them into the statement", async () => {
 		const { connection, sent } = answering([STORED]);
 
 		const standing = await read(connection, 'none');
@@ -53,7 +53,10 @@ suite("reading a principal's standing on a resource", () => {
 		assert.deepEqual(standing, STORED);
 		assert.equal(sent.length, 1);
 		const [{ text = '', values = [] } = {}] = sent;
-		assert.deepEqual([...values].toSorted(), [ISSUER, 'STUDY-A1', new Date(NOW), 'subject-ana'].toSorted());
+		assert.deepEqual(
+			[...values].toSorted(),
+			[ISSUER, 'STUDY-A1', new Date(NOW), 'subject-ana', new Date(NOW - 14 * 86_400_000)].toSorted(),
+		);
 		['STUDY-A1', 'subject-ana', ISSUER].forEach((value) => {
 			assert.equal(text.includes(value), false, value);
 		});

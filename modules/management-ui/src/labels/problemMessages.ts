@@ -42,6 +42,8 @@ export const DEFAULT_PROBLEM_MESSAGES: Readonly<Record<LabelledProblemCode, Mess
 	expiryPassed: 'The expiry must be a time in the future. Choose a later date and time.',
 	fieldCategoryNotTaken: 'This page sent a detail the access service does not accept. Reload the page and try again.',
 	grantedByNotTaken: ({ grant }) => `You made this ${grant.singular}, so do not name anyone else as having made it.`,
+	grantLapsed: ({ grant }) =>
+		`This ${grant.singular} went unanswered for too long, so it can no longer be answered or changed. Give it again if it is still wanted.`,
 	grantNotFound: ({ grant }) =>
 		`No ${grant.singular} you can act on matches this request. Go back to the list of ${grant.plural} and choose again.`,
 	holderNotFound: ({ holder }) =>

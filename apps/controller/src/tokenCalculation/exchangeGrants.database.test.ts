@@ -208,3 +208,33 @@ suite('the grants a signed-in exchange reads from the store', () => {
 		});
 	});
 });
+
+suite("the grants a signed-in exchange reads, once a pending grant's lapse has come", () => {
+	const DAY_MS = 86_400_000;
+	const now = Date.now();
+	const givenDaysAgo = (days: number): Date => new Date(now - days * DAY_MS);
+
+	// Ana's viewer grants, each on a resource of its own: one never answered and given 13 days ago, one never
+	// answered and given 15 days ago, which has lapsed, and one accepted and given 400 days ago.
+	const shared = suiteHarness({
+		fixture: issuanceFixture({
+			decisions: [{ decidedAt: givenDaysAgo(399), decision: 'accepted', grant: 'acceptedLongAgo' }],
+			grants: {
+				acceptedLongAgo: { ...grantTo('ana', 'STUDY-D4', 'controlled'), grantedAt: givenDaysAgo(400) },
+				lapsed: { ...grantTo('ana', 'STUDY-B2', 'controlled'), grantedAt: givenDaysAgo(15) },
+				pendingStill: { ...grantTo('ana', 'STUDY-C3', 'controlled'), grantedAt: givenDaysAgo(13) },
+			},
+		}),
+	});
+
+	test('confers nothing through a pending grant before its lapse or after it, and what it confers through an accepted one however old', async () => {
+		const harness = await shared();
+
+		const ana = await payloadFor(harness, { mint: LONG_SIGN_IN, person: PEOPLE.ana });
+
+		const entries = heldEntries(ana);
+		assert.equal(Object.hasOwn(entries['STUDY-B2'] ?? {}, CATEGORY.controlled), false);
+		assert.equal(Object.hasOwn(entries['STUDY-C3'] ?? {}, CATEGORY.controlled), false);
+		assert.deepEqual(entries['STUDY-D4']?.[CATEGORY.controlled], VIEWED);
+	});
+});

@@ -1,5 +1,5 @@
 import { problem } from '../http/index.js';
-import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
+import { PENDING_GRANT_LAPSE_DAYS, STANDING_PROBLEMS } from '../resourceStanding/index.js';
 import { GIVEN_REVOCATION_REASONS } from './revocationReasons.js';
 
 /** The refusals the grant operations answer, beside those every Management API operation may. */
@@ -94,6 +94,12 @@ export const GRANT_PROBLEMS = Object.freeze({
 		422,
 		'Field category not taken',
 		'A grant names its record category alone: leave fieldCategory out.',
+	),
+	grantLapsed: problem(
+		'grantLapsed',
+		409,
+		'Grant lapsed',
+		`This grant went unanswered for ${PENDING_GRANT_LAPSE_DAYS} days, so it can no longer be answered or changed. Grant it again if it is still wanted.`,
 	),
 	grantNotFound: problem('grantNotFound', 404, 'Grant not found', 'No grant you may act on has the grantId named.'),
 	grantReplaced: problem(

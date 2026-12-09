@@ -10,7 +10,7 @@ export type ExternalId = string;
 export type CapabilityName = string;
 
 /** The states a grant may be in (the contract's `GrantState`). */
-export const GRANT_STATES = ['accepted', 'declined', 'expired', 'pending', 'revoked'] as const;
+export const GRANT_STATES = ['accepted', 'declined', 'expired', 'lapsed', 'pending', 'revoked'] as const;
 
 /** A grant's state. */
 export type GrantState = (typeof GRANT_STATES)[number];

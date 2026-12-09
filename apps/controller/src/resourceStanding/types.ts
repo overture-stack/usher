@@ -21,7 +21,7 @@ export interface ResourceStanding {
 
 	/**
 	 * Whether the principal holds a live grant on it, an owner grant included, that their latest
-	 * answer did not reject: pending or accepted.
+	 * answer did not reject and that has not lapsed unanswered: pending or accepted.
 	 */
 	holder: boolean;
 
@@ -77,6 +77,9 @@ export interface StandingQuestion {
 
 /** The placeholders a statement binds the values a standing is read with to, such as `$2::text`. */
 export interface StandingPlaceholders {
+	/** The cutoff of a pending grant's lapse, from {@link pendingGrantLapseCutoff}. */
+	cutoff: string;
+
 	/** The trusted issuer. */
 	issuer: string;
 

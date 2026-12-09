@@ -19,6 +19,7 @@ export type LabelledProblemCode =
 	| 'expiryPassed'
 	| 'fieldCategoryNotTaken'
 	| 'grantedByNotTaken'
+	| 'grantLapsed'
 	| 'grantNotFound'
 	| 'holderNotFound'
 	| 'holderNotOnePerson'
@@ -77,6 +78,7 @@ export const LABELLED_PROBLEM_CODES: readonly LabelledProblemCode[] = Object.fre
 	'expiryPassed',
 	'fieldCategoryNotTaken',
 	'grantedByNotTaken',
+	'grantLapsed',
 	'grantNotFound',
 	'holderNotFound',
 	'holderNotOnePerson',

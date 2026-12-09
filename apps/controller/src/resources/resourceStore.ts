@@ -6,6 +6,8 @@ import {
 	countedOwnerCondition,
 	latestDecisionOf,
 	liveGrantCondition,
+	PENDING_GRANT_LAPSE_DAYS,
+	pendingGrantLapseCutoff,
 	type ResourceStanding,
 	standingColumns,
 } from '../resourceStanding/index.js';
@@ -100,13 +102,14 @@ export const readResource = async (
 		`SELECT ${resourceColumns(schema, '$3::timestamptz')},
             resource.id::text AS id,
             ${standingColumns(schema, {
+				cutoff: '$5::timestamptz',
 				issuer: '$1::text',
 				now: '$3::timestamptz',
 				subject: '$4::text',
 			})}
        FROM ${tableIn(schema)('resources')} resource
       WHERE resource.external_id = $2`,
-		[issuer, externalId, now, subject],
+		[issuer, externalId, now, subject, pendingGrantLapseCutoff(now, PENDING_GRANT_LAPSE_DAYS)],
 	);
 	return rows[0];
 };

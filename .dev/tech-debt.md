@@ -195,3 +195,15 @@ fix: each operation declares its problem codes next to its handler, its tests ch
 and the contract lists each operation's codes from it; the missing submitter category gets a code
 of its own.
 standalone: yes
+
+A holder's acceptance and a grant on the same terms, arriving together at the instant the first grant
+lapses, can fail the new grant with a store error, not 409 `grantLapsed` or `alreadyHolds`. The
+acceptance, judged just before the lapse, commits its decision while `endReplaceableGrant`
+(`apps/controller/src/grants/sqlGrantStore.ts`) waits on the grant's row. The waiting `UPDATE`
+rechecks the row but reads `grant_decisions` from its earlier snapshot, so it ends the now-answered
+grant, and the `keep_answered_grant_until_expiry` trigger refuses that with a check violation.
+Nothing is written, so it fails closed.
+fix: have `endReplaceableGrant` lock the live grant on its terms in a statement of its own before the
+`UPDATE`, so the `UPDATE` reads the acceptance it waited on, ends nothing, and the creation answers
+409 `alreadyHolds`.
+standalone: yes

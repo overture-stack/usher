@@ -1,3 +1,9 @@
+export {
+	lapsedGrantCondition,
+	PENDING_GRANT_LAPSE_DAYS,
+	pendingGrantLapseCutoff,
+	pendingGrantLapsed,
+} from './grantLapse.js';
 export { countedOwnerCondition, isLive, latestDecisionOf, liveGrantCondition } from './liveGrant.js';
 export { maySee } from './maySee.js';
 export { readResourceStanding } from './readResourceStanding.js';

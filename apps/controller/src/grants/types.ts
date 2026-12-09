@@ -78,7 +78,7 @@ export interface GrantChangeQuestion {
 	curatorsReachStagedRecords: boolean;
 
 	/** The grant as it stands. */
-	current: Pick<StoredGrant, 'category' | 'endedAt' | 'expiresAt' | 'revokedAt'> & {
+	current: Pick<StoredGrant, 'category' | 'decision' | 'endedAt' | 'expiresAt' | 'grantedAt' | 'revokedAt'> & {
 		role: StoredRole;
 
 		/**
@@ -518,13 +518,14 @@ export interface GrantStore {
 	curatorsReachStagedRecords(resourceId: string): Promise<boolean>;
 
 	/**
-	 * Ends the grant on the terms given that is neither revoked nor ended and has expired at the
-	 * instant given, setting its end to that instant; it matches nothing once another change has
-	 * ended it.
+	 * Ends the grant on the terms given that is neither revoked nor ended and that a new grant on its
+	 * terms replaces: one that has expired at the instant given, or one its holder never answered
+	 * that has lapsed at it, as `grantLapse` judges. Its end is set to that instant; it matches nothing once another change has ended it, and nothing before a
+	 * grant's lapse.
 	 *
-	 * @returns whether a grant was ended.
+	 * @returns the id of the grant ended, or `undefined` when none was.
 	 */
-	endExpiredGrant(terms: GrantTerms, now: Date): Promise<boolean>;
+	endReplaceableGrant(terms: GrantTerms, now: Date): Promise<string | undefined>;
 
 	/**
 	 * The category a scoped name names that a resource offers, its name compared in any letter case:
@@ -548,7 +549,10 @@ export interface GrantStore {
 	/** The role a name names exactly, or `undefined` for none. */
 	findRole(name: string): Promise<StoredRole | undefined>;
 
-	/** Whether the holder holds a grant on the terms given that is live at the instant given. */
+	/**
+	 * Whether the holder holds a grant on the terms given that is live at the instant given and has not
+	 * lapsed unanswered, a lapsed grant being one a new grant on its terms replaces.
+	 */
 	holdsLiveGrant(terms: GrantTerms, now: Date): Promise<boolean>;
 
 	/**

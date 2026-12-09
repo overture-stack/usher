@@ -386,7 +386,7 @@ to an existing seeded role's matrix reaches it only through a migration.
       check (num_nonnulls(holder_user_id, holder_group_id) = 1)
       check ((revoked_at is null) = (revoked_by is null))
       check (field_category_id is null or record_category_id is not null)
-      check (ended_at is null or (expires_at is not null and ended_at >= expires_at))
+      check (ended_at is null or ended_at >= granted_at)
       check (requested_by <> granted_by)
       foreign key (holder_group_id, resource_id) references groups (id, resource_id)
       unique nulls not distinct (holder_user_id, holder_group_id, resource_id, record_category_id, role_id)
@@ -394,7 +394,10 @@ to an existing seeded role's matrix reaches it only through a migration.
 
 A holder holds one live grant on the same resource, category and role: the partial unique index,
 `grants_live_unique`, counts a grant until it is revoked or ended. `ended_at` records a grant on the
-same terms replacing it once it had expired, and `requested_by` names the principal who asked for a
+same terms replacing it once it had expired or lapsed unanswered, or a resource's retirement or the
+revocation of its access ending a lapsed one; a grant its holder answered, and a group's grant, end only
+once they have expired, a rule a trigger keeps. A lapse itself is never stored: a grant its holder never answered lapses 14
+days after `granted_at`, computed from the configured clock. `requested_by` names the principal who asked for a
 grant written by granting their request. `creation_id` is shared by every grant one call writes, so they can be
 answered together; a grant written by deciding a request holds none. A run of the EGO import is one
 call, so its grants share the `id` of the `import.run` event recording the run. `origin` says how a

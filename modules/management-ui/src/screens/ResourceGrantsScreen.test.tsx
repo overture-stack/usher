@@ -105,13 +105,23 @@ describe('ResourceGrantsScreen', () => {
 		expect(row.textContent).toContain('Awaiting a reply');
 	});
 
+	it('shows a lapsed grant as not answered in time, and offers its removal', async () => {
+		renderScreen(
+			fakeHost(studyRoutes([grant('grant-5', 'ed@example.org', 'viewer', 'lapsed', 'global.controlled')])),
+		);
+
+		const row = await screen.findByRole('row', { name: /ed@example\.org/ });
+		expect(row.textContent).toContain('No reply in time');
+		expect(within(row).queryByRole('button', { name: 'Remove access' })).not.toBeNull();
+	});
+
 	it('says no one has access yet when the resource holds no grants', async () => {
 		renderScreen(fakeHost(studyRoutes([])));
 
 		expect(await screen.findByText('No people have access to this study yet.')).toBeTruthy();
 	});
 
-	it('offers to remove access only from accepted and pending grants', async () => {
+	it('offers to remove every grant not yet revoked', async () => {
 		renderScreen(
 			fakeHost(
 				studyRoutes([
@@ -119,6 +129,8 @@ describe('ResourceGrantsScreen', () => {
 					grant('grant-2', 'bo@example.org', 'viewer', 'pending', 'global.controlled'),
 					grant('grant-3', 'cy@example.org', 'viewer', 'declined', 'global.controlled'),
 					grant('grant-4', 'di@example.org', 'viewer', 'expired', 'global.controlled'),
+					grant('grant-5', 'ed@example.org', 'viewer', 'lapsed', 'global.controlled'),
+					grant('grant-6', 'fu@example.org', 'viewer', 'revoked', 'global.controlled'),
 				]),
 			),
 		);
@@ -132,8 +144,10 @@ describe('ResourceGrantsScreen', () => {
 			) !== null;
 		expect(await removable('ana@example.org')).toBe(true);
 		expect(await removable('bo@example.org')).toBe(true);
-		expect(await removable('cy@example.org')).toBe(false);
-		expect(await removable('di@example.org')).toBe(false);
+		expect(await removable('cy@example.org')).toBe(true);
+		expect(await removable('di@example.org')).toBe(true);
+		expect(await removable('ed@example.org')).toBe(true);
+		expect(await removable('fu@example.org')).toBe(false);
 	});
 
 	describe('giving access', () => {

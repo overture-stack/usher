@@ -106,6 +106,7 @@ const grant = async (
 			expiresAt: eventInstant(request.expiresAt.getTime()),
 			grantId: placed.id,
 			granteeSubject: request.holderSubject,
+			...(placed.replacedGrantId === undefined ? {} : { replacedGrantId: placed.replacedGrantId }),
 			requestId: request.id,
 			requestedBySubject: request.requestedBySubject,
 			resourceId: request.resource,

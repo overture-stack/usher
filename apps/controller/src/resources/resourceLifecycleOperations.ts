@@ -115,20 +115,26 @@ export interface ResourceLifecycleOperations {
  * Creates the operations ending a resource's life, each for platform administrators alone and each
  * committing in one transaction with its events, the resource's row locked first.
  *
- * Revoking a resource's access (`revokeResourceAccess`) revokes each live grant on it except its
- * owner grants, for the reason given, and withdraws each pending invitation to it, an invitation
- * having lapsed once `INVITATION_LAPSE_DAYS` have passed since it was made. It records
- * `resource.revocation` at `critical` severity, counting the grants revoked, the owner grants kept
- * and the invitations withdrawn, then a `grant.revocation` for each grant revoked, caused by it,
- * and answers 200 with `grantsRevoked` and `invitationsWithdrawn`. Owners keep their grants so the
+ * Revoking a resource's access (`revokeResourceAccess`) first ends each lapsed grant on it, a
+ * grant its holder never answered that was given `PENDING_GRANT_LAPSE_DAYS` or more days before,
+ * setting its end to the change's instant, so a grant conferring nothing is neither revoked nor
+ * kept. It then revokes each live grant on it except its owner grants, for the reason given, and
+ * withdraws each pending invitation to it, an invitation having lapsed once `INVITATION_LAPSE_DAYS`
+ * have passed since it was made. It records `resource.revocation` at `critical` severity, counting
+ * the grants revoked, the owner grants kept, the invitations withdrawn and the lapsed grants ended
+ * as `lapsedGrantsEnded`, naming no one, then a `grant.revocation` for each grant revoked, caused
+ * by it, and answers 200 with `grantsRevoked` and `invitationsWithdrawn`. Owners keep their grants so the
  * resource keeps someone answerable for it; retiring the resource ends the owners' grants.
  *
- * Retiring a resource (`retireResource`) is refused 409 `grantsOrInvitationsRemain` while a live
- * grant other than an owner grant, or a pending invitation, names it. Otherwise it revokes each
+ * Retiring a resource (`retireResource`) first ends each lapsed grant on it, as revoking its access
+ * does, so a grant conferring nothing never blocks it. It is then refused 409
+ * `grantsOrInvitationsRemain` while a live grant other than an owner grant, or a pending invitation,
+ * names it. Otherwise it revokes each
  * owner grant, takes the resource out of every application's served set, each application told once
  * by its servedResources notice, closes its open widening request, if it has one, as `superseded`,
  * closed by the retiring administrator at the retirement's instant, marks it retired, records
- * `resource.retirement` counting the owner grants ended, naming the request closed as
+ * `resource.retirement` counting the owner grants ended and the lapsed grants ended as
+ * `lapsedGrantsEnded`, naming no one, naming the request closed as
  * `closedWideningRequestId` when one was, then a `grant.revocation` for each, reason
  * `resourceRetired` and caused by it, and an `application.servedResourcesChange` for each application
  * that served it, and answers 204. A resource retired already is answered 204 and nothing is written.
@@ -185,6 +191,7 @@ export const resourceLifecycleOperations = ({
 					const resource =
 						(await lifecycle.lockResource(params['externalId'] ?? '')) ??
 						refuseWithin(RESOURCE_PROBLEMS.resourceNotFound);
+					const lapsedGrantsEnded = await lifecycle.endLapsedGrants(resource.id, now);
 					const live = await lifecycle.liveGrants(resource.id, now);
 					const revoked = live.filter((grant) => !isOwnerGrant(grant));
 					const invitations = await lifecycle.pendingInvitations(resource.id, now);
@@ -199,6 +206,7 @@ export const resourceLifecycleOperations = ({
 						data: {
 							grantsRevoked: revoked.length,
 							invitationsWithdrawn: invitations.length,
+							lapsedGrantsEnded,
 							ownerGrantsKept: live.length - revoked.length,
 							reason: input.reason,
 							resourceId: resource.externalId,
@@ -246,6 +254,7 @@ export const resourceLifecycleOperations = ({
 					if (resource.retired) {
 						return answered(204, undefined);
 					}
+					const lapsedGrantsEnded = await lifecycle.endLapsedGrants(resource.id, now);
 					const live = await lifecycle.liveGrants(resource.id, now);
 					if (
 						live.some((grant) => !isOwnerGrant(grant)) ||
@@ -277,6 +286,7 @@ export const resourceLifecycleOperations = ({
 						data: {
 							grantCount: live.length,
 							...(open === undefined ? {} : { closedWideningRequestId: open.id }),
+							lapsedGrantsEnded,
 							resourceId: resource.externalId,
 							result: 'succeeded',
 							sourceIp,

@@ -3,7 +3,14 @@ import pg from 'pg';
 import { countLiveAdministrators } from '../administrators/index.js';
 import { ControllerError } from '../failures/index.js';
 import { findOrRecordPerson } from '../findOrRecordPerson.js';
-import { countedOwnerCondition, liveGrantCondition, readResourceStanding } from '../resourceStanding/index.js';
+import {
+	countedOwnerCondition,
+	lapsedGrantCondition,
+	liveGrantCondition,
+	PENDING_GRANT_LAPSE_DAYS,
+	pendingGrantLapseCutoff,
+	readResourceStanding,
+} from '../resourceStanding/index.js';
 import { letterCaseKey } from '../store/index.js';
 import { viewedGrantColumns, viewedGrantOf, type ViewedGrantRow } from './grantColumns.js';
 import { requestColumns } from './grantRequestPage.js';
@@ -89,17 +96,24 @@ export const sqlGrantStore = (
 					[resourceId],
 				)
 			).rows[0]?.reach === true,
-		endExpiredGrant: async ({ holderUserId, recordCategoryId, resourceId, roleId }, now) =>
-			(
-				await connection.query(
-					`UPDATE ${table('grants')} SET ended_at = $5
-            WHERE holder_user_id = $1 AND holder_group_id IS NULL AND resource_id = $2
-              AND record_category_id IS NOT DISTINCT FROM $3 AND role_id = $4
-              AND revoked_at IS NULL AND ended_at IS NULL
-              AND expires_at IS NOT NULL AND expires_at <= $5`,
-					[holderUserId, resourceId, recordCategoryId, roleId, now],
-				)
-			).rowCount !== 0,
+		endReplaceableGrant: async ({ holderUserId, recordCategoryId, resourceId, roleId }, now) =>
+			idOf(
+				`UPDATE ${table('grants')} held SET ended_at = $5::timestamptz
+            WHERE held.holder_user_id = $1 AND held.holder_group_id IS NULL AND held.resource_id = $2
+              AND held.record_category_id IS NOT DISTINCT FROM $3 AND held.role_id = $4
+              AND held.revoked_at IS NULL AND held.ended_at IS NULL
+              AND ((held.expires_at IS NOT NULL AND held.expires_at <= $5::timestamptz)
+                   OR ${lapsedGrantCondition(schema, 'held', { cutoff: '$6::timestamptz', now: '$5::timestamptz' })})
+          RETURNING held.id::text AS id`,
+				[
+					holderUserId,
+					resourceId,
+					recordCategoryId,
+					roleId,
+					now,
+					pendingGrantLapseCutoff(now, PENDING_GRANT_LAPSE_DAYS),
+				],
+			),
 		findOfferedCategory: async (scopedName, resourceId) => {
 			const named = SCOPED_NAME.exec(scopedName)?.groups;
 			if (named === undefined) {
@@ -142,8 +156,16 @@ export const sqlGrantStore = (
 					`SELECT 1 FROM ${table('grants')} held
             WHERE held.holder_user_id = $1 AND held.resource_id = $2
               AND held.record_category_id IS NOT DISTINCT FROM $3 AND held.role_id = $4
-              AND ${liveGrantCondition('held', '$5::timestamptz')}`,
-					[holderUserId, resourceId, recordCategoryId, roleId, now],
+              AND ${liveGrantCondition('held', '$5::timestamptz')}
+              AND NOT ${lapsedGrantCondition(schema, 'held', { cutoff: '$6::timestamptz', now: '$5::timestamptz' })}`,
+					[
+						holderUserId,
+						resourceId,
+						recordCategoryId,
+						roleId,
+						now,
+						pendingGrantLapseCutoff(now, PENDING_GRANT_LAPSE_DAYS),
+					],
 				)
 			).rowCount !== 0,
 		holdsPendingRequest: async ({ holderUserId, kind, now, recordCategoryId, requestedBy, resourceId, roleId }) =>

@@ -1,5 +1,6 @@
 import pg from 'pg';
 
+import { PENDING_GRANT_LAPSE_DAYS, pendingGrantLapseCutoff } from '../resourceStanding/index.js';
 import type { StoreReader } from '../managementApi/index.js';
 
 import type { ImportStore } from './types.js';
@@ -16,9 +17,9 @@ type Querying = StoreReader;
  * Reads what a run of the import judges against: every resource, retired ones included; every
  * person's submitter grants on any of them, the holder named by their subject under the trusted
  * issuer; and the resource details the instance defines. A grant revoked reads as revoked; one whose
- * holder's latest answer declined it reads as declined; one neither ended nor expired at the
- * instant given reads as live; and an expired or ended grant is not read at all, so a run may write
- * its holder a new one. Where a person holds several grants on a resource, one state stands for
+ * holder's latest answer declined it reads as declined; one neither ended, expired nor lapsed at the
+ * instant given reads as live; and an expired, ended or lapsed grant is not read at all, so a run
+ * may write its holder a new one. Where a person holds several grants on a resource, one state stands for
  * them all: live if any is, else declined if any is, else revoked.
  *
  * @param store a connection or pool.
@@ -55,14 +56,15 @@ export const readImportState = async (
          ) latest ON true
         WHERE held.revoked_at IS NOT NULL
            OR latest.decision = 'declined'
-           OR (held.ended_at IS NULL AND (held.expires_at IS NULL OR held.expires_at > $2))
+           OR (held.ended_at IS NULL AND (held.expires_at IS NULL OR held.expires_at > $2)
+               AND NOT (latest.decision IS NULL AND held.granted_at <= $3))
         ORDER BY resource.external_id, identity.idp_subject_id,
                  CASE
                    WHEN held.revoked_at IS NOT NULL THEN 2
                    WHEN latest.decision = 'declined' THEN 1
                    ELSE 0
                  END`,
-			[issuer, now],
+			[issuer, now, pendingGrantLapseCutoff(now, PENDING_GRANT_LAPSE_DAYS)],
 		)
 	).rows;
 	const definitions = (

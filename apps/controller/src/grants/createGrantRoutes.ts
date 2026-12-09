@@ -26,7 +26,7 @@ import {
 } from './grantListingOperations.js';
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import { grantRequestDecisionOperation, grantRequestListingOperation } from './grantRequestOperations.js';
-import { grantView } from './grantView.js';
+import { grantStateOf, grantView } from './grantView.js';
 import {
 	actorOf,
 	answered,
@@ -95,7 +95,9 @@ const showsRole = (shown: readonly string[], { capabilities }: StoredRole): bool
  * its notices, or writes nothing; a refusal inside the transaction rolls it back whole, and a
  * service account is refused 403 `serviceAccountNotPermitted` before anything is read. Every
  * instant is read from the configured clock, and a grant is live while it is neither revoked, nor
- * replaced once expired, nor expired on that clock. Each change answers a retired resource, and
+ * replaced once expired or lapsed, nor expired on that clock; a grant its holder never answered
+ * lapses `PENDING_GRANT_LAPSE_DAYS` days after it was given, and a lapsed grant confers nothing, as
+ * a pending one does not. Each change answers a retired resource, and
  * every grant on one, as one that does not exist, to everyone, and locks the resource's row before
  * any grant's; each listing says what of a retired resource it shows.
  *
@@ -111,7 +113,9 @@ const showsRole = (shown: readonly string[], { capabilities }: StoredRole): bool
  * as a curator on a resource not letting its curators reach them, 422 `stagedRecordsCuratorOnly`; and a request's expiry, as {@link orphanedResourceExpiry} judges
  * it. It then writes a grant per category, in order, with {@link writeGrant}, its granter the
  * caller, recorded on first meeting them, every grant sharing one creation id, refusing 409
- * `alreadyHolds` a holder holding one on its terms neither revoked nor ended, and answers 201 with
+ * `alreadyHolds` a holder holding one on its terms neither revoked nor ended, unless that one has
+ * expired or lapsed unanswered, which the new grant ends and names as `replacedGrantId` on its
+ * `grant.creation`, and answers 201 with
  * the grants. A refusal of one category writes nothing and names its place in `categories`. A creation whose commit fails since its resource was retired
  * first is answered 404 `resourceNotFound`. Its event, refused, names the resource the body names.
  *
@@ -133,7 +137,9 @@ const showsRole = (shown: readonly string[], { capabilities }: StoredRole): bool
  * readGrantAnswer}. Only the grant's holder answers it, the person holding the caller's identity
  * under the trusted issuer: anyone else, and an id naming no grant held by a person, malformed or
  * not, is answered 404 `grantNotFound` alike. A grant no longer live is refused 409 `doesNotHold`;
- * capabilities other than those the grant's role confers now, as a set, 422 `capabilitiesDiffer`;
+ * one its holder never answered that has lapsed, `PENDING_GRANT_LAPSE_DAYS` days after it was
+ * given, exactly, 409 `grantLapsed`, accepting or declining alike, and its granter may grant it
+ * again; one answered at any age never lapses; capabilities other than those the grant's role confers now, as a set, 422 `capabilitiesDiffer`;
  * and declining the last counted owner grant of its resource, 409 `resourceNeedsAnOwner`, as is a
  * decline whose commit fails for keeping its resource owned. The answer is appended, showing the
  * role's capabilities, each later than the holder's latest answer to the grant, and recorded as
@@ -143,7 +149,7 @@ const showsRole = (shown: readonly string[], { capabilities }: StoredRole): bool
  * platform administrator revokes any grant, and a counted owner of its resource any grant on it;
  * anyone else, and an id naming no grant held by a person, malformed or empty, is answered 404
  * `grantNotFound` alike. A grant revoked already is refused 409 `doesNotHold`, keeping its first
- * revocation; a pending, declined, accepted or expired grant is revoked alike. Revoking the last
+ * revocation; a pending, lapsed, declined, accepted or expired grant is revoked alike. Revoking the last
  * counted owner grant of its resource is refused 409 `resourceNeedsAnOwner`, as is a revocation
  * whose commit fails for keeping its resource owned. The revocation records its reason on
  * `grant.revocation` and answers 200 with the grant revoked.
@@ -421,6 +427,9 @@ export const createGrantRoutes = (
 					}
 					if (!isLive(grant, now.getTime())) {
 						refuseWithin(GRANT_PROBLEMS.doesNotHold);
+					}
+					if (grantStateOf(grant, now.getTime()) === 'lapsed') {
+						refuseWithin(GRANT_PROBLEMS.grantLapsed);
 					}
 					const role = (await grants.findRole(grant.role)) ?? roleMissing();
 					if (!showsRole(input.capabilities, role)) {

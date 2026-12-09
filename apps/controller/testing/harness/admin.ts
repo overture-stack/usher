@@ -1702,6 +1702,7 @@ const problem = <Code extends string, Status extends number>(
  *   caller, one answer for all three; `unknownDecision`, a nominee's decision other than `accept` or
  *   `decline`.
  * - 409: `alreadyExists`; `alreadyHolds`; `doesNotHold`, a key revoked already among them;
+ *   `grantLapsed`, answering or changing a grant its holder never answered within its lapse;
  *   `grantsOrInvitationsRemain`, retiring while a non-owner live grant or a pending invitation
  *   remains, its text saying to revoke them first; `resourceNeedsAnOwner`, revoking or declining a
  *   resource's last owner grant; `importInProgress`, a run of the EGO import while another holds
@@ -1757,6 +1758,7 @@ export const PROBLEMS = Object.freeze({
 	displayNameBlank: problem('displayNameBlank', 422),
 	displayNameTooLong: problem('displayNameTooLong', 422),
 	doesNotHold: problem('doesNotHold', 409),
+	grantLapsed: problem('grantLapsed', 409),
 	grantNotFound: problem('grantNotFound', 404),
 	grantReplaced: problem('grantReplaced', 409),
 	grantsOrInvitationsRemain: problem('grantsOrInvitationsRemain', 409),
@@ -1977,6 +1979,7 @@ export const GRANT_STATES = Object.freeze({
 	accepted: 'accepted',
 	declined: 'declined',
 	expired: 'expired',
+	lapsed: 'lapsed',
 	pending: 'pending',
 	revoked: 'revoked',
 } as const);

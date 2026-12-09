@@ -32,6 +32,7 @@ export type ScreenTextKey =
 	| 'stateColumn'
 	| 'stateDeclined'
 	| 'stateExpired'
+	| 'stateLapsed'
 	| 'statePending'
 	| 'stateRevoked'
 	| 'stepUpAbandoned'
@@ -68,6 +69,7 @@ export const SCREEN_LABEL_KEYS: readonly ScreenTextKey[] = Object.freeze([
 	'stateColumn',
 	'stateDeclined',
 	'stateExpired',
+	'stateLapsed',
 	'statePending',
 	'stateRevoked',
 	'stepUpCancel',
@@ -111,6 +113,7 @@ export const DEFAULT_SCREEN_TEXT: Readonly<Record<ScreenTextKey, Message>> = Obj
 	stateColumn: 'Status',
 	stateDeclined: 'Declined',
 	stateExpired: 'Expired',
+	stateLapsed: 'No reply in time',
 	statePending: 'Awaiting a reply',
 	stateRevoked: 'Revoked',
 	stepUpAbandoned: 'This change needs a higher sign-in level, so it was not saved. Send it again to sign in.',

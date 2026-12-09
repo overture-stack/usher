@@ -623,6 +623,7 @@ export const resourceCategoryRow = (name: string, resourceId: string): Row => ({
 export interface GrantParts {
 	expiresAt?: Date;
 	fieldCategoryId?: string;
+	grantedAt?: Date;
 	grantedBy: string;
 	holderGroupId?: string;
 	holderUserId?: string;
@@ -635,11 +636,13 @@ export interface GrantParts {
 /**
  * A grant's row.
  *
- * @param parts the grant's resource, holder, categories, role, granter, expiry and revocation.
+ * @param parts the grant's resource, holder, categories, role, granter, expiry, revocation, and when
+ *   it was granted: now by default.
  */
 export const grantRow = ({
 	expiresAt,
 	fieldCategoryId,
+	grantedAt,
 	grantedBy,
 	holderGroupId,
 	holderUserId,
@@ -650,7 +653,7 @@ export const grantRow = ({
 }: GrantParts): Row => ({
 	[grants.columns.expiresAt]: expiresAt ?? null,
 	[grants.columns.fieldCategoryId]: fieldCategoryId ?? null,
-	[grants.columns.grantedAt]: new Date(),
+	[grants.columns.grantedAt]: grantedAt ?? new Date(),
 	[grants.columns.grantedBy]: grantedBy,
 	[grants.columns.holderGroupId]: holderGroupId ?? null,
 	[grants.columns.holderUserId]: holderUserId ?? null,

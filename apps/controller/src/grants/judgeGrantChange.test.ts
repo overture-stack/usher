@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
+import { PENDING_GRANT_LAPSE_DAYS } from '../resourceStanding/index.js';
 import { judgeGrantChange } from './judgeGrantChange.js';
 import type { GrantChangeJudgement, GrantChangeQuestion, StoredRole } from './types.js';
 
@@ -9,6 +10,8 @@ const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
 const HOUR_MS = 3_600_000;
 
 const DAY_SECONDS = 86_400;
+
+const LAPSE_MS = PENDING_GRANT_LAPSE_DAYS * DAY_SECONDS * 1000;
 
 const at = (offsetMilliseconds: number): Date => new Date(NOW + offsetMilliseconds);
 
@@ -55,8 +58,10 @@ const asked = (over: Partial<GrantChangeQuestion> = {}): GrantChangeQuestion => 
 	curatorsReachStagedRecords: false,
 	current: {
 		category: 'global.controlled',
+		decision: null,
 		endedAt: null,
 		expiresAt: at(24 * HOUR_MS),
+		grantedAt: at(-HOUR_MS),
 		revokedAt: null,
 		role: VIEWER,
 		selfGrantSince: null,
@@ -170,6 +175,62 @@ suite("judging a grant's change", () => {
 			[
 				[409, 'doesNotHold'],
 				[409, 'grantReplaced'],
+			],
+		);
+	});
+
+	test('refuses a change of an unanswered grant past its lapse 409 grantLapsed, whether it moves the end or the role and whether or not it has also expired, ahead of every rule below a revocation or a replacement', () => {
+		const lapsed = { ...asked().current, grantedAt: at(-LAPSE_MS) };
+
+		assert.deepEqual(
+			[
+				changedTo({ expiresAt: at(48 * HOUR_MS) }, { current: lapsed }),
+				changedTo({ expiresAt: at(HOUR_MS) }, { current: lapsed }),
+				changedTo({ role: 'curator' }, { current: lapsed }),
+				changedTo({ role: 'reviewer' }, { current: lapsed }),
+				changedTo({ expiresAt: null, role: 'owner' }, { current: lapsed }),
+				changedTo(
+					{ role: 'curator' },
+					{ current: { ...lapsed, grantedAt: at(-LAPSE_MS - 5 * DAY_SECONDS * 1000) } },
+				),
+				changedTo({ expiresAt: at(48 * HOUR_MS) }, { current: { ...lapsed, expiresAt: at(-HOUR_MS) } }),
+				changedTo({ role: 'curator' }, { current: { ...lapsed, revokedAt: at(-HOUR_MS) } }),
+				changedTo({ role: 'curator' }, { current: { ...lapsed, endedAt: at(-HOUR_MS) } }),
+			].map(judged),
+			[
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'doesNotHold'],
+				[409, 'grantReplaced'],
+			],
+		);
+	});
+
+	test('changes an unanswered grant a millisecond before its lapse, and an answered grant of any age', () => {
+		const answered = {
+			...asked().current,
+			decision: { capabilities: ['record.view'], decidedAt: at(-HOUR_MS), decision: 'accepted' as const },
+			grantedAt: at(-400 * DAY_SECONDS * 1000),
+		};
+
+		assert.deepEqual(
+			[
+				changedTo({ role: 'curator' }, { current: { ...asked().current, grantedAt: at(1 - LAPSE_MS) } }),
+				changedTo({ role: 'curator' }, { current: answered }),
+				changedTo(
+					{ role: 'curator' },
+					{ current: { ...answered, decision: { ...answered.decision, decision: 'declined' as const } } },
+				),
+			].map(judged),
+			[
+				['kept', 'wider'],
+				['kept', 'wider'],
+				['kept', 'wider'],
 			],
 		);
 	});

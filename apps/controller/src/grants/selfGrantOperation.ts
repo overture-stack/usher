@@ -123,6 +123,7 @@ const issue = async (
 			category: category?.scopedName ?? null,
 			expiresAt: eventInstant(expiresAt.getTime()),
 			grantId: placed.id,
+			...(placed.replacedGrantId === undefined ? {} : { replacedGrantId: placed.replacedGrantId }),
 			resourceId: resource.externalId,
 			result: 'succeeded',
 			role: role.name,

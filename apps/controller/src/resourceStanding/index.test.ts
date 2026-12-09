@@ -6,12 +6,16 @@ import * as resourceStanding from './index.js';
 suite('the resource standing module', () => {
 	test('exports at run time exactly the values its surface names', () => {
 		assert.deepEqual(Object.keys(resourceStanding).toSorted(), [
+			'PENDING_GRANT_LAPSE_DAYS',
 			'STANDING_PROBLEMS',
 			'countedOwnerCondition',
 			'isLive',
+			'lapsedGrantCondition',
 			'latestDecisionOf',
 			'liveGrantCondition',
 			'maySee',
+			'pendingGrantLapseCutoff',
+			'pendingGrantLapsed',
 			'readResourceStanding',
 			'standingColumns',
 		]);

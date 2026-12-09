@@ -59,9 +59,10 @@ export const BEGIN_UNDER_SAVEPOINT = `BEGIN; SAVEPOINT ${WORK_SAVEPOINT}`;
  * - `settings`, one row per setting, and `settings_generation`, one row: the settings the Controller
  *   reads from the store, and the generation each change of them raises; `identity_provider_configuration`
  *   holds the identity provider's identifiers as the Controller last started with them.
- * - `grants.ended_at`: when a grant on the same terms replaced a grant once it had expired, after
- *   which the index allowing one live grant per holder, resource, category and role no longer
- *   counts it; `null` while it has not been replaced (ruled).
+ * - `grants.ended_at`: when a grant on the same terms replaced a grant once it had expired or lapsed
+ *   unanswered, or a resource's retirement or revocation ended a lapsed one, after which the index
+ *   allowing one live grant per holder, resource, category and role no longer counts it; `null`
+ *   while it has not been ended (ruled). A grant its holder answered ends only once it has expired.
  * - `resources.retired_at` and `retired_by`: a retired resource keeps its row, so the unique index
  *   on its external identifier goes on reserving it (`.dev/design/schema.md` § Resources and
  *   categories).
@@ -518,8 +519,9 @@ export const POLICY_TABLES = {
  * key on person, grant and time (`.dev/design/schema.md` § Grants and decisions); the identities'
  * key on issuer and subject identifier, so one identity belongs to one person; the partial unique
  * index allowing one grant per holder, resource, category and role that is neither revoked nor
- * ended (the contract's `createGrant`); the check that a grant ends only once it has expired
- * (`grantEndedAfterExpiry`); and the rule keeping an ended grant's end, expiry and role as written
+ * ended (the contract's `createGrant`); the rule that a grant its holder answered ends only once it
+ * has expired (`grantEndedAfterExpiry`); the check that a grant ends no earlier than it was given
+ * (`grantEndedAfterGrant`); and the rule keeping an ended grant's end, expiry and role as written
  * (`grantEndKept`); and a grant's origin, and a decision's, one the store knows (`grantOriginKnown`,
  * `grantDecisionOriginKnown`). The two keys carry PostgreSQL's default
  * names.
@@ -541,6 +543,7 @@ export const POLICY_CONSTRAINTS: Readonly<{
 	grantEndKept: string;
 	grantDecisionOriginKnown: string;
 	grantEndedAfterExpiry: string;
+	grantEndedAfterGrant: string;
 	grantOriginKnown: string;
 	grantRequestDecidedByAnother: string;
 	grantRequestDecision: string;
@@ -561,6 +564,7 @@ export const POLICY_CONSTRAINTS: Readonly<{
 	grantEndKept: 'grants_end_kept',
 	grantDecisionOriginKnown: 'grant_decisions_origin_known',
 	grantEndedAfterExpiry: 'grants_ended_after_expiry',
+	grantEndedAfterGrant: 'grants_ended_after_grant',
 	grantOriginKnown: 'grants_origin_known',
 	grantRequestDecidedByAnother: 'grant_requests_decided_by_another',
 	grantRequestDecision: 'grant_requests_decision_known',

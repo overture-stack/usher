@@ -316,9 +316,9 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 			called('countedOwnersOf', question);
 			return world.countedOwners;
 		},
-		endExpiredGrant: async (terms, now) => {
-			called('endExpiredGrant', terms, now);
-			return true;
+		endReplaceableGrant: async (terms, now) => {
+			called('endReplaceableGrant', terms, now);
+			return undefined;
 		},
 		findOfferedCategory: async (scopedName, resourceId) => {
 			called('findOfferedCategory', scopedName, resourceId);
@@ -689,7 +689,7 @@ suite('creating a grant', () => {
 			'findOfferedCategory',
 			'findOrRecordPerson',
 			'findOrRecordPerson',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 		]);
 		const terms = {
@@ -699,7 +699,7 @@ suite('creating a grant', () => {
 			roleId: 'role-viewer',
 		};
 		assert.deepEqual(
-			stand.calls.filter(({ method }) => ['endExpiredGrant', 'insertGrant', 'readStanding'].includes(method)),
+			stand.calls.filter(({ method }) => ['endReplaceableGrant', 'insertGrant', 'readStanding'].includes(method)),
 			[
 				{
 					method: 'readStanding',
@@ -712,7 +712,7 @@ suite('creating a grant', () => {
 						},
 					],
 				},
-				{ method: 'endExpiredGrant', values: [terms, new Date(NOW)] },
+				{ method: 'endReplaceableGrant', values: [terms, new Date(NOW)] },
 				{
 					method: 'insertGrant',
 					values: [
@@ -2079,7 +2079,7 @@ suite('creating a self-grant', () => {
 			'readStanding',
 			'findOfferedCategory',
 			'findOrRecordPerson',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 			'appendDecision',
 			'countedOwnersOf',
@@ -2442,7 +2442,7 @@ suite('deciding a grant request', () => {
 			'readStanding',
 			'findOrRecordPerson',
 			'findRole',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 			'appendDecision',
 			'recordDecision',
@@ -2594,7 +2594,7 @@ suite('deciding a grant request', () => {
 			'countedOwnersOf',
 			'findOrRecordPerson',
 			'findRole',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 			'recordDecision',
 		]);

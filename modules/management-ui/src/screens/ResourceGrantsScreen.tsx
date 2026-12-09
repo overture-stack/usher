@@ -50,12 +50,13 @@ type Notice = { kind: 'done'; text: string } | { kind: 'failed'; text: string } 
 
 const EMPTY_FORM: GiveAccessFields = { category: '', email: '', role: '' };
 
-const REMOVABLE_STATES: ReadonlySet<GrantState> = new Set(['accepted', 'pending']);
+const REMOVABLE_STATES: ReadonlySet<GrantState> = new Set(['accepted', 'declined', 'expired', 'lapsed', 'pending']);
 
 const STATE_TEXT: Readonly<Record<GrantState, ScreenTextKey>> = {
 	accepted: 'stateAccepted',
 	declined: 'stateDeclined',
 	expired: 'stateExpired',
+	lapsed: 'stateLapsed',
 	pending: 'statePending',
 	revoked: 'stateRevoked',
 };

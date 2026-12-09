@@ -4059,6 +4059,16 @@ one is refused, since a retired resource's access is never widened. Confirming n
 that exposes records. Confirmers find waiting requests in a list, as with grant requests; notifying
 them belongs to Usher's notification mechanism.
 
+### A pending grant lapses after 14 days unaccepted
+
+Without it, a grant offered and never answered waits indefinitely, so a person can accept access long
+after whoever granted it had a reason to. Decided by the developer, 2026-12-08.
+
+A pending grant confers nothing until its holder accepts it. Fourteen days after it was created it
+lapses: it can no longer be accepted or changed, it no longer shows its holder the resource, and it
+does not stop a new grant to the same holder. An invitation keeps its 7 days. A grant recorded with
+its holder's acceptance, as the EGO import's grants are, is never pending.
+
 ### The two planes are the same four acts on different objects, which is why `curator` came back
 
 This defends nothing; it is vocabulary. Without a name for the data-plane write role, documents
