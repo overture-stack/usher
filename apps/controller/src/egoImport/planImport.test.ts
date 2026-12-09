@@ -25,7 +25,7 @@ const CONFIGURATION = {
 	policyPrefixes: ['WW-', 'WW-STUDY-'],
 } as const;
 
-const EMPTY_STORE: ImportStore = { definedFieldNames: [], resources: [], submitterGrants: [] };
+const EMPTY_STORE: ImportStore = { definedDetailNames: [], resources: [], submitterGrants: [] };
 
 // A Keycloak user approved in EGO, whose subject the directory holds under the same address.
 const keycloakUser = (name: string, overrides: Partial<EgoUser> = {}): EgoUser => ({
@@ -259,7 +259,7 @@ suite('planning an EGO import: studies', () => {
 		assert.deepEqual(plan.report.resourcesWithoutOwner, []);
 	});
 
-	test("registers a new study with the configured access level, its details' name and description, reporting every field value the instance does not define", () => {
+	test("registers a new study with the configured access level, its details' name and description, reporting every detail value the instance does not define", () => {
 		const plan = planImport(
 			inputOf({
 				policies: [policyOf('WW-STUDY-A1', []), policyOf('WW-STUDY-B2', [])],
@@ -267,7 +267,7 @@ suite('planning an EGO import: studies', () => {
 					{
 						description: 'Cardiac outcomes',
 						displayName: 'Cardiac',
-						fields: { organ: 'heart' },
+						details: { organ: 'heart' },
 						studyId: 'A1',
 					},
 				],
@@ -279,21 +279,21 @@ suite('planning an EGO import: studies', () => {
 				accessLevel: 'grant',
 				description: 'Cardiac outcomes',
 				externalId: 'A1',
-				fieldValues: {},
+				detailValues: {},
 				name: 'Cardiac',
 			},
-			{ accessLevel: 'grant', description: null, externalId: 'B2', fieldValues: {}, name: 'B2' },
+			{ accessLevel: 'grant', description: null, externalId: 'B2', detailValues: {}, name: 'B2' },
 		]);
-		assert.deepEqual(plan.report.studies[0]?.undefinedFields, [{ name: 'organ', value: 'heart' }]);
+		assert.deepEqual(plan.report.studies[0]?.undefinedDetails, [{ name: 'organ', value: 'heart' }]);
 		assert.deepEqual(plan.report.resourcesWithoutOwner, ['A1', 'B2']);
 	});
 
-	test('writes the values of the fields the instance defines, and never changes an existing resource', () => {
-		const details = [{ displayName: 'Renamed', fields: { organ: 'heart', site: 'Toronto' }, studyId: 'A1' }];
+	test('writes the values of the details the instance defines, and never changes an existing resource', () => {
+		const details = [{ displayName: 'Renamed', details: { organ: 'heart', site: 'Toronto' }, studyId: 'A1' }];
 		const fresh = planImport(
 			inputOf({
 				policies: [policyOf('WW-STUDY-A1', [])],
-				store: { ...EMPTY_STORE, definedFieldNames: ['site'] },
+				store: { ...EMPTY_STORE, definedDetailNames: ['site'] },
 				studyDetails: details,
 			}),
 		);
@@ -302,15 +302,15 @@ suite('planning an EGO import: studies', () => {
 				policies: [policyOf('WW-STUDY-A1', [])],
 				store: {
 					...EMPTY_STORE,
-					definedFieldNames: ['site'],
+					definedDetailNames: ['site'],
 					resources: [{ externalId: 'A1', retired: false }],
 				},
 				studyDetails: details,
 			}),
 		);
 
-		assert.deepEqual(fresh.writes.resources[0]?.fieldValues, { site: 'Toronto' });
-		assert.deepEqual(fresh.report.studies[0]?.undefinedFields, [{ name: 'organ', value: 'heart' }]);
+		assert.deepEqual(fresh.writes.resources[0]?.detailValues, { site: 'Toronto' });
+		assert.deepEqual(fresh.report.studies[0]?.undefinedDetails, [{ name: 'organ', value: 'heart' }]);
 		assert.deepEqual(existing.writes.resources, []);
 	});
 

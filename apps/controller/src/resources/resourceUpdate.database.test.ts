@@ -71,7 +71,7 @@ const NEW_DESCRIPTION = 'Échantillons « bruts », "cinq" stations d\'épuratio
 
 const NEW_DISPLAY_NAME = 'Surveillance des eaux usées, Québec';
 
-const NEW_FIELD_VALUE = 'Riverside "Example" Collective, Montréal';
+const NEW_DETAIL_VALUE = 'Riverside "Example" Collective, Montréal';
 
 // The events of a change to a resource's details, each with its severity and data.
 const detailsEvents = async (
@@ -121,7 +121,7 @@ const callerOf = (harness: Parameters<typeof personCaller>[0], person: Person): 
 	personCaller(harness, person);
 
 suite("updating a resource's details", () => {
-	test("lets an administrator update a resource's display name, description and a field value, answering the resource as a read shows it", async () => {
+	test("lets an administrator update a resource's display name, description and a detail value, answering the resource as a read shows it", async () => {
 		await withHarness(harnessOptions, async (harness) => {
 			const administrator = await administratorCaller(harness);
 			const before = await readResourceView(administrator, RESOURCES.a1);
@@ -132,7 +132,7 @@ suite("updating a resource's details", () => {
 			const answer = await updateResource(administrator, RESOURCES.a1, {
 				description: NEW_DESCRIPTION,
 				displayName: NEW_DISPLAY_NAME,
-				fields: { [ORGANIZATION]: NEW_FIELD_VALUE },
+				details: { [ORGANIZATION]: NEW_DETAIL_VALUE },
 			});
 			const read = await readResource(administrator, RESOURCES.a1);
 			const after = await readResourceView(administrator, RESOURCES.a1);
@@ -144,25 +144,25 @@ suite("updating a resource's details", () => {
 			assert.equal(before.displayName, STUDY_A1.displayName);
 			assert.equal(after.displayName, NEW_DISPLAY_NAME);
 			assert.equal(after.description, NEW_DESCRIPTION);
-			assert.equal(after.fields[ORGANIZATION], NEW_FIELD_VALUE);
-			assert.equal(after.fields[FUNDER], STUDY_A1.funder);
+			assert.equal(after.details[ORGANIZATION], NEW_DETAIL_VALUE);
+			assert.equal(after.details[FUNDER], STUDY_A1.funder);
 			assert.ok(instantOf(after.updatedAt, 'updatedAt') > seededAt);
 			assert.equal(after.registrantSubject, before.registrantSubject);
 			assert.equal(after.registeredAt, before.registeredAt);
 		});
 	});
 
-	test('leaves each member the update does not name as it was, and clears a description and a field value sent as null', async () => {
+	test('leaves each member the update does not name as it was, and clears a description and a detail value sent as null', async () => {
 		await withHarness(harnessOptions, async (harness) => {
 			const administrator = await administratorCaller(harness);
 
 			assertSucceeded(
-				await updateResource(administrator, RESOURCES.a1, { fields: { [ORGANIZATION]: NEW_FIELD_VALUE } }),
+				await updateResource(administrator, RESOURCES.a1, { details: { [ORGANIZATION]: NEW_DETAIL_VALUE } }),
 				'updating the organization alone',
 			);
 			const organizationOnly = await readResourceView(administrator, RESOURCES.a1);
 			assertSucceeded(
-				await updateResource(administrator, RESOURCES.a1, { description: null, fields: { [FUNDER]: null } }),
+				await updateResource(administrator, RESOURCES.a1, { description: null, details: { [FUNDER]: null } }),
 				'clearing the description and the funder',
 			);
 			const cleared = await readResourceView(administrator, RESOURCES.a1);
@@ -170,12 +170,12 @@ suite("updating a resource's details", () => {
 			assert.equal(organizationOnly.description, STUDY_A1.description);
 			assert.equal(organizationOnly.displayName, STUDY_A1.displayName);
 			assert.equal(organizationOnly.accessLevel, 'grant');
-			assert.equal(organizationOnly.fields[FUNDER], STUDY_A1.funder);
-			assert.equal(organizationOnly.fields[ORGANIZATION], NEW_FIELD_VALUE);
+			assert.equal(organizationOnly.details[FUNDER], STUDY_A1.funder);
+			assert.equal(organizationOnly.details[ORGANIZATION], NEW_DETAIL_VALUE);
 			assert.equal(cleared.description, null);
 			assert.equal(cleared.displayName, STUDY_A1.displayName);
 			assert.equal(cleared.accessLevel, 'grant');
-			assert.deepEqual(cleared.fields, { [ORGANIZATION]: NEW_FIELD_VALUE });
+			assert.deepEqual(cleared.details, { [ORGANIZATION]: NEW_DETAIL_VALUE });
 		});
 	});
 
@@ -244,7 +244,7 @@ suite("updating a resource's details", () => {
 			assertSucceeded(
 				await updateResource(administrator, RESOURCES.a1, {
 					description: NEW_DESCRIPTION,
-					fields: { [ORGANIZATION]: NEW_FIELD_VALUE },
+					details: { [ORGANIZATION]: NEW_DETAIL_VALUE },
 				}),
 				'a change of details',
 			);
@@ -306,7 +306,7 @@ suite("updating a resource's details", () => {
 				await updateResource(administrator, RESOURCES.a1, {
 					description: NEW_DESCRIPTION,
 					displayName: NEW_DISPLAY_NAME,
-					fields: { [FUNDER]: null, [ORGANIZATION]: NEW_FIELD_VALUE },
+					details: { [FUNDER]: null, [ORGANIZATION]: NEW_DETAIL_VALUE },
 				}),
 				'a change of details',
 			);
@@ -315,7 +315,7 @@ suite("updating a resource's details", () => {
 			assert.equal(events.length, 1);
 			assert.equal(events[0]?.severity, 'info');
 			assert.deepEqual(events[0] === undefined ? undefined : changeOf(events[0]), {
-				changed: ['description', 'displayName', `fields.${FUNDER}`, `fields.${ORGANIZATION}`],
+				changed: ['description', `details.${FUNDER}`, `details.${ORGANIZATION}`, 'displayName'],
 				resourceId: RESOURCES.a1,
 				result: 'succeeded',
 			});
@@ -331,7 +331,7 @@ suite("updating a resource's details", () => {
 					accessLevel: 'grant',
 					description: NEW_DESCRIPTION,
 					displayName: NEW_DISPLAY_NAME,
-					fields: { [ORGANIZATION]: NEW_FIELD_VALUE },
+					details: { [ORGANIZATION]: NEW_DETAIL_VALUE },
 				}),
 				'a change of the access level and of details',
 			);
@@ -344,11 +344,11 @@ suite("updating a resource's details", () => {
 			assert.deepEqual(event === undefined ? undefined : changeOf(event), {
 				accessLevelAfter: 'grant',
 				accessLevelBefore: 'registered',
-				changed: ['accessLevel', 'description', 'displayName', `fields.${ORGANIZATION}`],
+				changed: ['accessLevel', 'description', `details.${ORGANIZATION}`, 'displayName'],
 				resourceId: RESOURCES.r1,
 				result: 'succeeded',
 			});
-			[NEW_DESCRIPTION, NEW_DISPLAY_NAME, NEW_FIELD_VALUE].forEach((value) => {
+			[NEW_DESCRIPTION, NEW_DISPLAY_NAME, NEW_DETAIL_VALUE].forEach((value) => {
 				assert.ok(!serialized.includes(value), `the event holds ${value}`);
 			});
 		});
@@ -368,18 +368,18 @@ suite("updating a resource's details", () => {
 					accessLevel: 'grant',
 					description: STUDY_A1.description,
 					displayName: STUDY_A1.displayName,
-					fields: { [FUNDER]: STUDY_A1.funder, [ORGANIZATION]: STUDY_A1.organization },
+					details: { [FUNDER]: STUDY_A1.funder, [ORGANIZATION]: STUDY_A1.organization },
 				},
 			];
 
 			const answers = await inTurn(patches, (patch) => updateResource(administrator, RESOURCES.a1, patch));
-			const clearing = await updateResource(administrator, RESOURCES.o1, { fields: { [FUNDER]: null } });
+			const clearing = await updateResource(administrator, RESOURCES.o1, { details: { [FUNDER]: null } });
 
 			answers.forEach((answer, index) => {
 				assertSucceeded(answer, `patch ${index}`);
 				assert.equal(answer.status, 200);
 			});
-			assertSucceeded(clearing, 'clearing a field the resource holds no value for');
+			assertSucceeded(clearing, 'clearing a detail the resource holds no value for');
 			assert.equal(clearing.status, 200);
 			assert.deepEqual(await policySnapshot(migration), snapshot);
 			assert.deepEqual(await noticesAfter(migration, start), []);
@@ -553,21 +553,21 @@ suite("updating a resource's details", () => {
 		});
 	});
 
-	test('refuses a field the store does not define 422 unknownResourceField, changing nothing of what else the update names', async () => {
+	test('refuses a detail the store does not define 422 unknownResourceDetail, changing nothing of what else the update names', async () => {
 		await withHarness(harnessOptions, async (harness) => {
 			const administrator = await administratorCaller(harness);
 			const before = await policySnapshot(harness.clients.migration);
 
 			const refused = await inTurn(
 				[
-					{ fields: { programme: NEW_FIELD_VALUE } },
-					{ description: NEW_DESCRIPTION, fields: { [ORGANIZATION]: NEW_FIELD_VALUE, programme: null } },
+					{ details: { programme: NEW_DETAIL_VALUE } },
+					{ description: NEW_DESCRIPTION, details: { [ORGANIZATION]: NEW_DETAIL_VALUE, programme: null } },
 				] satisfies readonly ResourceUpdate[],
 				(update) => updateResource(administrator, RESOURCES.a1, update),
 			);
 
 			refused.forEach((answer, index) =>
-				assertRuleBroken(answer, `update ${index}`, PROBLEMS.unknownResourceField.code),
+				assertRuleBroken(answer, `update ${index}`, PROBLEMS.unknownResourceDetail.code),
 			);
 			assert.deepEqual(await policySnapshot(harness.clients.migration), before);
 			assert.deepEqual(
@@ -576,7 +576,7 @@ suite("updating a resource's details", () => {
 					data['reason'],
 					data['resourceId'],
 				]),
-				refused.map(() => ['warning', 'unknownResourceField', RESOURCES.a1]),
+				refused.map(() => ['warning', 'unknownResourceDetail', RESOURCES.a1]),
 			);
 		});
 	});
@@ -862,7 +862,7 @@ suite("asking to widen a resource's access", () => {
 		});
 	});
 
-	test('refuses a widening sent with another change 422 wideningNotAlone, writing nothing and recording resource.detailsUpdate at warning, whether the other change is a description, a field value or the other member narrowing', async () => {
+	test('refuses a widening sent with another change 422 wideningNotAlone, writing nothing and recording resource.detailsUpdate at warning, whether the other change is a description, a detail value or the other member narrowing', async () => {
 		await withHarness(harnessOptions, async (harness) => {
 			const { migration } = harness.clients;
 			const administrator = await administratorCaller(harness);
@@ -873,7 +873,7 @@ suite("asking to widen a resource's access", () => {
 			// Each widens the access level or turns the curators' reach on, and changes another member too.
 			const updates: readonly (readonly [string, ResourceUpdate])[] = [
 				[RESOURCES.a1, { accessLevel: 'open', description: NEW_DESCRIPTION }],
-				[RESOURCES.a1, { accessLevel: 'open', fields: { [ORGANIZATION]: NEW_FIELD_VALUE } }],
+				[RESOURCES.a1, { accessLevel: 'open', details: { [ORGANIZATION]: NEW_DETAIL_VALUE } }],
 				[RESOURCES.r1, { accessLevel: 'open', curatorsReachStagedRecords: false }],
 				[RESOURCES.o1, { accessLevel: 'registered', curatorsReachStagedRecords: true }],
 			];

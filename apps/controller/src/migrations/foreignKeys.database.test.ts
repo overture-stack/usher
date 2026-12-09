@@ -66,8 +66,8 @@ const {
 	notificationOutbox,
 	principalRevocations,
 	resourceCategories,
-	resourceFieldValues,
-	resourceFields,
+	resourceDetailValues,
+	resourceDetails,
 	resources,
 	rolePermissions,
 	roles,
@@ -80,7 +80,7 @@ const REFUSED_BY_ITS_KEY = 'refused by its key';
 
 const WITH_GROUP_AND_FIELD: PolicyFixture = {
 	...BASE_FIXTURE,
-	fields: { organization: { description: 'Who holds the data' } },
+	details: { organization: { description: 'Who holds the data' } },
 	groups: { readers: { members: ['ana'], resource: 'STUDY-A1' } },
 };
 
@@ -261,14 +261,14 @@ const DESIGNED_FOREIGN_KEYS: readonly {
 		table: resourceCategories,
 	},
 	{
-		columns: [resourceFieldValues.columns.fieldId],
-		referenced: resourceFields,
-		table: resourceFieldValues,
+		columns: [resourceDetailValues.columns.detailId],
+		referenced: resourceDetails,
+		table: resourceDetailValues,
 	},
 	{
-		columns: [resourceFieldValues.columns.resourceId],
+		columns: [resourceDetailValues.columns.resourceId],
 		referenced: resources,
-		table: resourceFieldValues,
+		table: resourceDetailValues,
 	},
 	{
 		columns: [resources.columns.registeredBy],
@@ -357,7 +357,7 @@ suite('foreign keys', () => {
 		const viewer = seededId(seeded.roles, 'viewer');
 		const anaViews = seededId(seeded.grants, 'anaViews');
 		const readers = seededId(seeded.groups, 'readers');
-		const organization = seededId(seeded.fields, 'organization');
+		const organization = seededId(seeded.details, 'organization');
 		const recordView = await capabilityId(owner, 'record.view');
 		const cyGrant = (parts: Partial<Parameters<typeof grantRow>[0]>): Row =>
 			grantRow({
@@ -695,23 +695,23 @@ suite('foreign keys', () => {
 			},
 			{
 				held: organization,
-				label: "a value's field",
+				label: "a value's detail",
 				row: (id) => ({
-					[resourceFieldValues.columns.fieldId]: id,
-					[resourceFieldValues.columns.resourceId]: studyA1,
-					[resourceFieldValues.columns.value]: 'Institut Exemple du Sud',
+					[resourceDetailValues.columns.detailId]: id,
+					[resourceDetailValues.columns.resourceId]: studyA1,
+					[resourceDetailValues.columns.value]: 'Institut Exemple du Sud',
 				}),
-				table: resourceFieldValues,
+				table: resourceDetailValues,
 			},
 			{
 				held: studyA1,
 				label: "a value's resource",
 				row: (id) => ({
-					[resourceFieldValues.columns.fieldId]: organization,
-					[resourceFieldValues.columns.resourceId]: id,
-					[resourceFieldValues.columns.value]: 'Institut Exemple du Sud',
+					[resourceDetailValues.columns.detailId]: organization,
+					[resourceDetailValues.columns.resourceId]: id,
+					[resourceDetailValues.columns.value]: 'Institut Exemple du Sud',
 				}),
-				table: resourceFieldValues,
+				table: resourceDetailValues,
 			},
 			{
 				held: steward,

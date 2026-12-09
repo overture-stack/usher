@@ -17,18 +17,18 @@ import {
 } from '../../testing/fixtures/database.js';
 import { type PolicyFixture, POLICY_TABLES, qualified, seededId } from '../../testing/harness/policy.js';
 
-const { resourceFieldValues, resourceFields } = POLICY_TABLES;
+const { resourceDetailValues, resourceDetails } = POLICY_TABLES;
 
 const ORGANIZATION = 'Société Exemple du Nord';
 
 const WITH_AN_ORGANIZATION: PolicyFixture = {
 	...BASE_FIXTURE,
-	fields: { organization: { description: 'Who holds the data' } },
+	details: { organization: { description: 'Who holds the data' } },
 	resources: {
 		...BASE_FIXTURE.resources,
 		'STUDY-A1': {
 			baseTier: 'grant',
-			fieldValues: { organization: ORGANIZATION },
+			detailValues: { organization: ORGANIZATION },
 			name: 'Cardiac Outcomes',
 			offers: ['controlled', 'unmarked'],
 		},
@@ -38,20 +38,20 @@ const WITH_AN_ORGANIZATION: PolicyFixture = {
 const valuesOf = (client: pg.ClientBase, resourceId: string): Promise<readonly { value: string }[]> =>
 	selectRows<{ value: string }>(
 		client,
-		`SELECT ${resourceFieldValues.columns.value} AS value FROM ${qualified(resourceFieldValues)} WHERE ${resourceFieldValues.columns.resourceId} = $1`,
+		`SELECT ${resourceDetailValues.columns.value} AS value FROM ${qualified(resourceDetailValues)} WHERE ${resourceDetailValues.columns.resourceId} = $1`,
 		[resourceId],
 	);
 
 suite('resource details', () => {
-	test("holds a resource's details only under the fields the instance defines", async (context) => {
+	test("holds a resource's details only under the details the instance defines", async (context) => {
 		const { owner, seeded } = await openSeededDatabase(context, WITH_AN_ORGANIZATION);
 		const studyB2 = seededId(seeded.resources, 'STUDY-B2');
 
 		await assert.rejects(
-			committedInsert(owner, resourceFieldValues, {
-				[resourceFieldValues.columns.fieldId]: unheldId(),
-				[resourceFieldValues.columns.resourceId]: studyB2,
-				[resourceFieldValues.columns.value]: 'Institut Exemple du Sud',
+			committedInsert(owner, resourceDetailValues, {
+				[resourceDetailValues.columns.detailId]: unheldId(),
+				[resourceDetailValues.columns.resourceId]: studyB2,
+				[resourceDetailValues.columns.value]: 'Institut Exemple du Sud',
 			}),
 			violation(INTEGRITY.foreignKey),
 		);
@@ -59,13 +59,13 @@ suite('resource details', () => {
 		assert.deepEqual(await valuesOf(owner, studyB2), []);
 	});
 
-	test('defines each field once across the instance', async (context) => {
+	test('defines each detail once across the instance', async (context) => {
 		const { owner } = await openSeededDatabase(context, WITH_AN_ORGANIZATION);
 
 		await assert.rejects(
-			committedInsert(owner, resourceFields, {
-				[resourceFields.columns.description]: 'The organization, again',
-				[resourceFields.columns.name]: 'organization',
+			committedInsert(owner, resourceDetails, {
+				[resourceDetails.columns.description]: 'The organization, again',
+				[resourceDetails.columns.name]: 'organization',
 			}),
 			violation(INTEGRITY.unique),
 		);
@@ -73,35 +73,37 @@ suite('resource details', () => {
 		assert.deepEqual(
 			await selectRows(
 				owner,
-				`SELECT ${resourceFields.columns.description} AS description FROM ${qualified(resourceFields)} WHERE ${resourceFields.columns.name} = 'organization'`,
+				`SELECT ${resourceDetails.columns.description} AS description FROM ${qualified(resourceDetails)} WHERE ${resourceDetails.columns.name} = 'organization'`,
 			),
 			[{ description: 'Who holds the data' }],
 		);
 	});
 
-	test('keeps a field definition while a resource holds a value for it', async (context) => {
+	test('keeps a detail definition while a resource holds a value for it', async (context) => {
 		const { owner, seeded } = await openSeededDatabase(context, WITH_AN_ORGANIZATION);
-		const organization = seededId(seeded.fields, 'organization');
+		const organization = seededId(seeded.details, 'organization');
 
 		await assert.rejects(
-			committedQuery(owner, `DELETE FROM ${qualified(resourceFields)} WHERE ${resourceFields.columns.id} = $1`, [
-				organization,
-			]),
+			committedQuery(
+				owner,
+				`DELETE FROM ${qualified(resourceDetails)} WHERE ${resourceDetails.columns.id} = $1`,
+				[organization],
+			),
 			isRestrictedDelete,
 		);
 
 		assert.deepEqual(await valuesOf(owner, seededId(seeded.resources, 'STUDY-A1')), [{ value: ORGANIZATION }]);
 	});
 
-	test('holds one value per resource and field', async (context) => {
+	test('holds one value per resource and detail', async (context) => {
 		const { owner, seeded } = await openSeededDatabase(context, WITH_AN_ORGANIZATION);
 		const studyA1 = seededId(seeded.resources, 'STUDY-A1');
 
 		await assert.rejects(
-			committedInsert(owner, resourceFieldValues, {
-				[resourceFieldValues.columns.fieldId]: seededId(seeded.fields, 'organization'),
-				[resourceFieldValues.columns.resourceId]: studyA1,
-				[resourceFieldValues.columns.value]: 'Institut Exemple du Sud',
+			committedInsert(owner, resourceDetailValues, {
+				[resourceDetailValues.columns.detailId]: seededId(seeded.details, 'organization'),
+				[resourceDetailValues.columns.resourceId]: studyA1,
+				[resourceDetailValues.columns.value]: 'Institut Exemple du Sud',
 			}),
 			violation(INTEGRITY.unique),
 		);
@@ -115,22 +117,22 @@ suite('resource details', () => {
 
 		const { changeRecords: written } = await committedChange(owner, () =>
 			owner.query(
-				`UPDATE ${qualified(resourceFieldValues)} SET ${resourceFieldValues.columns.value} = $1 WHERE ${resourceFieldValues.columns.resourceId} = $2 AND ${resourceFieldValues.columns.fieldId} = $3`,
-				[revised, seededId(seeded.resources, 'STUDY-A1'), seededId(seeded.fields, 'organization')],
+				`UPDATE ${qualified(resourceDetailValues)} SET ${resourceDetailValues.columns.value} = $1 WHERE ${resourceDetailValues.columns.resourceId} = $2 AND ${resourceDetailValues.columns.detailId} = $3`,
+				[revised, seededId(seeded.resources, 'STUDY-A1'), seededId(seeded.details, 'organization')],
 			),
 		);
 
 		assert.deepEqual(
 			written.map(({ newRow, oldRow, tableName }) => ({
-				after: newRow?.[resourceFieldValues.columns.value],
-				before: oldRow?.[resourceFieldValues.columns.value],
+				after: newRow?.[resourceDetailValues.columns.value],
+				before: oldRow?.[resourceDetailValues.columns.value],
 				tableName,
 			})),
 			[
 				{
 					after: revised,
 					before: ORGANIZATION,
-					tableName: resourceFieldValues.name,
+					tableName: resourceDetailValues.name,
 				},
 			],
 		);

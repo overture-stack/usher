@@ -159,7 +159,7 @@ export const issuanceFixture = ({
 	applications = {},
 	categories = {},
 	decisions = [],
-	fields = {},
+	details = {},
 	grants = {},
 	groups = {},
 	invitations = [],
@@ -181,7 +181,7 @@ export const issuanceFixture = ({
 		})),
 		...decisions,
 	],
-	fields,
+	details,
 	grants: {
 		...Object.fromEntries(
 			OWNED_BY_DANA.map((externalId) => [

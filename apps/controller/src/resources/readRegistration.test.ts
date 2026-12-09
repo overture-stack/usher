@@ -30,7 +30,7 @@ suite("reading a resource's registration", () => {
 				applications: ['b', 'a'],
 				description: 'Café survey',
 				displayName: 'Étude',
-				fields: {},
+				details: {},
 				owners: [],
 			}),
 		);
@@ -45,6 +45,7 @@ suite("reading a resource's registration", () => {
 					description: 'Cafe\u0301 survey',
 					displayName: 'E\u0301tude',
 					externalId: 'STUDY-A1',
+					details: {},
 					owners: [],
 				},
 				kind: 'read',
@@ -52,7 +53,7 @@ suite("reading a resource's registration", () => {
 		);
 	});
 
-	test('reads a registration leaving out description, applications, fields and owners as having none of each', () => {
+	test('reads a registration leaving out description, applications, details and owners as having none of each', () => {
 		assert.deepEqual(read(REGISTRATION), {
 			input: {
 				accessLevel: 'registered',
@@ -61,6 +62,7 @@ suite("reading a resource's registration", () => {
 				description: null,
 				displayName: 'Synthetic study',
 				externalId: 'STUDY-A1',
+				details: {},
 				owners: [],
 			},
 			kind: 'read',
@@ -111,8 +113,8 @@ suite("reading a resource's registration", () => {
 			{ ...REGISTRATION, displayName: ['Synthetic study'] },
 			{ ...REGISTRATION, applications: 'arranger' },
 			{ ...REGISTRATION, applications: [1] },
-			{ ...REGISTRATION, fields: [] },
-			{ ...REGISTRATION, fields: { organization: null } },
+			{ ...REGISTRATION, details: [] },
+			{ ...REGISTRATION, details: { organization: null } },
 			{ ...REGISTRATION, owners: {} },
 			{ ...REGISTRATION, owners: ['ana@example.org'] },
 		];
@@ -135,7 +137,7 @@ suite("reading a resource's registration", () => {
 		assert.deepEqual(
 			readings.map((reading) => (reading.kind === 'refused' ? reading.problem.detail : undefined)),
 			[
-				'The body holds a member this operation does not take: it takes accessLevel, applications, curatorsReachStagedRecords, description, displayName, externalId, fields and owners alone.',
+				'The body holds a member this operation does not take: it takes accessLevel, applications, curatorsReachStagedRecords, description, details, displayName, externalId and owners alone.',
 				'The body lacks the member displayName.',
 				'The body holds accessLevel as something other than a string.',
 			],
@@ -227,13 +229,49 @@ suite("reading a resource's registration", () => {
 		assert.equal(spaced.kind === 'read' ? spaced.input.displayName : undefined, '  Synthetic study ');
 	});
 
-	test('refuses any value for a resource field 422 unknownResourceField', () => {
+	test('reads the values it gives for resource details, by detail name, each exactly as sent, an empty string among them', () => {
 		const reading = read({
 			...REGISTRATION,
-			fields: { organization: 'Lakeshore Example Institute' },
+			details: { funder: '', organization: 'Lakeshore Example Institute' },
 		});
 
-		assert.deepEqual([statusOf(reading), codeOf(reading)], [422, 'unknownResourceField']);
+		assert.deepEqual(reading.kind === 'read' ? reading.input.details : reading, {
+			funder: '',
+			organization: 'Lakeshore Example Institute',
+		});
+	});
+
+	test('reads a detail named `__proto__` as a detail of its own, leaving the prototype of the details as it was', () => {
+		const reading = read({
+			...REGISTRATION,
+			details: JSON.parse('{"__proto__": "polluted", "funder": "x"}') as object,
+		});
+
+		assert.ok(reading.kind === 'read');
+		assert.deepEqual(Object.keys(reading.input.details), ['__proto__', 'funder']);
+		assert.equal(Object.getPrototypeOf(reading.input.details), Object.prototype);
+		assert.equal(Reflect.get(reading.input.details, '__proto__'), 'polluted');
+	});
+
+	test('refuses a detail value that is not a string 400 unreadableBody, null included, naming the rule', () => {
+		const bodies = [null, 1, true, ['x'], {}].map((value) => ({ ...REGISTRATION, details: { funder: value } }));
+
+		const readings = bodies.map((body) => read(body));
+
+		assert.deepEqual(
+			readings.map((reading) => [statusOf(reading), codeOf(reading)]),
+			bodies.map(() => [400, 'unreadableBody']),
+		);
+		assert.equal(
+			readings[0]?.kind === 'refused' ? readings[0].problem.detail : undefined,
+			'The body holds details as something other than an object of strings.',
+		);
+	});
+
+	test('leaves whether each detail is one the instance defines to the store, as an update does, so a name of any form is read', () => {
+		const reading = read({ ...REGISTRATION, details: { 'not a plain name': 'x' } });
+
+		assert.deepEqual(reading.kind === 'read' ? reading.input.details : reading, { 'not a plain name': 'x' });
 	});
 
 	test('reads its owners in the order named, each one person by subject or by address, as given', () => {

@@ -136,7 +136,7 @@ export interface ResourceLifecycleOperations {
  *
  * Deleting a registration (`deleteResource`) is refused 422 `registrationHasHistory` when the resource
  * is retired, or a grant, an invitation, a grant request or a group ever named it. Otherwise it
- * removes the resource from every application's served set, deletes its category links, its field
+ * removes the resource from every application's served set, deletes its category links, its detail
  * values, its widening requests, its own categories and its row, records `resource.deletion` and an
  * `application.servedResourcesChange` for each application that served it, and answers 204.
  *

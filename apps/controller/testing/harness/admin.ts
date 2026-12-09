@@ -118,8 +118,8 @@ export interface ResourceRegistration {
 	displayName: string;
 	externalId: string;
 
-	/** Values of the instance's resource fields, by field name. */
-	fields?: Readonly<Record<string, string>>;
+	/** Values of the instance's resource details, by detail name. */
+	details?: Readonly<Record<string, string>>;
 
 	/** Its first owners, written as owner grants in the registration's transaction. */
 	owners?: readonly Holder[];
@@ -142,8 +142,8 @@ export interface ResourceUpdate {
 	description?: string | null;
 	displayName?: string;
 
-	/** Field values set, or cleared with `null`, by field name. */
-	fields?: Readonly<Record<string, string | null>>;
+	/** Detail values set, or cleared with `null`, by detail name. */
+	details?: Readonly<Record<string, string | null>>;
 }
 
 /** What registering a global category sends. */
@@ -159,8 +159,8 @@ export interface CategoryUpdate {
 	description?: string | null;
 }
 
-/** What defining a resource field sends. */
-export interface ResourceFieldDefinition {
+/** What defining a resource detail sends. */
+export interface ResourceDetailDefinition {
 	description?: string;
 	name: string;
 }
@@ -306,7 +306,7 @@ const PATHS = {
 	resourceAction: (externalId: string, action: string): string => `admin/resources/${segment(externalId)}/${action}`,
 	resourceApplication: (externalId: string, application: string): string =>
 		`admin/resources/${segment(externalId)}/applications/${segment(application)}`,
-	resourceFields: 'admin/resource-fields',
+	resourceDetails: 'admin/resource-details',
 	resources: 'admin/resources',
 	settings: 'admin/settings',
 	grantRules: 'admin/settings/grant-rules',
@@ -355,7 +355,7 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/people/grants', ['POST']),
 	...routes('/admin/people/revocations', ['POST']),
 	...routes('/admin/people/revocations/lifts', ['POST']),
-	...routes('/admin/resource-fields', ['GET', 'POST']),
+	...routes('/admin/resource-details', ['GET', 'POST']),
 	...routes('/admin/resources', ['GET', 'POST']),
 	...routes('/admin/resources/{externalId}', ['DELETE', 'GET', 'PATCH']),
 	...routes('/admin/resources/{externalId}/applications/{applicationId}', ['DELETE', 'PUT']),
@@ -648,7 +648,7 @@ export const readResource = (
 ): Promise<AdminResponse> => send(caller, { method: 'GET', path: PATHS.resource(externalId) }, overrides);
 
 /**
- * Updates a resource's details, access level and field values: `PATCH /admin/resources/{externalId}`
+ * Updates a resource's details, access level and detail values: `PATCH /admin/resources/{externalId}`
  * as a JSON Merge Patch.
  *
  * @param caller the Controller and the caller's token.
@@ -858,29 +858,29 @@ export const listCategories = (caller: AdminCaller, overrides?: AdminOverrides):
 	send(caller, { method: 'GET', path: PATHS.categories }, overrides);
 
 /**
- * Defines a resource field, instance-wide (the contract's `defineResourceField`):
- * `POST /admin/resource-fields`. A resource's values are set and cleared through
- * {@link updateResource}.
+ * Defines a resource detail, instance-wide (the contract's `defineResourceDetail`):
+ * `POST /admin/resource-details`. A resource's values are given at registration, and set and
+ * cleared through {@link updateResource}.
  *
  * @param caller the Controller and the caller's token.
- * @param definition the field.
+ * @param definition the detail.
  * @param overrides departures from the request.
  */
-export const defineResourceField = (
+export const defineResourceDetail = (
 	caller: AdminCaller,
-	definition: ResourceFieldDefinition,
+	definition: ResourceDetailDefinition,
 	overrides?: AdminOverrides,
 ): Promise<AdminResponse> =>
-	send(caller, { json: { ...definition }, method: 'POST', path: PATHS.resourceFields }, overrides);
+	send(caller, { json: { ...definition }, method: 'POST', path: PATHS.resourceDetails }, overrides);
 
 /**
- * Lists the resource fields: `GET /admin/resource-fields`.
+ * Lists the resource details: `GET /admin/resource-details`.
  *
  * @param caller the Controller and the caller's token.
  * @param overrides departures from the request.
  */
-export const listResourceFields = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
-	send(caller, { method: 'GET', path: PATHS.resourceFields }, overrides);
+export const listResourceDetails = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.resourceDetails }, overrides);
 
 /**
  * Creates a grant, its holder by subject or by address (the contract's `createGrant`):
@@ -1727,8 +1727,11 @@ const problem = <Code extends string, Status extends number>(
  *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`;
  *   `memberNotSettable`, a resource update naming a member it does not take, `externalId` among
  *   them; `displayNameBlank`, `displayNameTooLong`, `descriptionTooLong` and `unknownAccessLevel`,
- *   a registration's or an update's details breaking a rule; `unknownResourceField`, a field value
- *   for a field the instance does not define. Other 422s carry no code the rulings name.
+ *   a registration's or an update's details breaking a rule; `unknownResourceDetail`, a detail value
+ *   for a detail the instance does not define, in a registration or an update;
+ *   `resourceDetailNameCharacters` and `resourceDetailNameLength`, a resource detail's name breaking
+ *   its form, which is the contract's `ResourceDetailDefinition`. Other 422s carry no code the
+ *   rulings name.
  * - 503: `directoryNotConfigured`, an address operation on an instance with no directory, with no
  *   `Retry-After`; `directoryUnavailable`, an address operation the directory cannot answer;
  *   `storeUnavailable`, an operation that would write on a Controller whose
@@ -1786,6 +1789,8 @@ export const PROBLEMS = Object.freeze({
 	requestDecided: problem('requestDecided', 409),
 	requestLapsed: problem('requestLapsed', 409),
 	requestNotFound: problem('requestNotFound', 404),
+	resourceDetailNameCharacters: problem('resourceDetailNameCharacters', 422),
+	resourceDetailNameLength: problem('resourceDetailNameLength', 422),
 	resourceNeedsAnOwner: problem('resourceNeedsAnOwner', 409),
 	resourceNotFound: problem('resourceNotFound', 404),
 	selfGrantExpiryRequired: problem('selfGrantExpiryRequired', 422),
@@ -1796,7 +1801,7 @@ export const PROBLEMS = Object.freeze({
 	unknownAccessLevel: problem('unknownAccessLevel', 422),
 	unknownApplication: problem('unknownApplication', 422),
 	unknownDecision: problem('unknownDecision', 422),
-	unknownResourceField: problem('unknownResourceField', 422),
+	unknownResourceDetail: problem('unknownResourceDetail', 422),
 	unsupportedMediaType: problem('unsupportedMediaType', 415),
 	ownWideningRequest: problem('ownWideningRequest', 403),
 	stepUpRequired: problem('stepUpRequired', 401),
@@ -2050,7 +2055,7 @@ export interface GrantView {
 /**
  * A resource as a registration's answer, a read's and a listing's entry show it, each member as the
  * answer holds it: the registration's members (`externalId`, `displayName`, `description`,
- * `accessLevel`, `applications` by id, `curatorsReachStagedRecords`, `fields` as values by field name), `categories` (the
+ * `accessLevel`, `applications` by id, `curatorsReachStagedRecords`, `details` as values by detail name), `categories` (the
  * resource's own, scoped), `registeredAt` and `updatedAt` (instants), `registeredBy`
  * (`{ subject }`), `suppressed`, `retired` (`true` for a retired resource, listed only to an
  * administrator asking, the contract's `listResources`), `grants` (its grants, holders included)
@@ -2076,7 +2081,7 @@ export interface ResourceView {
 	externalId: unknown;
 
 	/** `{}` when the member is no object; a cleared value is absent. */
-	fields: Readonly<Record<string, unknown>>;
+	details: Readonly<Record<string, unknown>>;
 
 	grants: readonly GrantView[] | undefined;
 	grantSummary: unknown;
@@ -2143,7 +2148,7 @@ export const grantView = (value: unknown): GrantView => ({
  * @param value the entry.
  */
 export const resourceView = (value: unknown): ResourceView => {
-	const fields = member(value, 'fields');
+	const details = member(value, 'details');
 	return {
 		accessLevel: member(value, 'accessLevel'),
 		applications: sortedIfList(member(value, 'applications')),
@@ -2152,7 +2157,7 @@ export const resourceView = (value: unknown): ResourceView => {
 		description: member(value, 'description') ?? null,
 		displayName: member(value, 'displayName'),
 		externalId: member(value, 'externalId'),
-		fields: isRecord(fields) ? fields : {},
+		details: isRecord(details) ? details : {},
 		grants: recordsIn(member(value, 'grants'))?.map(grantView),
 		grantSummary: member(value, 'grantSummary'),
 		registeredAt: member(value, 'registeredAt'),
@@ -2565,19 +2570,19 @@ const namedEntries = (response: AdminResponse, list: string): readonly { descrip
  */
 export const categoriesOf = (response: AdminResponse): readonly CategoryView[] => namedEntries(response, 'categories');
 
-/** A resource field as the field listing shows it: its name and its description. */
-export interface ResourceFieldView {
+/** A resource detail as the detail listing shows it: its name and its description. */
+export interface ResourceDetailView {
 	description: unknown;
 	name: unknown;
 }
 
 /**
- * The resource fields a field listing answers, `{ fields: [{ name, description }] }`, sorted by name.
+ * The resource details a detail listing answers, `{ details: [{ name, description }] }`, sorted by name.
  *
  * @param response the listing's answer.
  */
-export const resourceFieldsOf = (response: AdminResponse): readonly ResourceFieldView[] =>
-	namedEntries(response, 'fields');
+export const resourceDetailsOf = (response: AdminResponse): readonly ResourceDetailView[] =>
+	namedEntries(response, 'details');
 
 /** One page of `GET /admin/audit`. */
 export interface AuditPage {

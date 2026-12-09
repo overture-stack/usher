@@ -22,14 +22,14 @@ suite("reading an update of a resource's details", () => {
 				accessLevel: 'registered',
 				description: 'Échantillons "bruts", Montréal',
 				displayName: 'Étude des eaux usées',
-				fields: { organization: 'Lakeshore Example Institute' },
+				details: { organization: 'Lakeshore Example Institute' },
 			}),
 			{
 				input: {
 					accessLevel: 'registered',
 					description: 'Échantillons "bruts", Montréal',
 					displayName: 'Étude des eaux usées',
-					fields: { organization: 'Lakeshore Example Institute' },
+					details: { organization: 'Lakeshore Example Institute' },
 				},
 				kind: 'read',
 			},
@@ -73,9 +73,9 @@ suite("reading an update of a resource's details", () => {
 		);
 	});
 
-	test('reads null as clearing a description or a field value', () => {
-		assert.deepEqual(read({ description: null, fields: { funder: null, organization: 'Example' } }), {
-			input: { description: null, fields: { funder: null, organization: 'Example' } },
+	test('reads null as clearing a description or a detail value', () => {
+		assert.deepEqual(read({ description: null, details: { funder: null, organization: 'Example' } }), {
+			input: { description: null, details: { funder: null, organization: 'Example' } },
 			kind: 'read',
 		});
 	});
@@ -85,10 +85,10 @@ suite("reading an update of a resource's details", () => {
 			{ displayName: 7 },
 			{ description: 7 },
 			{ accessLevel: 7 },
-			{ fields: ['organization'] },
-			{ fields: 'organization' },
-			{ fields: null },
-			{ fields: { organization: 7 } },
+			{ details: ['organization'] },
+			{ details: 'organization' },
+			{ details: null },
+			{ details: { organization: 7 } },
 		];
 
 		assert.deepEqual(
@@ -98,7 +98,7 @@ suite("reading an update of a resource's details", () => {
 	});
 
 	test('refuses a member of the wrong type 400 before any member not taken 422', () => {
-		assert.deepEqual([statusOf(read({ externalId: 'STUDY-A2', fields: [] }))], [400]);
+		assert.deepEqual([statusOf(read({ externalId: 'STUDY-A2', details: [] }))], [400]);
 	});
 
 	test('refuses externalId, applications, owners and any unknown member 422 memberNotSettable', () => {
@@ -125,7 +125,7 @@ suite("reading an update of a resource's details", () => {
 		);
 		assert.match(
 			reading.kind === 'refused' ? (reading.problem.detail ?? '') : '',
-			/accessLevel, curatorsReachStagedRecords, description, displayName and fields/u,
+			/accessLevel, curatorsReachStagedRecords, description, details and displayName/u,
 		);
 	});
 

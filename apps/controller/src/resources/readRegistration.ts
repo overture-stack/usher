@@ -14,9 +14,9 @@ const MEMBER_SHAPES = {
 	applications: 'a list of strings',
 	curatorsReachStagedRecords: 'true or false',
 	description: 'a string',
+	details: 'an object of strings',
 	displayName: 'a string',
 	externalId: 'a string',
-	fields: 'an object of strings',
 	owners: 'a list of objects',
 } as const;
 
@@ -73,6 +73,18 @@ const shapeProblem = (body: Readonly<Record<string, unknown>>): Problem | undefi
 		: unreadableBody(`holds ${mistyped} as something other than ${MEMBER_SHAPES[mistyped]}`);
 };
 
+// The values given for resource details, which the shape check has passed: an object of strings,
+// `{}` when none was sent. Built entry by entry, so a detail named `__proto__` is a detail of its own
+// and sets no prototype.
+const detailsOf = (body: Readonly<Record<string, unknown>>): Readonly<Record<string, string>> => {
+	const value = body['details'];
+	return isRecord(value)
+		? Object.fromEntries(
+				Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+			)
+		: {};
+};
+
 // One person as owners name them: a subject exactly, and an address in any letter case.
 const personKey = (holder: NamedHolder): string =>
 	holder.kind === 'subject' ? `subject:${holder.subject}` : `address:${holder.email.toLowerCase()}`;
@@ -107,20 +119,22 @@ const ownersNamed = (owners: unknown, callerSubject: string): InputReading<reado
 /**
  * Reads a resource's registration from its body. A body is first read by its shape alone, refused
  * 400: a member other than `accessLevel`, `applications`, `curatorsReachStagedRecords`,
- * `description`, `displayName`, `externalId`, `fields` and `owners`; `externalId` or `displayName`
+ * `description`, `details`, `displayName`, `externalId` and `owners`; `externalId` or `displayName`
  * missing; a member holding a value of another type, `null` included, `curatorsReachStagedRecords`
- * holding anything but `true` or `false`; or an owner naming its subject or its address as anything
- * but a string. Its rules are then judged in turn, each refused 422: the externalId's form; a
- * display name blank, or longer than 256 characters once normalized to NFC; a description longer
+ * holding anything but `true` or `false`, and `details` anything but an object whose values are each a
+ * string, `null` among them refused as any other; or an owner naming its subject or its address as
+ * anything but a string. Its rules are then judged in turn, each refused 422: the externalId's form;
+ * a display name blank, or longer than 256 characters once normalized to NFC; a description longer
  * than 4096 characters once normalized to NFC; an access level missing, or other than `open`,
- * `registered` and `grant`; a value for any resource field, which a registration does not set,
- * `unknownResourceField`; an owner naming other than exactly one person,
- * or an address out of an address's form, as a grant's holder is read; and one person named twice,
- * by one subject or by one address in any letter case, `ownerNamedTwice`. A registration naming its
- * caller an owner is then refused 403 `administratorSelfOwnership`. A display name is blank when it
- * holds nothing once trimmed. The display name and the description are stored exactly as given, a
- * description left out as none, and the owners kept in the order named. Whether the curators reach
- * the staged records is `false` when left out.
+ * `registered` and `grant`; an owner naming other than exactly one person, or an address out of an
+ * address's form, as a grant's holder is read; and one person named twice, by one subject or by one
+ * address in any letter case, `ownerNamedTwice`. A registration naming its caller an owner is then
+ * refused 403 `administratorSelfOwnership`. A display name is blank when it holds nothing once
+ * trimmed. The display name and the description are stored exactly as given, a description left out
+ * as none, and the owners kept in the order named. Whether the curators reach the staged records is
+ * `false` when left out. The values for resource details are read as sent, by detail name, `{}` when
+ * none are given: the store judges which names the instance defines, as it does for an update, and
+ * the registration refuses an undefined one 422 `unknownResourceDetail`.
  *
  * @param body the body's object, or none for a request sending none.
  * @param callerSubject the subject of the platform administrator registering.
@@ -143,7 +157,6 @@ export const readRegistration = (
 	const description = text('description');
 	const accessLevel = text('accessLevel');
 	const curatorsReachStagedRecords = sent['curatorsReachStagedRecords'] === true;
-	const fields = sent['fields'];
 	const owners = sent['owners'];
 	const applications = sent['applications'];
 	const broken = externalIdRuleBroken(externalId);
@@ -165,9 +178,6 @@ export const readRegistration = (
 	if (level === undefined) {
 		return refused(RESOURCE_PROBLEMS.unknownAccessLevel);
 	}
-	if (isRecord(fields) && Object.keys(fields).length > 0) {
-		return refused(RESOURCE_PROBLEMS.unknownResourceFieldAtRegistration);
-	}
 	const named = ownersNamed(owners, callerSubject);
 	if (named.kind === 'refused') {
 		return named;
@@ -180,6 +190,7 @@ export const readRegistration = (
 			description: description ?? null,
 			displayName,
 			externalId,
+			details: detailsOf(sent),
 			owners: named.input,
 		},
 		kind: 'read',

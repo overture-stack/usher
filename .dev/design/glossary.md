@@ -628,6 +628,15 @@ permissions it carries, such as `{ "global.controlled": { "record": ["view"] } }
 The list never appears empty: holding no grant on a resource means what the resource being absent
 already means, which is no access.
 
+**Resource details**
+What describes a resource: its display name and description, which every instance has, and the
+details an instance defines for its resources, such as an organization.
+
+An administrator defines the instance's details at `/admin/resource-details`, and a resource holds
+their values in its `details` member; the display name and description sit beside that member, not
+in it. No access rule reads a detail. Not a **resource field**, which names a record's resource inside
+a catalogue.
+
 **Resource-wide default**
 The resource-wide permission set the superseded subtractive model subtracted from.
 
@@ -925,6 +934,7 @@ carried in each framework's own per-request store under the key `usher`. See
 
 **Resource field**
 The field naming a record's resource, tested by every enforcement clause.
+Not one of a resource's **resource details**, which describe it.
 Its field name is per-catalogue adapter configuration, which Usher never holds; its value is the
 resource's identifier. See [adapter-integration.md](adapter-integration.md) § Writing an adapter
 design document.

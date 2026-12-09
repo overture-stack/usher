@@ -566,7 +566,6 @@ The contract lists these operations, and the served documentation shows them mar
 - **Resource lifecycle:** suppressing and restoring a resource. Each waits on its unit, which carries the requirements in the next section; the `resource.*` events are already in the catalogue.
 - **The audit log's read, `GET /admin/audit`:** for the management UI's viewer. It waits on that UI's design (§ Implementation: Management UI), which settles what the viewer filters and pages by.
 - **A role's capabilities, `PUT /admin/roles/{roleName}/capabilities`:** waits on the open capability vocabulary (§ Complete permissions model and § Align the permissions model with RABAC), and carries the `role.define` requirement in the next section.
-- **Resource fields, `/admin/resource-fields`:** post-MVP, with § Category dictionary introspection.
 
 ### What the Controller's later units carry
 
@@ -589,6 +588,7 @@ Requirements that surfaced while earlier units were reviewed, held here so each 
 - **A second admin's approval, optional and off by default (decided by the developer, 2026-11-18).** An instance with more than one admin can require that a change to the grant rules takes effect only once a second admin approves it, restoring the review a deployment gave before settings moved into the store. Off by default, since many instances have one admin. One setting may also cover an owner grant made by an admin. Once on, turning it off itself needs a second admin's approval, so one admin cannot switch it off and then change the rules alone.
 - **The rollback guard, before the Controller's first versioned release (decided by the developer, 2026-11-16).** Per [decisions.md](design/decisions.md) § A release that cannot honour a recorded restriction does not serve: each migration declares whether it records a restriction, with its sentence, and the runner records both; the Controller refuses to start, and stops reporting ready, on a database holding such a migration it does not know; and the forced-rollback command runs once from the image, as the migration command does, with no particular pipeline required and its procedure in docs/deployment.md for any platform, recording at `critical`. Every existing migration recording a restriction declares it, the sign-out records among them. Migration 0015 records a restriction, since a release before it reads a removed administrator as an administrator, and declares it once the declaration exists.
 - **Unconfirmed service-account registrations, to tighten.** Where no user lookup can confirm a subject, an administrator's typed subject is trusted and only recorded. Find a way to confirm it without the lookup; one candidate takes the subject from a verified token issued to the client rather than from typed text.
+- **Removing or renaming a resource detail (Bridge's sizing, 2026-12-07).** Looking up detail ids takes no lock today, which is safe while details are only defined and listed. A unit that removes or renames details takes `FOR KEY SHARE` on them in both the resource update and the registration, so a value is never written against a detail being removed.
 
 ---
 

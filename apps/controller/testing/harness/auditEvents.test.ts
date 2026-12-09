@@ -822,12 +822,12 @@ suite("the controller's events, as the document registers them", () => {
 			severity: 'critical',
 			whenDenied: 'warning',
 		});
-		assert.equal(severityOfChanges(severity, { changed: ['accessLevel', 'fields.funder'] }), 'critical');
+		assert.equal(severityOfChanges(severity, { changed: ['accessLevel', 'details.funder'] }), 'critical');
 		assert.equal(
 			severityOfChanges(severity, { changed: ['curatorsReachStagedRecords', 'description'] }),
 			'critical',
 		);
-		assert.equal(severityOfChanges(severity, { changed: ['description', 'fields.funder'] }), 'info');
+		assert.equal(severityOfChanges(severity, { changed: ['description', 'details.funder'] }), 'info');
 	});
 
 	test("records a principal's refused request as its operation's event carrying reason at warning, and applies that to no row of the system's or an anonymous actor's", () => {

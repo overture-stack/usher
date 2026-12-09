@@ -347,7 +347,7 @@ suite('confirming a widening someone else asked for', () => {
 		});
 	});
 
-	test('keeps a description, a display name and a field value changed while the widening waits, and confirms the widened member at its after value', async () => {
+	test('keeps a description, a display name and a detail value changed while the widening waits, and confirms the widened member at its after value', async () => {
 		await withHarness(harnessOptions, async (harness) => {
 			const { migration } = harness.clients;
 			const owner = await personCaller(harness, CAST.owner);
@@ -356,7 +356,7 @@ suite('confirming a widening someone else asked for', () => {
 				await updateResource(owner, RESOURCES.a1, {
 					description: 'Described while the widening waits',
 					displayName: 'Renamed while the widening waits',
-					fields: { [ORGANIZATION]: 'Changed while the widening waits' },
+					details: { [ORGANIZATION]: 'Changed while the widening waits' },
 				}),
 				'changing the details while the widening waits',
 			);
@@ -372,7 +372,7 @@ suite('confirming a widening someone else asked for', () => {
 			assert.equal(after.accessLevel, 'open');
 			assert.equal(after.description, 'Described while the widening waits');
 			assert.equal(after.displayName, 'Renamed while the widening waits');
-			assert.equal(after.fields[ORGANIZATION], 'Changed while the widening waits');
+			assert.equal(after.details[ORGANIZATION], 'Changed while the widening waits');
 			assert.deepEqual(
 				(await wideningRowsOf(migration)).map(({ outcome }) => outcome),
 				['confirmed'],

@@ -64,8 +64,8 @@ const {
 	policyGeneration,
 	principalRevocations,
 	resourceCategories,
-	resourceFieldValues,
-	resourceFields,
+	resourceDetailValues,
+	resourceDetails,
 	resources,
 	rolePermissions,
 	roles,
@@ -1246,8 +1246,8 @@ export const POLICY_GENERATION_TABLES: readonly NamedTable[] = Object.freeze([
 	groups,
 	principalRevocations,
 	resourceCategories,
-	resourceFieldValues,
-	resourceFields,
+	resourceDetailValues,
+	resourceDetails,
 	resources,
 	rolePermissions,
 	roles,
@@ -1277,8 +1277,8 @@ export const CHANGE_RECORDED_TABLES: readonly NamedTable[] = Object.freeze([
 	nominations,
 	principalRevocations,
 	resourceCategories,
-	resourceFieldValues,
-	resourceFields,
+	resourceDetailValues,
+	resourceDetails,
 	resources,
 	rolePermissions,
 	roles,
@@ -1292,8 +1292,8 @@ const capabilityNamed = (name: string): string => {
 const groupNamed = (name: string): string =>
 	`(SELECT ${groups.columns.id} FROM ${qualified(groups)} WHERE ${groups.columns.name} = ${pg.escapeLiteral(name)})`;
 
-const fieldNamed = (name: string): string =>
-	`(SELECT ${resourceFields.columns.id} FROM ${qualified(resourceFields)} WHERE ${resourceFields.columns.name} = ${pg.escapeLiteral(name)})`;
+const detailNamed = (name: string): string =>
+	`(SELECT ${resourceDetails.columns.id} FROM ${qualified(resourceDetails)} WHERE ${resourceDetails.columns.name} = ${pg.escapeLiteral(name)})`;
 
 const statement = (text: string, parameters: readonly unknown[] = []): Statement => ({ parameters, text });
 
@@ -1605,36 +1605,36 @@ export const recordedChangeKits = (seeded: SeededPolicy): readonly RecordedChang
 		},
 		{
 			delete: statement(
-				`DELETE FROM ${qualified(resourceFieldValues)} WHERE ${resourceFieldValues.columns.resourceId} = $1 AND ${resourceFieldValues.columns.fieldId} = ${fieldNamed('organization')}`,
+				`DELETE FROM ${qualified(resourceDetailValues)} WHERE ${resourceDetailValues.columns.resourceId} = $1 AND ${resourceDetailValues.columns.detailId} = ${detailNamed('organization')}`,
 				[resource('STUDY-A1')],
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(resourceFieldValues)} (${resourceFieldValues.columns.fieldId}, ${resourceFieldValues.columns.resourceId}, ${resourceFieldValues.columns.value}) VALUES (${fieldNamed('organization')}, $1, 'Institut Exemple du Sud')`,
+				`INSERT INTO ${qualified(resourceDetailValues)} (${resourceDetailValues.columns.detailId}, ${resourceDetailValues.columns.resourceId}, ${resourceDetailValues.columns.value}) VALUES (${detailNamed('organization')}, $1, 'Institut Exemple du Sud')`,
 				[resource('STUDY-A1')],
 			),
 			prepare: [
 				statement(
-					`INSERT INTO ${qualified(resourceFields)} (${resourceFields.columns.description}, ${resourceFields.columns.name}) VALUES ('Who holds the data', 'organization')`,
+					`INSERT INTO ${qualified(resourceDetails)} (${resourceDetails.columns.description}, ${resourceDetails.columns.name}) VALUES ('Who holds the data', 'organization')`,
 				),
 			],
-			table: resourceFieldValues,
+			table: resourceDetailValues,
 			update: statement(
-				`UPDATE ${qualified(resourceFieldValues)} SET ${resourceFieldValues.columns.value} = 'Société Exemple du Nord' WHERE ${resourceFieldValues.columns.resourceId} = $1 AND ${resourceFieldValues.columns.fieldId} = ${fieldNamed('organization')}`,
+				`UPDATE ${qualified(resourceDetailValues)} SET ${resourceDetailValues.columns.value} = 'Société Exemple du Nord' WHERE ${resourceDetailValues.columns.resourceId} = $1 AND ${resourceDetailValues.columns.detailId} = ${detailNamed('organization')}`,
 				[resource('STUDY-A1')],
 			),
 			updateMovesKey: false,
 		},
 		{
 			delete: statement(
-				`DELETE FROM ${qualified(resourceFields)} WHERE ${resourceFields.columns.name} = 'funder'`,
+				`DELETE FROM ${qualified(resourceDetails)} WHERE ${resourceDetails.columns.name} = 'funder'`,
 			),
 			insert: statement(
-				`INSERT INTO ${qualified(resourceFields)} (${resourceFields.columns.description}, ${resourceFields.columns.name}) VALUES ('Who funds the study', 'funder')`,
+				`INSERT INTO ${qualified(resourceDetails)} (${resourceDetails.columns.description}, ${resourceDetails.columns.name}) VALUES ('Who funds the study', 'funder')`,
 			),
 			prepare: [],
-			table: resourceFields,
+			table: resourceDetails,
 			update: statement(
-				`UPDATE ${qualified(resourceFields)} SET ${resourceFields.columns.description} = 'The agency funding the study' WHERE ${resourceFields.columns.name} = 'funder'`,
+				`UPDATE ${qualified(resourceDetails)} SET ${resourceDetails.columns.description} = 'The agency funding the study' WHERE ${resourceDetails.columns.name} = 'funder'`,
 			),
 			updateMovesKey: false,
 		},

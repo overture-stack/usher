@@ -12,8 +12,6 @@ Every section of the design documents that states a rule or a behaviour, and whe
 | `open`     | An unsettled question, in the roadmap or to-discuss.md                         |
 | `context`  | States no rule                                                                 |
 
-The two planned Management API operations on resource fields, `GET /admin/resource-fields` and `POST /admin/resource-fields`, answer `501`, and no design section states them, so they have no row here. Their purpose is not recorded.
-
 External rows link Arranger tests at commit `fa6a01cd`, which stays reachable once its branch is gone.
 
 ## adapter-integration.md

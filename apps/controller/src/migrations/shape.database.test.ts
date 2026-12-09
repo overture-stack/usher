@@ -97,7 +97,7 @@ const UUID_KEYED_TABLES = [
 	nominations,
 	notificationOutbox,
 	principalRevocations,
-	POLICY_TABLES.resourceFields,
+	POLICY_TABLES.resourceDetails,
 	resources,
 	roles,
 	userIdentities,
@@ -114,7 +114,7 @@ const TWO_OF_EACH: PolicyFixture = {
 		{ decision: 'accepted', grant: 'anaViews' },
 		{ decision: 'accepted', grant: 'boOwns' },
 	],
-	fields: {
+	details: {
 		funder: { description: 'Who funds the study' },
 		organization: { description: 'Who holds the data' },
 	},

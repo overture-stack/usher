@@ -24,12 +24,14 @@ import { resourceLifecycleOperations } from './resourceLifecycleOperations.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
 import {
 	findResource,
+	findResourceDetailIds,
 	insertResource,
 	readNamedServing,
 	readResource,
 	readResourcePage,
 	registeredApplications,
 	serveResource,
+	setResourceDetailValues,
 	stopServingResource,
 } from './resourceStore.js';
 import { resourceUpdateOperation } from './resourceUpdateOperation.js';
@@ -132,15 +134,18 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
  *
  * Registering, and changing a served set, are for platform administrators alone. A registration
  * names its access level, and every application it names must be registered, else it is refused 422
- * `unknownApplication` whole. One externalId names one resource in any letter case under ICU's root
- * collation, a retired resource included: a registration of an externalId held already is refused
- * 409 `alreadyExists`, as is the loser of two racing for one. Each owner named by address is
- * resolved through the directory before the transaction begins, as {@link ownerSubjects} resolves
- * them. A registration commits in one transaction with its `resource.registration` event, whose
- * `initialOwnerSubject` is the subject of the first owner it names, or `null` for none, the served rows,
- * a servedResources notice for each application named, an `application.servedResourcesChange` event
- * for each, and an owner grant on the whole resource for each owner named, in order, as a grant is
- * written: its holder recorded on first meeting them, no expiry, the registering administrator its
+ * `unknownApplication` whole. Every resource detail it gives a value for must be defined, else it is
+ * refused 422 `unknownResourceDetail` whole, as an update judges them. One externalId names one
+ * resource in any letter case under ICU's root collation, a retired resource included: a registration
+ * of an externalId held already is refused 409 `alreadyExists`, as is the loser of two racing for
+ * one. Each owner named by address is resolved through the directory before the transaction begins,
+ * as {@link ownerSubjects} resolves them. A registration commits in one transaction with its
+ * `resource.registration` event, whose `initialOwnerSubject` is the subject of the first owner it
+ * names, or `null` for none, and whose `detailNames` names the details it gives values for, sorted and
+ * never by value, left out where it gives none. The same transaction holds those values, the served
+ * rows, a servedResources notice for each application named, an `application.servedResourcesChange`
+ * event for each, and an owner grant on the whole resource for each owner named, in order, as a
+ * grant is written: its holder recorded on first meeting them, no expiry, the registering administrator its
  * granter, its holder's acceptance with it under auto-accept, and its `grant.creation` event. A
  * change to a served set refuses 404 `resourceNotFound` or `applicationNotFound` for what the path
  * names and the store does not hold, and commits its row, its notice and its event in one
@@ -241,6 +246,11 @@ export const createResourceRoutes = (
 					if (applicationIds.length !== named.size) {
 						refuseWithin(RESOURCE_PROBLEMS.unknownApplication);
 					}
+					const detailNames = Object.keys(input.details).toSorted();
+					const detailIds = await findResourceDetailIds(connection, databaseSchema, detailNames);
+					if (!detailNames.every((name) => detailIds.has(name))) {
+						refuseWithin(RESOURCE_PROBLEMS.unknownResourceDetail);
+					}
 					const registrant = await findOrRecordPerson(
 						connection,
 						databaseSchema,
@@ -257,8 +267,16 @@ export const createResourceRoutes = (
 						applicationIds,
 						resourceId,
 					});
+					await setResourceDetailValues(connection, databaseSchema, {
+						resourceId,
+						values: Object.entries(input.details).flatMap(([name, value]) => {
+							const detailId = detailIds.get(name);
+							return detailId === undefined ? [] : [{ detailId, value }];
+						}),
+					});
 					await record({
 						data: {
+							...(detailNames.length === 0 ? {} : { detailNames }),
 							initialOwnerSubject: owners[0] ?? null,
 							resourceId: input.externalId,
 							result: 'succeeded',
@@ -305,7 +323,7 @@ export const createResourceRoutes = (
 								description: input.description,
 								displayName: input.displayName,
 								externalId: input.externalId,
-								fields: {},
+								details: input.details,
 								// Each owner named is one person, whose grant auto-accept accepts with it.
 								grantSummary:
 									settings.grantAutoAccept && owners.length > 0 ? { owner: owners.length } : {},

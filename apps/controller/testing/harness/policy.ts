@@ -391,13 +391,13 @@ export const POLICY_TABLES = {
 		columns: { categoryId: 'category_id', resourceId: 'resource_id' },
 		name: 'resource_categories',
 	},
-	resourceFieldValues: {
-		columns: { fieldId: 'field_id', resourceId: 'resource_id', value: 'value' },
-		name: 'resource_field_values',
+	resourceDetailValues: {
+		columns: { detailId: 'detail_id', resourceId: 'resource_id', value: 'value' },
+		name: 'resource_detail_values',
 	},
-	resourceFields: {
+	resourceDetails: {
 		columns: { description: 'description', id: 'id', name: 'name' },
-		name: 'resource_fields',
+		name: 'resource_details',
 	},
 	resources: {
 		columns: {
@@ -794,8 +794,8 @@ export interface FixtureCategory {
 	description?: string;
 }
 
-/** A resource field the fixture defines, instance-wide, keyed by its name. */
-export interface FixtureField {
+/** A resource detail the fixture defines, instance-wide, keyed by its name. */
+export interface FixtureDetail {
 	description?: string;
 }
 
@@ -811,8 +811,8 @@ export interface FixtureResource {
 
 	description?: string;
 
-	/** Its values of the resource fields, by field name. */
-	fieldValues?: Readonly<Record<string, string>>;
+	/** Its values of the resource details, by detail name. */
+	detailValues?: Readonly<Record<string, string>>;
 
 	/** The display name. */
 	name: string;
@@ -1008,13 +1008,13 @@ export interface FixtureRevocation {
 /**
  * Policy to seed, synthetic throughout. Every entry is keyed by a name the fixture's other entries
  * refer to it by: users and groups by a fixture name, resources by externalId, applications by a
- * label written as their display name, categories, fields and roles by name.
+ * label written as their display name, categories, details and roles by name.
  */
 export interface PolicyFixture {
 	applications?: Readonly<Record<string, FixtureApplication>>;
 	categories?: Readonly<Record<string, FixtureCategory>>;
 	decisions?: readonly FixtureDecision[];
-	fields?: Readonly<Record<string, FixtureField>>;
+	details?: Readonly<Record<string, FixtureDetail>>;
 	grants?: Readonly<Record<string, FixtureGrant>>;
 	groups?: Readonly<Record<string, FixtureGroup>>;
 
@@ -1032,7 +1032,7 @@ export interface PolicyFixture {
 /**
  * The internal ids seeding wrote or resolved, by the fixture's names, for the tests that look for
  * them in an answer: every global category, role and resource held after seeding, and the fixture's
- * own fields, grants, groups, invitations, resource categories and users (each a `users.id`), the
+ * own details, grants, groups, invitations, resource categories and users (each a `users.id`), the
  * steward included when written. A person already holding the identity a fixture user names is
  * found again through `user_identities` rather than written twice.
  */
@@ -1041,7 +1041,7 @@ export interface SeededPolicy {
 	applications: Readonly<Record<string, string>>;
 
 	categories: Readonly<Record<string, string>>;
-	fields: Readonly<Record<string, string>>;
+	details: Readonly<Record<string, string>>;
 	grants: Readonly<Record<string, string>>;
 	groups: Readonly<Record<string, string>>;
 
@@ -1089,8 +1089,8 @@ const {
 	nominations,
 	principalRevocations,
 	resourceCategories,
-	resourceFieldValues,
-	resourceFields,
+	resourceDetailValues,
+	resourceDetails,
 	resources,
 	rolePermissions,
 	roles,
@@ -1414,21 +1414,21 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 		),
 	);
 
-	const fieldIds = await idsByName(fixture.fields ?? {}, ({ description }, name) =>
-		insertWithId(client, resourceFields, {
-			[resourceFields.columns.description]: description ?? null,
-			[resourceFields.columns.name]: name,
+	const detailIds = await idsByName(fixture.details ?? {}, ({ description }, name) =>
+		insertWithId(client, resourceDetails, {
+			[resourceDetails.columns.description]: description ?? null,
+			[resourceDetails.columns.name]: name,
 		}),
 	);
-	const field = resolver(fieldIds, 'resource field');
+	const detail = resolver(detailIds, 'resource detail');
 	await insertRows(
 		client,
-		resourceFieldValues,
-		Object.entries(fixture.resources ?? {}).flatMap(([externalId, { fieldValues = {} }]) =>
-			Object.entries(fieldValues).map(([name, value]) => ({
-				[resourceFieldValues.columns.fieldId]: field(name),
-				[resourceFieldValues.columns.resourceId]: resource(externalId),
-				[resourceFieldValues.columns.value]: value,
+		resourceDetailValues,
+		Object.entries(fixture.resources ?? {}).flatMap(([externalId, { detailValues = {} }]) =>
+			Object.entries(detailValues).map(([name, value]) => ({
+				[resourceDetailValues.columns.detailId]: detail(name),
+				[resourceDetailValues.columns.resourceId]: resource(externalId),
+				[resourceDetailValues.columns.value]: value,
 			})),
 		),
 	);
@@ -1581,7 +1581,7 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 	return {
 		applications: applicationIdsByLabel,
 		categories: categoryIds,
-		fields: fieldIds,
+		details: detailIds,
 		grants: grantIds,
 		groups: groupIds,
 		invitations: invitationIds,
@@ -1641,7 +1641,7 @@ export const inTransactionAs = async <Result>(
  * Seeds a fixture in one transaction under the system actor (`.dev/design/schema.md` § The change
  * record), as the policy tables name it: people, each with their one identity (`added_by` `null`,
  * as on a first meeting), the fixture's roles and their capabilities, global categories, resources,
- * their own categories and what each offers, a retirement, resource fields and their values,
+ * their own categories and what each offers, a retirement, resource details and their values,
  * applications and what they serve, groups and their members, grants, decisions, principal
  * revocations and invitations; then the resources' registration and change times, read back as the
  * store holds them. Run it as the migration role. It can run more than once on one database: a
@@ -1671,7 +1671,7 @@ export const mergedPolicy = (...policies: readonly PolicyFixture[]): PolicyFixtu
 			applications: { ...merged.applications, ...policy.applications },
 			categories: { ...merged.categories, ...policy.categories },
 			decisions: [...(merged.decisions ?? []), ...(policy.decisions ?? [])],
-			fields: { ...merged.fields, ...policy.fields },
+			details: { ...merged.details, ...policy.details },
 			grants: { ...merged.grants, ...policy.grants },
 			groups: { ...merged.groups, ...policy.groups },
 			invitations: [...(merged.invitations ?? []), ...(policy.invitations ?? [])],
@@ -2788,8 +2788,8 @@ export const storedKeyFingerprints = async (
 export interface PolicySnapshot {
 	applicationResources: readonly unknown[];
 	categories: readonly unknown[];
-	fieldValues: readonly unknown[];
-	fields: readonly unknown[];
+	detailValues: readonly unknown[];
+	details: readonly unknown[];
 	grants: readonly unknown[];
 	resources: readonly unknown[];
 }
@@ -2797,7 +2797,7 @@ export interface PolicySnapshot {
 /**
  * Reads every row the resource operations write, ordered, so two snapshots are equal exactly when
  * nothing was written between them: each resource with its details, tier, suppression, retirement
- * and update time, the served sets, the categories, the fields and their values, and the grants.
+ * and update time, the served sets, the categories, the details and their values, and the grants.
  *
  * @param client a connection under the migration role.
  */
@@ -2814,12 +2814,12 @@ export const policySnapshot = async (client: pg.ClientBase): Promise<PolicySnaps
 			`SELECT ${quotedColumn(categories.columns.scope)}::text AS scope, ${quotedColumn(categories.columns.name)} AS name, ${quotedColumn(categories.columns.description)} AS description, ${quotedColumn(categories.columns.resourceId)}::text AS resource FROM ${qualified(categories)} ORDER BY 1, 2, 4`,
 		],
 		[
-			'fieldValues',
-			`SELECT ${quotedColumn(resourceFieldValues.columns.resourceId)}::text AS resource, ${quotedColumn(resourceFieldValues.columns.fieldId)}::text AS field, ${quotedColumn(resourceFieldValues.columns.value)} AS value FROM ${qualified(resourceFieldValues)} ORDER BY 1, 2`,
+			'detailValues',
+			`SELECT ${quotedColumn(resourceDetailValues.columns.resourceId)}::text AS resource, ${quotedColumn(resourceDetailValues.columns.detailId)}::text AS detail, ${quotedColumn(resourceDetailValues.columns.value)} AS value FROM ${qualified(resourceDetailValues)} ORDER BY 1, 2`,
 		],
 		[
-			'fields',
-			`SELECT ${quotedColumn(resourceFields.columns.name)} AS name, ${quotedColumn(resourceFields.columns.description)} AS description FROM ${qualified(resourceFields)} ORDER BY 1`,
+			'details',
+			`SELECT ${quotedColumn(resourceDetails.columns.name)} AS name, ${quotedColumn(resourceDetails.columns.description)} AS description FROM ${qualified(resourceDetails)} ORDER BY 1`,
 		],
 		[
 			'grants',
@@ -2835,8 +2835,8 @@ export const policySnapshot = async (client: pg.ClientBase): Promise<PolicySnaps
 		Promise.resolve({
 			applicationResources: [],
 			categories: [],
-			fieldValues: [],
-			fields: [],
+			detailValues: [],
+			details: [],
 			grants: [],
 			resources: [],
 		}),

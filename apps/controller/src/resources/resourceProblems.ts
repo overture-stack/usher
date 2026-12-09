@@ -1,7 +1,8 @@
 import { type Problem, problem } from '../http/index.js';
 import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
 import { EXTERNAL_ID_MAXIMUM_LENGTH } from './externalId.js';
-import type { ExternalIdRule } from './types.js';
+import { RESOURCE_DETAIL_NAME_MAXIMUM_LENGTH } from './resourceDetailName.js';
+import type { ExternalIdRule, ResourceDetailNameRule } from './types.js';
 import { WIDENING_LAPSE_DAYS } from './wideningRequest.js';
 
 /** The longest a resource's display name may be, in characters once normalized to NFC. */
@@ -64,7 +65,7 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'memberNotSettable',
 		422,
 		'Member not settable',
-		'The update names a member it may not set. Only accessLevel, curatorsReachStagedRecords, description, displayName and fields can be changed; a resource keeps the externalId it was registered under.',
+		'The update names a member it may not set. Only accessLevel, curatorsReachStagedRecords, description, details and displayName can be changed; a resource keeps the externalId it was registered under.',
 	),
 	noAuthorityOnResource: STANDING_PROBLEMS.noAuthorityOnResource,
 	ownerNamedTwice: problem(
@@ -104,17 +105,11 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Unknown application',
 		'Each id in applications names a registered application; nothing of the registration was written.',
 	),
-	unknownResourceField: problem(
-		'unknownResourceField',
+	unknownResourceDetail: problem(
+		'unknownResourceDetail',
 		422,
-		'Unknown resource field',
-		'Each member of fields names a resource field the instance defines.',
-	),
-	unknownResourceFieldAtRegistration: problem(
-		'unknownResourceField',
-		422,
-		'Unknown resource field',
-		'A registration sets no field values: register the resource, then set them by updating it.',
+		'Unknown resource detail',
+		'Each member of details names a resource detail the instance defines; GET /admin/resource-details lists them.',
 	),
 	unknownWideningDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is confirm or decline.'),
 	wideningAskerLostStanding: problem(
@@ -207,3 +202,40 @@ const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.f
  * @param rule the rule broken.
  */
 export const externalIdProblem = (rule: ExternalIdRule): Problem => EXTERNAL_ID_PROBLEMS[rule];
+
+// One refusal for each rule of a resource detail's name, each naming its rule alone.
+const RESOURCE_DETAIL_NAME_PROBLEMS: Readonly<Record<ResourceDetailNameRule, Problem>> = Object.freeze({
+	characters: problem(
+		'resourceDetailNameCharacters',
+		422,
+		'Resource detail name holds a character it may not',
+		'name starts with an ASCII letter and holds ASCII letters, digits and underscores alone.',
+	),
+	length: problem(
+		'resourceDetailNameLength',
+		422,
+		'Resource detail name length',
+		`name holds from 1 to ${RESOURCE_DETAIL_NAME_MAXIMUM_LENGTH} characters.`,
+	),
+});
+
+/**
+ * The refusal of a resource detail's name breaking a rule of its form, naming that rule.
+ *
+ * @param rule the rule broken.
+ */
+export const resourceDetailNameProblem = (rule: ResourceDetailNameRule): Problem => RESOURCE_DETAIL_NAME_PROBLEMS[rule];
+
+/**
+ * The refusal of a definition whose name a resource detail already holds in some letter case, naming that detail by
+ * the spelling it was defined under.
+ *
+ * @param existing the name of the detail holding the name.
+ */
+export const resourceDetailAlreadyExists = (existing: string): Problem =>
+	problem(
+		'alreadyExists',
+		409,
+		'Resource detail already defined',
+		`The resource detail ${existing} holds that name, in some letter case, so choose another name.`,
+	);

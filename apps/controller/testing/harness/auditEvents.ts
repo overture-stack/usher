@@ -61,6 +61,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	importRun: 'import.run',
 	ownershipTransfer: 'ownership.transfer',
 	resourceDeletion: 'resource.deletion',
+	resourceDetailDefinition: 'resourceDetail.definition',
 	resourceDetailsUpdate: 'resource.detailsUpdate',
 	resourceOrphaned: 'resource.orphaned',
 	resourceRegistration: 'resource.registration',

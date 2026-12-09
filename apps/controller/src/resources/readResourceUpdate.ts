@@ -9,8 +9,8 @@ const MEMBER_SHAPES = {
 	accessLevel: 'a string or null',
 	curatorsReachStagedRecords: 'true or false',
 	description: 'a string or null',
+	details: 'an object of strings or null',
 	displayName: 'a string or null',
-	fields: 'an object of strings or null',
 } as const;
 
 type Member = keyof typeof MEMBER_SHAPES;
@@ -26,7 +26,7 @@ const holdsShape = (member: Member, value: unknown): boolean => {
 	if (member === 'curatorsReachStagedRecords') {
 		return typeof value === 'boolean';
 	}
-	return member === 'fields' ? isRecord(value) && Object.values(value).every(isStringOrNull) : isStringOrNull(value);
+	return member === 'details' ? isRecord(value) && Object.values(value).every(isStringOrNull) : isStringOrNull(value);
 };
 
 const refused = (problem: Problem): InputReading<never> => ({ kind: 'refused', problem });
@@ -44,7 +44,7 @@ const shapeProblem = (body: Readonly<Record<string, unknown>>): Problem | undefi
 // A member the shape check has passed: a string, `null`, or `undefined` when it was not sent.
 const textOf = (
 	body: Readonly<Record<string, unknown>>,
-	name: Exclude<Member, 'curatorsReachStagedRecords' | 'fields'>,
+	name: Exclude<Member, 'curatorsReachStagedRecords' | 'details'>,
 ): string | null | undefined => {
 	const value = body[name];
 	return isStringOrNull(value) ? value : undefined;
@@ -57,9 +57,9 @@ const curatorsReachOf = (body: Readonly<Record<string, unknown>>): boolean | und
 	return typeof value === 'boolean' ? value : undefined;
 };
 
-// The fields sent, which the shape check has passed: an object of strings and `null`s, or `undefined`.
-const fieldsOf = (body: Readonly<Record<string, unknown>>): ResourceUpdate['fields'] => {
-	const value = body['fields'];
+// The details sent, which the shape check has passed: an object of strings and `null`s, or `undefined`.
+const detailsOf = (body: Readonly<Record<string, unknown>>): ResourceUpdate['details'] => {
+	const value = body['details'];
 	return isRecord(value)
 		? Object.fromEntries(
 				Object.entries(value).filter((entry): entry is [string, string | null] => isStringOrNull(entry[1])),
@@ -71,13 +71,13 @@ const fieldsOf = (body: Readonly<Record<string, unknown>>): ResourceUpdate['fiel
  * Reads an update of a resource's details from its JSON Merge Patch, a member left out left as it is.
  * The body is first read by its shape alone, refused 400: `accessLevel`, `description` or
  * `displayName` as anything but a string or `null`, `curatorsReachStagedRecords` as anything but
- * `true` or `false`, `null` included, or `fields` as anything but an object whose values are each a
+ * `true` or `false`, `null` included, or `details` as anything but an object whose values are each a
  * string or `null`. A member other than these five, `externalId` included, is then
  * refused 422 `memberNotSettable`. The rules registration applies are judged last, each refused 422,
  * in registration's order: a display name `null`, blank once trimmed, or longer than 256 characters
  * once normalized to NFC; a description longer than 4096 characters once normalized to NFC; and an
  * access level `null`, or other than `open`, `registered` and `grant`. Each text is read exactly as
- * sent, and `null` for a description or a field's value clears it.
+ * sent, and `null` for a description or a detail's value clears it.
  *
  * @param body the body's object, or none for a request sending none.
  */
@@ -96,7 +96,7 @@ export const readResourceUpdate = (
 	const curatorsReachStagedRecords = curatorsReachOf(sent);
 	const description = textOf(sent, 'description');
 	const displayName = textOf(sent, 'displayName');
-	const fields = fieldsOf(sent);
+	const details = detailsOf(sent);
 	const broken =
 		(displayName === undefined ? undefined : displayNameProblem(displayName)) ??
 		(typeof description === 'string' ? descriptionProblem(description) : undefined);
@@ -113,7 +113,7 @@ export const readResourceUpdate = (
 			...(curatorsReachStagedRecords === undefined ? {} : { curatorsReachStagedRecords }),
 			...(description === undefined ? {} : { description }),
 			...(displayName === undefined || displayName === null ? {} : { displayName }),
-			...(fields === undefined ? {} : { fields }),
+			...(details === undefined ? {} : { details }),
 		},
 		kind: 'read',
 	};

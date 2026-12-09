@@ -21,7 +21,7 @@ import { insertResource, registeredApplications, serveResource } from '../resour
 import type { ControllerSettings } from '../settings/index.js';
 import { IMPORT_PROBLEMS } from './importProblems.js';
 import { importLookups } from './importLookups.js';
-import { readImportState, writeFieldValues } from './importStore.js';
+import { readImportState, writeDetailValues } from './importStore.js';
 import { lookUpAll } from './lookUpAll.js';
 import { planImport } from './planImport.js';
 import { type ImportRequest, readImportRequest } from './readImportRequest.js';
@@ -190,7 +190,7 @@ export const createImportRoute = (
 									registeredBy: administrator,
 								})) ?? refuseWithin(IMPORT_PROBLEMS.alreadyExists);
 							await serveResource(connection, databaseSchema, { applicationIds, resourceId: id });
-							await writeFieldValues(connection, databaseSchema, id, resource.fieldValues);
+							await writeDetailValues(connection, databaseSchema, id, resource.detailValues);
 							await record({
 								data: {
 									...imported,

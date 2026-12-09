@@ -29,6 +29,9 @@ export type ExternalIdRule = 'characters' | 'filterMarker' | 'length' | 'normali
 export type ExternalIdRuleDetail =
 	'characters' | 'empty' | 'filterMarker' | 'firstCharacter' | 'length' | 'normalization' | 'prototypeName';
 
+/** The rule of a resource detail's name a value breaks: its length, or its characters. */
+export type ResourceDetailNameRule = 'characters' | 'length';
+
 /** A registration as read from its body, every rule of its form kept, each text as it is stored. */
 export interface Registration {
 	accessLevel: AccessLevel;
@@ -47,9 +50,21 @@ export interface Registration {
 
 	externalId: string;
 
+	/** The values it gives for resource details, by detail name, as sent; the store judges the names. */
+	details: Readonly<Record<string, string>>;
+
 	/** Its first owners, in the order named, each one person by subject or by address, as given. */
 	owners: readonly NamedHolder[];
 }
+
+/** A resource detail's definition as read from its body: its name, and its description, `null` when none was sent. */
+export interface ResourceDetailDefinition {
+	description: string | null;
+	name: string;
+}
+
+/** What writing a resource detail's definition did: the detail written, or the spelling of the one holding the name. */
+export type ResourceDetailInsertion = { kind: 'inserted' } | { existing: string; kind: 'taken' };
 
 /** A decision on a widening request as read from its body, the word sent stored as `confirmed` or `declined`. */
 export type WideningDecision = { decision: 'confirmed' | 'declined' };
@@ -93,7 +108,7 @@ export interface ViewedWideningRequest {
 
 /**
  * An update of a resource's details as read from its JSON Merge Patch, each text as it is stored: a
- * member left out is left as it is, and `null` clears a description or a field's value.
+ * member left out is left as it is, and `null` clears a description or a detail's value.
  */
 export interface ResourceUpdate {
 	accessLevel?: AccessLevel;
@@ -101,8 +116,8 @@ export interface ResourceUpdate {
 	description?: string | null;
 	displayName?: string;
 
-	/** The values set, or cleared with `null`, by resource field name, as sent. */
-	fields?: Readonly<Record<string, string | null>>;
+	/** The values set, or cleared with `null`, by resource detail name, as sent. */
+	details?: Readonly<Record<string, string | null>>;
 }
 
 /** What the widening request listing reads from its query: the id it starts after, and the page size. */
@@ -142,8 +157,8 @@ export interface StoredResource {
 	displayName: string;
 	externalId: string;
 
-	/** Its values, by resource field name. */
-	fields: Readonly<Record<string, string>>;
+	/** Its values, by resource detail name. */
+	details: Readonly<Record<string, string>>;
 
 	/**
 	 * How many people hold each role on it by a grant that is live and that their latest answer
@@ -159,6 +174,18 @@ export interface StoredResource {
 	retired: boolean;
 	suppressed: boolean;
 	updatedAt: Date;
+}
+
+/** What the resource detail operations are created from. */
+export interface ResourceDetailOperationsSettings {
+	/** The schema. */
+	settings: Pick<ControllerSettings, 'databaseSchema'>;
+
+	/** Where the details are listed, on the control pool. */
+	store: StoreReader;
+
+	/** Where each definition runs, on the control pool, recording its event. */
+	trail: Pick<AuditTrail<pg.PoolClient>, 'inTransaction'>;
 }
 
 /** What the resource operations are created from. */

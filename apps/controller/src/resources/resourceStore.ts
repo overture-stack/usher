@@ -9,7 +9,14 @@ import {
 	type ResourceStanding,
 	standingColumns,
 } from '../resourceStanding/index.js';
-import type { AccessLevel, ListingQuery, Registration, StoredResource } from './types.js';
+import type {
+	AccessLevel,
+	ListingQuery,
+	Registration,
+	ResourceDetailDefinition,
+	ResourceDetailInsertion,
+	StoredResource,
+} from './types.js';
 
 // An id as the store generates one; any other text names no application, and is never sent to the
 // store, which would refuse it as a uuid.
@@ -48,10 +55,10 @@ const resourceColumns = (schema: string, now: string): string => {
           resource.description,
           resource.name AS "displayName",
           resource.external_id AS "externalId",
-          coalesce((SELECT json_object_agg(field.name, held.value ORDER BY field.name COLLATE "C")
-                      FROM ${table('resource_field_values')} held
-                      JOIN ${table('resource_fields')} field ON field.id = held.field_id
-                     WHERE held.resource_id = resource.id), '{}'::json) AS fields,
+          coalesce((SELECT json_object_agg(detail.name, held.value ORDER BY detail.name COLLATE "C")
+                      FROM ${table('resource_detail_values')} held
+                      JOIN ${table('resource_details')} detail ON detail.id = held.detail_id
+                     WHERE held.resource_id = resource.id), '{}'::json) AS details,
           coalesce((SELECT json_object_agg(counted.role, counted.holders
                                            ORDER BY counted.role COLLATE "C")
                       FROM (SELECT role.name AS role,
@@ -199,7 +206,7 @@ export const insertResource = async (
 		externalId,
 		registeredAt,
 		registeredBy,
-	}: Omit<Registration, 'applications' | 'curatorsReachStagedRecords'> & {
+	}: Omit<Registration, 'applications' | 'curatorsReachStagedRecords' | 'details'> & {
 		curatorsReachStagedRecords?: boolean;
 		registeredAt: Date;
 		registeredBy: string;
@@ -370,13 +377,13 @@ export const updateResourceDetails = async (
 };
 
 /**
- * The ids of the resource fields the names given define, by name: a name no field holds is left out.
+ * The ids of the resource details the names given define, by name: a name no detail holds is left out.
  *
  * @param connection a connection in the change's transaction.
  * @param schema the Controller's schema.
- * @param names the field names as sent.
+ * @param names the detail names as sent.
  */
-export const findResourceFieldIds = async (
+export const findResourceDetailIds = async (
 	connection: pg.ClientBase,
 	schema: string,
 	names: readonly string[],
@@ -384,53 +391,101 @@ export const findResourceFieldIds = async (
 	new Map(
 		(
 			await connection.query<{ id: string; name: string }>(
-				`SELECT id::text AS id, name FROM ${tableIn(schema)('resource_fields')} WHERE name = ANY ($1::text[])`,
+				`SELECT id::text AS id, name FROM ${tableIn(schema)('resource_details')} WHERE name = ANY ($1::text[])`,
 				[names],
 			)
 		).rows.map(({ id, name }) => [name, id]),
 	);
 
 /**
- * Sets a resource's values for fields, each replacing the value it held.
+ * Sets a resource's values for details, each replacing the value it held.
  *
  * @param connection a connection in the change's transaction.
  * @param schema the Controller's schema.
- * @param values the resource's id, and each field's id with the value it is set to.
+ * @param values the resource's id, and each detail's id with the value it is set to.
  */
-export const setResourceFieldValues = async (
+export const setResourceDetailValues = async (
 	connection: pg.ClientBase,
 	schema: string,
-	{ resourceId, values }: { resourceId: string; values: readonly { fieldId: string; value: string }[] },
+	{ resourceId, values }: { resourceId: string; values: readonly { detailId: string; value: string }[] },
 ): Promise<void> => {
 	if (values.length === 0) {
 		return;
 	}
 	await connection.query(
-		`INSERT INTO ${tableIn(schema)('resource_field_values')} (resource_id, field_id, value)
-       SELECT $1::uuid, set.field_id, set.value
-         FROM unnest($2::uuid[], $3::text[]) AS set (field_id, value)
-       ON CONFLICT (resource_id, field_id) DO UPDATE SET value = EXCLUDED.value`,
-		[resourceId, values.map(({ fieldId }) => fieldId), values.map(({ value }) => value)],
+		`INSERT INTO ${tableIn(schema)('resource_detail_values')} (resource_id, detail_id, value)
+       SELECT $1::uuid, set.detail_id, set.value
+         FROM unnest($2::uuid[], $3::text[]) AS set (detail_id, value)
+       ON CONFLICT (resource_id, detail_id) DO UPDATE SET value = EXCLUDED.value`,
+		[resourceId, values.map(({ detailId }) => detailId), values.map(({ value }) => value)],
 	);
 };
 
 /**
- * Clears a resource's values for fields.
+ * Clears a resource's values for details.
  *
  * @param connection a connection in the change's transaction.
  * @param schema the Controller's schema.
- * @param cleared the resource's id, and the ids of the fields whose values are cleared.
+ * @param cleared the resource's id, and the ids of the details whose values are cleared.
  */
-export const clearResourceFieldValues = async (
+export const clearResourceDetailValues = async (
 	connection: pg.ClientBase,
 	schema: string,
-	{ fieldIds, resourceId }: { fieldIds: readonly string[]; resourceId: string },
+	{ detailIds, resourceId }: { detailIds: readonly string[]; resourceId: string },
 ): Promise<void> => {
-	if (fieldIds.length === 0) {
+	if (detailIds.length === 0) {
 		return;
 	}
 	await connection.query(
-		`DELETE FROM ${tableIn(schema)('resource_field_values')} WHERE resource_id = $1 AND field_id = ANY ($2::uuid[])`,
-		[resourceId, fieldIds],
+		`DELETE FROM ${tableIn(schema)('resource_detail_values')} WHERE resource_id = $1 AND detail_id = ANY ($2::uuid[])`,
+		[resourceId, detailIds],
 	);
+};
+
+/**
+ * Defines a resource detail, unless one holds its name in some letter case: the store's own index on the name in
+ * any letter case decides, so a definition racing another for the name waits until that one ends, and writes
+ * nothing once it commits.
+ *
+ * @param connection a connection in the definition's transaction.
+ * @param schema the Controller's schema.
+ * @param definition the detail's name and description.
+ * @returns that it was written, or the spelling of the name the detail holding it was defined under.
+ */
+export const insertResourceDetail = async (
+	connection: pg.ClientBase,
+	schema: string,
+	{ description, name }: ResourceDetailDefinition,
+): Promise<ResourceDetailInsertion> => {
+	const table = tableIn(schema)('resource_details');
+	const { rows } = await connection.query<IdRow>(
+		`INSERT INTO ${table} (name, description) VALUES ($1, $2)
+       ON CONFLICT DO NOTHING RETURNING id::text AS id`,
+		[name, description],
+	);
+	if (rows.length > 0) {
+		return { kind: 'inserted' };
+	}
+	const held = await connection.query<{ name: string }>(
+		`SELECT name FROM ${table} WHERE ${letterCaseKey('name')} = ${letterCaseKey('$1::text')}`,
+		[name],
+	);
+	return { existing: held.rows[0]?.name ?? name, kind: 'taken' };
+};
+
+/**
+ * Reads every resource detail's definition, ordered by name in byte order: names and descriptions, never a value
+ * any resource holds.
+ *
+ * @param store where they are read.
+ * @param schema the Controller's schema.
+ */
+export const listResourceDetails = async (
+	store: StoreReader,
+	schema: string,
+): Promise<readonly ResourceDetailDefinition[]> => {
+	const { rows } = await store.query<ResourceDetailDefinition>(
+		`SELECT description, name FROM ${tableIn(schema)('resource_details')} ORDER BY name COLLATE "C"`,
+	);
+	return rows;
 };

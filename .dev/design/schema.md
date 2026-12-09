@@ -234,6 +234,27 @@ which is `scope` and `name` joined. That every live resource offers at least one
 by the Controller when a resource is registered, since a constraint across two tables at commit would
 cost a deferred trigger for a rule the registration path already holds.
 
+    resource_details
+      id                 uuid         primary key
+      name               text         not null  unique  check (name <> '')
+      description        text
+      unique (lower(name collate "und-x-icu"))
+
+    resource_detail_values
+      resource_id        uuid         not null  references resources
+      detail_id          uuid         not null  references resource_details
+      value              text         not null
+      primary key (resource_id, detail_id)
+
+`resource_details` holds the details an instance defines for its resources, such as the organization
+running a study, and `resource_detail_values` holds what each resource gives for one. These are not
+the glossary's resource field, the field of a catalogue's records that names their resource. A detail's
+name becomes a key of the `details` object every consumer of a resource reads, so the Controller
+accepts a name only as a plain identifier. The name is also unique in any letter case, by an index
+under the same collation as an external id's, while it keeps the letter case it was defined in. The
+column's own `unique` stays beside that index, for the exact lookups a resource's values are judged
+by. A definition is never removed or renamed, which is why a lookup of a detail takes no lock.
+
 ### Applications
 
     applications
@@ -558,7 +579,7 @@ true)`, the subject, or empty for nobody. A change declaring no actor is refused
 seeding declares the system.
 
 **The policy tables are the ones whose rows decide what a token holds**: `resources`, `categories`,
-`resource_categories`, `application_resources`, `resource_fields`, `resource_field_values`,
+`resource_categories`, `application_resources`, `resource_details`, `resource_detail_values`,
 `capabilities`, `roles`, `role_permissions`, `grants`, `grant_decisions`, `groups`, `group_users`,
 `principal_revocations` and `everyone_sign_outs`. A trigger on each raises the policy generation in
 the changing transaction, so a value computed before a change can be told from one computed after

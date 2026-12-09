@@ -69,7 +69,7 @@ export const planImport = (input: ImportInput): ImportPlan => {
 	const { administratorSubject, configuration, directory, export: exported, store } = input;
 	const index = indexOf(exported);
 	const holdingData: ReadonlySet<string> = new Set(exported.studiesHoldingData);
-	const definedFields: ReadonlySet<string> = new Set(store.definedFieldNames);
+	const definedDetails: ReadonlySet<string> = new Set(store.definedDetailNames);
 	const detailsOf = (studyId: string) => exported.studyDetails?.find((details) => details.studyId === studyId);
 
 	const planned = readStudies(exported, configuration).map((study) => {
@@ -139,8 +139,10 @@ export const planImport = (input: ImportInput): ImportPlan => {
 			})
 			.map(({ user }) => ({ address: user.email, egoId: user.id }));
 
-		const details = detailsOf(study.studyId);
-		const fields = Object.entries(details?.fields ?? {}).toSorted(([first], [second]) => (first < second ? -1 : 1));
+		const studyDetails = detailsOf(study.studyId);
+		const detailValues = Object.entries(studyDetails?.details ?? {}).toSorted(([first], [second]) =>
+			first < second ? -1 : 1,
+		);
 		const report: ReportedStudy = {
 			members: reported.listed,
 			missingFromSomeGroups,
@@ -149,8 +151,8 @@ export const planImport = (input: ImportInput): ImportPlan => {
 			policies: study.policies.map(({ name }) => name),
 			reasons,
 			studyId: study.studyId,
-			undefinedFields: fields
-				.filter(([name]) => !definedFields.has(name))
+			undefinedDetails: detailValues
+				.filter(([name]) => !definedDetails.has(name))
 				.map(([name, value]) => ({ name, value })),
 		};
 		const resource: readonly ResourceToRegister[] =
@@ -158,10 +160,10 @@ export const planImport = (input: ImportInput): ImportPlan => {
 				? [
 						{
 							accessLevel: configuration.accessLevel,
-							description: details?.description ?? null,
+							description: studyDetails?.description ?? null,
+							detailValues: Object.fromEntries(detailValues.filter(([name]) => definedDetails.has(name))),
 							externalId: study.studyId,
-							fieldValues: Object.fromEntries(fields.filter(([name]) => definedFields.has(name))),
-							name: details?.displayName ?? study.studyId,
+							name: studyDetails?.displayName ?? study.studyId,
 						},
 					]
 				: [];

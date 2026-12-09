@@ -80,8 +80,8 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 			updates: ['lifted_at', 'lifted_by'],
 		},
 		resource_categories: { deletes: true, inserts: true, updates: [] },
-		resource_field_values: { deletes: true, inserts: true, updates: ['value'] },
-		resource_fields: { deletes: true, inserts: true, updates: ['description'] },
+		resource_detail_values: { deletes: true, inserts: true, updates: ['value'] },
+		resource_details: { deletes: true, inserts: true, updates: ['description'] },
 		resources: {
 			deletes: true,
 			inserts: true,

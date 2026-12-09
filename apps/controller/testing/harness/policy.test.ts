@@ -95,7 +95,7 @@ const FIXTURE: PolicyFixture = {
 		},
 		{ decision: 'accepted', grant: 'readersView', person: 'bo' },
 	],
-	fields: { organization: { description: 'Who holds the data' } },
+	details: { organization: { description: 'Who holds the data' } },
 	grants: {
 		anaOwns: {
 			category: null,
@@ -137,7 +137,7 @@ const FIXTURE: PolicyFixture = {
 	resources: {
 		'STUDY-A1': {
 			baseTier: 'open',
-			fieldValues: { organization: 'Institut Exemple du Sud' },
+			detailValues: { organization: 'Institut Exemple du Sud' },
 			name: 'Cardiac Outcomes',
 			offers: ['controlled'],
 			registeredBy: 'ana',
@@ -238,7 +238,7 @@ suite('seeding policy by SQL', () => {
 		assert.deepEqual(
 			await selected(
 				client,
-				`SELECT field.name, held.value, held.resource_id FROM ${qualified(POLICY_TABLES.resourceFieldValues)} held JOIN ${qualified(POLICY_TABLES.resourceFields)} field ON field.id = held.field_id`,
+				`SELECT detail.name, held.value, held.resource_id FROM ${qualified(POLICY_TABLES.resourceDetailValues)} held JOIN ${qualified(POLICY_TABLES.resourceDetails)} detail ON detail.id = held.detail_id`,
 			),
 			[
 				{
@@ -1220,11 +1220,11 @@ suite("a resource's registration and change times", () => {
 		const before = Date.now();
 
 		const seeded = await seedPolicy(client, {
-			fields: { organization: {} },
+			details: { organization: {} },
 			resources: {
 				'STUDY-T1': {
 					baseTier: 'open',
-					fieldValues: { organization: 'Institut Exemple' },
+					detailValues: { organization: 'Institut Exemple' },
 					name: 'Timed',
 					registeredAt,
 					updatedAt,

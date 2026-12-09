@@ -17,7 +17,7 @@ import {
 } from '../../testing/fixtures/database.js';
 import { inTransactionAs, seededId, SYSTEM_ACTOR } from '../../testing/harness/policy.js';
 
-const BEFORE = '0024_curators_reach_staged_records';
+const BEFORE = '0025_resource_field_names_any_case';
 
 const AFTER = '0026_widening_requests';
 

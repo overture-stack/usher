@@ -13,11 +13,11 @@ import { readResourceUpdate } from './readResourceUpdate.js';
 import { actorOf, answered, changeOutcome, refuseWithin } from './operationOutcomes.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
 import {
-	clearResourceFieldValues,
-	findResourceFieldIds,
+	clearResourceDetailValues,
+	findResourceDetailIds,
 	readNamedResource,
 	readResource,
-	setResourceFieldValues,
+	setResourceDetailValues,
 	updateResourceDetails,
 } from './resourceStore.js';
 import {
@@ -43,25 +43,25 @@ const callerWithoutPerson = (): never => {
 	throw new ControllerError('a caller changing a resource holds no person record');
 };
 
-// The value a resource holds for a field, `null` for none.
-const fieldValueOf = ({ fields }: StoredResource, name: string): string | null =>
-	Object.hasOwn(fields, name) ? (fields[name] ?? null) : null;
+// The value a resource holds for a detail, `null` for none.
+const detailValueOf = ({ details }: StoredResource, name: string): string | null =>
+	Object.hasOwn(details, name) ? (details[name] ?? null) : null;
 
-// The field values an update changes against what the resource holds, by field name: a value sent
-// that is the one held is no change, nor is a field cleared that holds none.
-const fieldChangesOf = (
+// The detail values an update changes against what the resource holds, by detail name: a value sent
+// that is the one held is no change, nor is a detail cleared that holds none.
+const detailChangesOf = (
 	resource: StoredResource,
 	input: ResourceUpdate,
 ): readonly { name: string; value: string | null }[] =>
-	Object.entries(input.fields ?? {})
-		.filter(([name, value]) => value !== fieldValueOf(resource, name))
+	Object.entries(input.details ?? {})
+		.filter(([name, value]) => value !== detailValueOf(resource, name))
 		.map(([name, value]) => ({ name, value }));
 
-// The names of the members an update changes, each field as `fields.<name>` and never by its value.
+// The names of the members an update changes, each detail as `details.<name>` and never by its value.
 const changedMembers = (
 	resource: StoredResource,
 	input: ResourceUpdate,
-	fieldChanges: readonly { name: string }[],
+	detailChanges: readonly { name: string }[],
 ): readonly string[] =>
 	[
 		...(input.accessLevel === undefined || input.accessLevel === resource.accessLevel ? [] : ['accessLevel']),
@@ -71,7 +71,7 @@ const changedMembers = (
 			: ['curatorsReachStagedRecords']),
 		...(input.description === undefined || input.description === resource.description ? [] : ['description']),
 		...(input.displayName === undefined || input.displayName === resource.displayName ? [] : ['displayName']),
-		...fieldChanges.map(({ name }) => `fields.${name}`),
+		...detailChanges.map(({ name }) => `details.${name}`),
 	].toSorted();
 
 // A widening request closed by the Controller: the request, and why it closed.
@@ -153,21 +153,21 @@ const supersedeOpenWidening = async (
 /**
  * Creates the operation updating a resource's details, `PATCH /admin/resources/{externalId}`
  * (`updateResource`), its body a JSON Merge Patch read with {@link readResourceUpdate}: it takes
- * `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, and a member
+ * `accessLevel`, `curatorsReachStagedRecords`, `description`, `details` and `displayName`, and a member
  * left out keeps its value.
  *
  * In one transaction, the resource's row locked against every other change, it judges in turn: a
  * resource that does not exist, or one the caller may not see as a read judges it, a platform
  * administrator seeing a retired one, 404 `resourceNotFound`; a caller neither a platform
- * administrator nor a counted owner of it 403 `noAuthorityOnResource`; and a field named that the store
- * does not define 422 `unknownResourceField`. A member whose value is the one held is no change, so a
+ * administrator nor a counted owner of it 403 `noAuthorityOnResource`; and a detail named that the store
+ * does not define 422 `unknownResourceDetail`. A member whose value is the one held is no change, so a
  * patch changing nothing, an empty one included, writes nothing, records nothing and answers 200.
  *
  * A change widens when it moves the access level wider, as {@link accessLevelChange} judges it, or turns
  * `curatorsReachStagedRecords` on, as {@link curatorsReachChange} judges it. A widening asks for someone else
  * to confirm it:
  *
- * - it may change no other member, whether a description, a display name, a field value or the other of the
+ * - it may change no other member, whether a description, a display name, a detail value or the other of the
  *   two members moving the other way; one that does is refused 422 `wideningNotAlone`. Both members widening
  *   together is allowed.
  * - a retired resource's access may not be widened, by a platform administrator or anyone else: it is refused 409
@@ -193,9 +193,9 @@ const supersedeOpenWidening = async (
  * `resource.detailsUpdate` names it. A change of the other member alone leaves an open request as it is.
  *
  * Any applied change writes the details and the time they changed, at the configured clock's instant, and each
- * field value set or cleared; a change of the access level, or of `curatorsReachStagedRecords`, writes the
+ * detail value set or cleared; a change of the access level, or of `curatorsReachStagedRecords`, writes the
  * baseline notice, in the transaction, from the store's own trigger. It records `resource.detailsUpdate` once,
- * naming the resource and the members changed, each field as `fields.<name>` and no value. It is `critical` when the
+ * naming the resource and the members changed, each detail as `details.<name>` and no value. It is `critical` when the
  * access level or `curatorsReachStagedRecords` changed in either direction, and `info` otherwise; a member that moved
  * adds `accessLevelAfter` and `accessLevelBefore`, or `curatorsReachStagedRecordsAfter` and
  * `curatorsReachStagedRecordsBefore`. It answers 200 with the resource as a read shows it to the caller. A
@@ -252,20 +252,20 @@ export const resourceUpdateOperation = ({
 						subject: principal.subject,
 					});
 				const resource = (await readBack()) ?? resourceVanished();
-				const fieldNames = Object.keys(input.fields ?? {});
-				const fieldIds = await findResourceFieldIds(connection, databaseSchema, fieldNames);
-				if (!fieldNames.every((name) => fieldIds.has(name))) {
-					refuseWithin(RESOURCE_PROBLEMS.unknownResourceField);
+				const detailNames = Object.keys(input.details ?? {});
+				const detailIds = await findResourceDetailIds(connection, databaseSchema, detailNames);
+				if (!detailNames.every((name) => detailIds.has(name))) {
+					refuseWithin(RESOURCE_PROBLEMS.unknownResourceDetail);
 				}
 				const accessLevel = input.accessLevel ?? resource.accessLevel;
 				const accessLevelMoved = accessLevelChange(resource.accessLevel, accessLevel);
 				const curatorsReach = input.curatorsReachStagedRecords ?? resource.curatorsReachStagedRecords;
 				const curatorsReachMoved = curatorsReachChange(resource.curatorsReachStagedRecords, curatorsReach);
-				const fieldChanges = fieldChangesOf(resource, input).flatMap(({ name, value }) => {
-					const fieldId = fieldIds.get(name);
-					return fieldId === undefined ? [] : [{ fieldId, name, value }];
+				const detailChanges = detailChangesOf(resource, input).flatMap(({ name, value }) => {
+					const detailId = detailIds.get(name);
+					return detailId === undefined ? [] : [{ detailId, name, value }];
 				});
-				const changed = changedMembers(resource, input, fieldChanges);
+				const changed = changedMembers(resource, input, detailChanges);
 				if (changed.length === 0) {
 					return answered(200, resourceView(resource, reader));
 				}
@@ -373,12 +373,14 @@ export const resourceUpdateOperation = ({
 					resourceId: standing.id,
 					updatedAt: now,
 				});
-				await setResourceFieldValues(connection, databaseSchema, {
+				await setResourceDetailValues(connection, databaseSchema, {
 					resourceId: standing.id,
-					values: fieldChanges.flatMap(({ fieldId, value }) => (value === null ? [] : [{ fieldId, value }])),
+					values: detailChanges.flatMap(({ detailId, value }) =>
+						value === null ? [] : [{ detailId, value }],
+					),
 				});
-				await clearResourceFieldValues(connection, databaseSchema, {
-					fieldIds: fieldChanges.filter(({ value }) => value === null).map(({ fieldId }) => fieldId),
+				await clearResourceDetailValues(connection, databaseSchema, {
+					detailIds: detailChanges.filter(({ value }) => value === null).map(({ detailId }) => detailId),
 					resourceId: standing.id,
 				});
 				await record({

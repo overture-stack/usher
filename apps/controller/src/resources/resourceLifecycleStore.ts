@@ -41,7 +41,7 @@ export interface LifecycleStore {
 	/** The ids of the invitations to the resource still pending at the instant given. */
 	pendingInvitations(resourceId: string, now: Date): Promise<readonly string[]>;
 
-	/** Deletes a registration no application serves, with its category links, its field values, its widening requests and its own categories. */
+	/** Deletes a registration no application serves, with its category links, its detail values, its widening requests and its own categories. */
 	removeRegistration(resourceId: string): Promise<void>;
 
 	/** Marks the resource retired. */
@@ -117,7 +117,7 @@ export const sqlLifecycleStore = (
 			).rows.map(({ id }) => id),
 		removeRegistration: async (resourceId) => {
 			await connection.query(`DELETE FROM ${table('resource_categories')} WHERE resource_id = $1`, [resourceId]);
-			await connection.query(`DELETE FROM ${table('resource_field_values')} WHERE resource_id = $1`, [
+			await connection.query(`DELETE FROM ${table('resource_detail_values')} WHERE resource_id = $1`, [
 				resourceId,
 			]);
 			await connection.query(`DELETE FROM ${table('widening_requests')} WHERE resource_id = $1`, [resourceId]);

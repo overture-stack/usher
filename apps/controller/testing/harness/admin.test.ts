@@ -41,7 +41,7 @@ import {
 	createGrant,
 	createSelfGrant,
 	decideGrantRequest,
-	defineResourceField,
+	defineResourceDetail,
 	deleteResource,
 	deniedEventReason,
 	EXTERNAL_ID_MAXIMUM_LENGTH,
@@ -67,7 +67,7 @@ import {
 	managementRouteOf,
 	managementRouteOfOperation,
 	listPersonGrants,
-	listResourceFields,
+	listResourceDetails,
 	listResourceGrants,
 	listResources,
 	importFromEgo,
@@ -96,7 +96,7 @@ import {
 	registerResource,
 	removeSubmitter,
 	RESOURCE_REVOCATION_REASONS,
-	resourceFieldsOf,
+	resourceDetailsOf,
 	resourceViewOf,
 	RESTORATION_REASONS,
 	restoreResource,
@@ -192,14 +192,14 @@ const OPERATIONS: readonly Expected[] = [
 			applications: ['arranger-clinical'],
 			displayName: 'Cardiac Outcomes',
 			externalId: 'STUDY-A1',
-			fields: { organization: 'Institut Exemple du Sud' },
+			details: { organization: 'Institut Exemple du Sud' },
 		},
 		call: (caller) =>
 			registerResource(caller, {
 				applications: ['arranger-clinical'],
 				displayName: 'Cardiac Outcomes',
 				externalId: 'STUDY-A1',
-				fields: { organization: 'Institut Exemple du Sud' },
+				details: { organization: 'Institut Exemple du Sud' },
 			}),
 		method: 'POST',
 		name: 'registerResource',
@@ -212,11 +212,11 @@ const OPERATIONS: readonly Expected[] = [
 		target: '/admin/resources/STUDY%20A%2F1',
 	},
 	{
-		body: { description: null, fields: { organization: null } },
+		body: { description: null, details: { organization: null } },
 		call: (caller) =>
 			updateResource(caller, 'STUDY-A1', {
 				description: null,
-				fields: { organization: null },
+				details: { organization: null },
 			}),
 		contentType: 'application/merge-patch+json',
 		method: 'PATCH',
@@ -295,16 +295,16 @@ const OPERATIONS: readonly Expected[] = [
 	},
 	{
 		body: { name: 'organization' },
-		call: (caller) => defineResourceField(caller, { name: 'organization' }),
+		call: (caller) => defineResourceDetail(caller, { name: 'organization' }),
 		method: 'POST',
-		name: 'defineResourceField',
-		target: '/admin/resource-fields',
+		name: 'defineResourceDetail',
+		target: '/admin/resource-details',
 	},
 	{
-		call: (caller) => listResourceFields(caller),
+		call: (caller) => listResourceDetails(caller),
 		method: 'GET',
-		name: 'listResourceFields',
-		target: '/admin/resource-fields',
+		name: 'listResourceDetails',
+		target: '/admin/resource-details',
 	},
 	{
 		body: {
@@ -1012,12 +1012,14 @@ suite('the problem codes and reason vocabularies', () => {
 				'orphanedResourceGrantTooLong',
 				'ownerGrantsDoNotExpire',
 				'registrationHasHistory',
+				'resourceDetailNameCharacters',
+				'resourceDetailNameLength',
 				'selfGrantExpiryRequired',
 				'selfGrantTooLong',
 				'unknownAccessLevel',
 				'unknownApplication',
 				'unknownDecision',
-				'unknownResourceField',
+				'unknownResourceDetail',
 				'wideningNotAlone',
 			],
 			503: ['directoryNotConfigured', 'directoryUnavailable', 'storeUnavailable'],
@@ -1091,7 +1093,7 @@ suite('reading what the API answers', () => {
 				categories: ['resource.panel', 'resource.board'],
 				displayName: 'Cardiac Outcomes',
 				externalId: 'STUDY-A1',
-				fields: { organization: 'Institut Exemple du Sud' },
+				details: { organization: 'Institut Exemple du Sud' },
 				registeredAt: '2026-10-01T12:00:00Z',
 				registeredBy: { subject: 'admin-0001' },
 				suppressed: false,
@@ -1108,7 +1110,7 @@ suite('reading what the API answers', () => {
 		assert.deepEqual(view.categories, ['resource.board', 'resource.panel']);
 		assert.equal(view.description, null);
 		assert.equal(view.registrantSubject, 'admin-0001');
-		assert.deepEqual(view.fields, { organization: 'Institut Exemple du Sud' });
+		assert.deepEqual(view.details, { organization: 'Institut Exemple du Sud' });
 		assert.equal(view.grants, undefined);
 		assert.throws(() => resourceViewOf(other, 'a list'), {
 			message: 'a list answered no JSON object',
@@ -1155,26 +1157,26 @@ suite('reading what the API answers', () => {
 		);
 	});
 
-	test('reads the category and field listings, sorted by name, and an audit page', async (context) => {
-		const [categories, fields, audit] = await answersTo(context, [
+	test('reads the category and detail listings, sorted by name, and an audit page', async (context) => {
+		const [categories, details, audit] = await answersTo(context, [
 			json({
 				categories: [
 					{ description: 'Controlled', name: 'global.controlled' },
 					{ name: 'global.community-governed' },
 				],
 			}),
-			json({ fields: [{ description: 'Who runs it', name: 'organization' }] }),
+			json({ details: [{ description: 'Who runs it', name: 'organization' }] }),
 			json({ events: [{ id: 'event-1' }], next: 'cursor-3' }),
 		]);
 		assert.ok(categories);
-		assert.ok(fields);
+		assert.ok(details);
 		assert.ok(audit);
 
 		assert.deepEqual(categoriesOf(categories), [
 			{ description: null, name: 'global.community-governed' },
 			{ description: 'Controlled', name: 'global.controlled' },
 		]);
-		assert.deepEqual(resourceFieldsOf(fields), [{ description: 'Who runs it', name: 'organization' }]);
+		assert.deepEqual(resourceDetailsOf(details), [{ description: 'Who runs it', name: 'organization' }]);
 		assert.deepEqual(auditPageOf(audit), {
 			events: [{ id: 'event-1' }],
 			next: 'cursor-3',

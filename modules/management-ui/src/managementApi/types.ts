@@ -265,11 +265,11 @@ export interface Resource {
 	/** `null` for a resource with no description. */
 	description: string | null;
 
+	/** Values by resource detail name; a cleared value is left out. */
+	details: Readonly<Record<string, string>>;
+
 	displayName: string;
 	externalId: ExternalId;
-
-	/** Values by resource field name; a cleared value is left out. */
-	fields: Readonly<Record<string, string>>;
 
 	/** Its grants, revoked ones left out, each with its holder; given in a platform administrator's listing. */
 	grants?: readonly Grant[];
@@ -427,9 +427,9 @@ export const RESOURCE_FIELDS: FieldManifest<Resource> = fieldsOf<Resource>()({
 		'categories',
 		'curatorsReachStagedRecords',
 		'description',
+		'details',
 		'displayName',
 		'externalId',
-		'fields',
 		'registeredAt',
 		'retired',
 		'suppressed',

@@ -102,14 +102,14 @@ erDiagram
     uuid retired_by FK "nullable"
     boolean curators_reach_staged_records
   }
-  resource_fields {
+  resource_details {
     uuid id PK
     text name
     text description "nullable"
   }
-  resource_field_values {
+  resource_detail_values {
     uuid resource_id PK, FK
-    uuid field_id PK, FK
+    uuid detail_id PK, FK
     text value
   }
   categories {
@@ -138,8 +138,8 @@ erDiagram
   }
   users ||--o{ resources : "registered_by"
   users |o--o{ resources : "retired_by"
-  resource_fields ||--o{ resource_field_values : "field_id"
-  resources ||--o{ resource_field_values : "resource_id"
+  resource_details ||--o{ resource_detail_values : "detail_id"
+  resources ||--o{ resource_detail_values : "resource_id"
   resources |o--o{ categories : "resource_id"
   categories ||--o{ resource_categories : "category_id"
   resources ||--o{ resource_categories : "resource_id"

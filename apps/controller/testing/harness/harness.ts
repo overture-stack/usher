@@ -338,7 +338,7 @@ export const RETENTION_DEFAULTS = Object.freeze({
 const NOTHING_SEEDED: SeededPolicy = Object.freeze({
 	applications: {},
 	categories: {},
-	fields: {},
+	details: {},
 	grants: {},
 	groups: {},
 	invitations: [],

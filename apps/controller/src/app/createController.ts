@@ -51,7 +51,7 @@ import { createNoticeChannel, createUsedAssertions } from '../noticeChannel/inde
 import { createCursorCipher, createNoticeReader } from '../noticeStream/index.js';
 import { createPlannedOperationRoutes } from '../plannedOperations/index.js';
 import { createReadiness } from '../readiness/index.js';
-import { createResourceRoutes } from '../resources/index.js';
+import { createResourceDetailRoutes, createResourceRoutes } from '../resources/index.js';
 import { createRetentionSweep } from '../retention/index.js';
 import { judgeSignInCredential, readStoredRefusal } from '../signInTokens/index.js';
 import { createSignOutRoute, logoutTokenRefusalTallyEvent, SIGN_OUTS_RELAYING_OFF } from '../signOuts/index.js';
@@ -402,6 +402,7 @@ export const createController = (configuration: ControllerConfiguration): Contro
 			management,
 		),
 		...createResourceRoutes({ directory, settings, store: reader, trail: wakingTrail }, management),
+		...createResourceDetailRoutes({ settings, store: reader, trail: wakingTrail }, management),
 		...createGrantRoutes(
 			{
 				directory,

@@ -58,10 +58,10 @@ export const ABSENT = 'STUDY-ZZ';
  */
 export const WIDENED_CHARACTERS = ' :*/Ééſ';
 
-/** The administrator-defined field every fixture defines (the contract's `defineResourceField`). */
+/** The administrator-defined detail every fixture defines (the contract's `defineResourceDetail`). */
 export const ORGANIZATION = 'organization';
 
-/** A second administrator-defined field, for a value left alone while another changes. */
+/** A second administrator-defined detail, for a value left alone while another changes. */
 export const FUNDER = 'funder';
 
 /** The length limits, in characters after NFC (`docs/deployment.md` § Registering resources). */
@@ -150,7 +150,7 @@ const BASE_FIXTURE = {
 		{ decidedAt: daysAgo(2), decision: 'accepted', grant: 'emileViewedA1' },
 		{ decidedAt: daysAgo(2), decision: 'accepted', grant: 'longViewedA1' },
 	],
-	fields: {
+	details: {
 		[FUNDER]: { description: 'Who funds the study' },
 		[ORGANIZATION]: { description: 'Who runs the study' },
 	},
@@ -189,7 +189,7 @@ const BASE_FIXTURE = {
 			baseTier: 'grant',
 			categories: { 'local-panel': {} },
 			description: STUDY_A1.description,
-			fieldValues: {
+			detailValues: {
 				[FUNDER]: STUDY_A1.funder,
 				[ORGANIZATION]: STUDY_A1.organization,
 			},
@@ -204,7 +204,7 @@ const BASE_FIXTURE = {
 		[RESOURCES.o1]: {
 			baseTier: 'open',
 			description: 'Public beach monitoring',
-			fieldValues: { [ORGANIZATION]: 'Coastal Example Collective' },
+			detailValues: { [ORGANIZATION]: 'Coastal Example Collective' },
 			name: 'Beach monitoring',
 		},
 		[RESOURCES.r1]: {
@@ -224,7 +224,7 @@ const BASE_FIXTURE = {
 /**
  * The fixture most of the resource tests share, synthetic throughout, with a test's entries added
  * over it: the two applications, `arranger-clinical` serving STUDY-A1; the global categories
- * `controlled` and `community-governed` beside the seeded `unmarked`; the fields `organization` and
+ * `controlled` and `community-governed` beside the seeded `unmarked`; the details `organization` and
  * `funder`; STUDY-A1 and STUDY-B2 at `grant`, each with a category of its own, STUDY-O1 at `open`
  * and STUDY-R1 at `registered`; Ana's and Dana's accepted owner grants on STUDY-A1 and STUDY-B2;
  * and on STUDY-A1 Bo's pending curator grant and Eli's accepted, Émile's revoked, Long's expired
@@ -236,21 +236,21 @@ const BASE_FIXTURE = {
 export const resourcesFixture = (extra: PolicyFixture = {}): PolicyFixture => mergedPolicy(BASE_FIXTURE, extra);
 
 /**
- * The fixture for registering through the API: the two applications serving nothing, the two fields,
+ * The fixture for registering through the API: the two applications serving nothing, the two details,
  * the cast's users, and no resource, grant or category beyond the seeded `unmarked`.
  *
  * @param extra entries added over it.
  */
 export const registrationFixture = ({
 	categories = {},
-	fields = {},
-}: Pick<PolicyFixture, 'categories' | 'fields'> = {}): PolicyFixture => ({
+	details = {},
+}: Pick<PolicyFixture, 'categories' | 'details'> = {}): PolicyFixture => ({
 	applications: {
 		[CLINICAL]: { serves: [] },
 		[ENVIRONMENTAL]: { serves: [] },
 	},
 	categories,
-	fields: { ...BASE_FIXTURE.fields, ...fields },
+	details: { ...BASE_FIXTURE.details, ...details },
 	users: BASE_FIXTURE.users,
 });
 

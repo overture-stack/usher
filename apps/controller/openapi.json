@@ -965,15 +965,15 @@
 					"description": {
 						"type": "string"
 					},
-					"displayName": {
-						"type": "string"
-					},
-					"fields": {
+					"details": {
 						"additionalProperties": {
 							"type": "string"
 						},
-						"description": "Values by resource field name. A value for a field not defined by the instance is reported, never written.",
+						"description": "Values by resource detail name. A value for a detail not defined by the instance is reported, never written.",
 						"type": "object"
+					},
+					"displayName": {
+						"type": "string"
 					},
 					"studyId": {
 						"type": "string"
@@ -1957,8 +1957,8 @@
 					"studyId": {
 						"type": "string"
 					},
-					"undefinedFields": {
-						"description": "Values given by its details for resource fields not defined by the instance, each reported and none written.",
+					"undefinedDetails": {
+						"description": "Values given in its study details for resource details not defined by the instance, each reported and none written.",
 						"items": {
 							"additionalProperties": false,
 							"properties": {
@@ -1983,7 +1983,7 @@
 					"policies",
 					"reasons",
 					"studyId",
-					"undefinedFields"
+					"undefinedDetails"
 				],
 				"type": "object"
 			},
@@ -2014,18 +2014,18 @@
 					"description": {
 						"type": ["string", "null"]
 					},
+					"details": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"description": "Values by resource detail name. A cleared value is left out.",
+						"type": "object"
+					},
 					"displayName": {
 						"type": "string"
 					},
 					"externalId": {
 						"$ref": "#/components/schemas/ExternalId"
-					},
-					"fields": {
-						"additionalProperties": {
-							"type": "string"
-						},
-						"description": "Values by resource field name. A cleared value is left out.",
-						"type": "object"
 					},
 					"grantSummary": {
 						"additionalProperties": {
@@ -2072,9 +2072,9 @@
 					"categories",
 					"curatorsReachStagedRecords",
 					"description",
+					"details",
 					"displayName",
 					"externalId",
-					"fields",
 					"registeredAt",
 					"retired",
 					"suppressed",
@@ -2082,8 +2082,9 @@
 				],
 				"type": "object"
 			},
-			"ResourceField": {
+			"ResourceDetail": {
 				"additionalProperties": false,
+				"description": "A resource detail: its name, and its description, `null` when it has none.",
 				"properties": {
 					"description": {
 						"type": ["string", "null"]
@@ -2095,30 +2096,38 @@
 				"required": ["description", "name"],
 				"type": "object"
 			},
-			"ResourceFieldDefinition": {
+			"ResourceDetailDefinition": {
+				"additionalProperties": false,
+				"description": "The detail to define: its name, and optionally its description. Any other member is refused.",
 				"properties": {
 					"description": {
+						"description": "At most 4096 characters once normalized to NFC; a longer one is refused with `422`.",
 						"type": "string"
 					},
 					"name": {
+						"description": "From 1 to 128 characters: an ASCII letter, then ASCII letters, digits and underscores. A name another detail holds in any letter case is refused with `409`; the letter case sent is kept.",
 						"examples": ["organization"],
+						"maxLength": 128,
+						"minLength": 1,
+						"pattern": "^[A-Za-z][A-Za-z0-9_]*$",
 						"type": "string"
 					}
 				},
 				"required": ["name"],
 				"type": "object"
 			},
-			"ResourceFieldList": {
+			"ResourceDetailList": {
 				"additionalProperties": false,
+				"description": "The resource details the instance defines, ordered by name.",
 				"properties": {
-					"fields": {
+					"details": {
 						"items": {
-							"$ref": "#/components/schemas/ResourceField"
+							"$ref": "#/components/schemas/ResourceDetail"
 						},
 						"type": "array"
 					}
 				},
-				"required": ["fields"],
+				"required": ["details"],
 				"type": "object"
 			},
 			"ResourcePage": {
@@ -2160,19 +2169,19 @@
 						"description": "At most 4096 characters once normalized to NFC; a longer one is refused with `422`.",
 						"type": "string"
 					},
+					"details": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"description": "Values by resource detail name, each a string. A name not defined by the instance is refused with `422` `unknownResourceDetail`, and a value that is not a string, `null` included, with `400`.",
+						"type": "object"
+					},
 					"displayName": {
 						"description": "Not blank, and at most 256 characters once normalized to NFC; any other is refused with `422`.",
 						"type": "string"
 					},
 					"externalId": {
 						"$ref": "#/components/schemas/ExternalId"
-					},
-					"fields": {
-						"additionalProperties": {
-							"type": "string"
-						},
-						"description": "Values by resource field name. A value for a field not defined by the instance is refused with `422`.",
-						"type": "object"
 					},
 					"owners": {
 						"description": "Its first owners, written as owner grants with the registration.",
@@ -2229,16 +2238,16 @@
 						"description": "At most 4096 characters once normalized to NFC, or `null` to clear it; a longer one is refused with `422`.",
 						"type": ["string", "null"]
 					},
-					"displayName": {
-						"description": "Not blank, and at most 256 characters once normalized to NFC. `null`, a blank name and a longer one are refused with `422`.",
-						"type": ["string", "null"]
-					},
-					"fields": {
+					"details": {
 						"additionalProperties": {
 							"type": ["string", "null"]
 						},
-						"description": "Values set, or cleared with `null`, by resource field name. A field not defined by the instance is refused with `422`.",
+						"description": "Values set, or cleared with `null`, by resource detail name. A detail not defined by the instance is refused with `422`.",
 						"type": "object"
+					},
+					"displayName": {
+						"description": "Not blank, and at most 256 characters once normalized to NFC. `null`, a blank name and a longer one are refused with `422`.",
+						"type": ["string", "null"]
 					}
 				},
 				"required": [],
@@ -4333,7 +4342,7 @@
 								}
 							}
 						},
-						"description": "`kind` `grantByAddress`: a counted owner named the holder by address, answered alike whether or not an account holds the address. `requests`: a platform administrator's grant on a resource without an owner is recorded as a request per category, `requestKind` `orphanedResource`, each pending until another platform administrator, or an owner the resource gains, decides it."
+						"description": "`kind` `grantByAddress`: a counted owner named the holder by address, answered alike whether or not an account holds the address. `requests`: a platform administrator's grant of a role other than `owner` and `submitter`, for someone else, on a resource without an owner, is recorded as a request per category, `requestKind` `orphanedResource`, each pending until another platform administrator, or an owner the resource gains, decides it."
 					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
@@ -6200,10 +6209,10 @@
 				"tags": ["People"]
 			}
 		},
-		"/admin/resource-fields": {
+		"/admin/resource-details": {
 			"get": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nLists the resource fields defined by the instance.",
-				"operationId": "listResourceFields",
+				"description": "A person registering or updating resources cannot give a value for a detail without knowing which details the instance defines, so this lists them. It shows each detail's name and description and never a value any resource holds, so it discloses nothing about any resource.\n\nLists the resource details the instance defines, each by its name and its description, ordered by name in byte order. Any signed-in principal of the Management API may list them. The listing records nothing.\n\nChecked in this order:\n\n1. Usher has no administrator yet: `403` `noAdministratorYet`.\n2. You are a service account: `403` `serviceAccountNotPermitted`.",
+				"operationId": "listResourceDetails",
 				"responses": {
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
@@ -6233,8 +6242,8 @@
 						},
 						"description": "A service account calls; `serviceAccountNotPermitted`, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+					"500": {
+						"$ref": "#/components/responses/InternalError"
 					},
 					"503": {
 						"$ref": "#/components/responses/ReadUnavailable"
@@ -6243,11 +6252,11 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ResourceFieldList"
+									"$ref": "#/components/schemas/ResourceDetailList"
 								}
 							}
 						},
-						"description": "The resource fields."
+						"description": "The resource details, each with its name and its description, `null` when it has none, ordered by name."
 					}
 				},
 				"security": [
@@ -6255,21 +6264,21 @@
 						"managementToken": []
 					}
 				],
-				"summary": "Lists the resource fields",
-				"tags": ["Resource fields"]
+				"summary": "Lists the resource details",
+				"tags": ["Resource details"]
 			},
 			"post": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nDefines a resource field for every resource of the instance, for platform administrators. A resource's value for it is set and cleared through the resource's update.",
-				"operationId": "defineResourceField",
+				"description": "What a resource carries beyond its name and description differs from one instance to the next, so an instance defines the details its resources carry, such as the organization running a study; until a detail is defined, no resource can hold a value for it.\n\nDefines a resource detail for every resource of the instance, for platform administrators. A resource's value for it is given at registration, and set and cleared through the resource's update. A definition is never removed or renamed.\n\nA name is a plain identifier, since it becomes a key of the `details` object every consumer of a resource reads: it is from 1 to 128 characters long, starts with an ASCII letter and holds ASCII letters, digits and underscores alone, which keeps out `__proto__`. A name keeps the letter case it is defined in, and only one detail holds a name in any letter case: once `Organization` is defined, `organization` is refused.\n\nChecked in this order:\n\n1. You are not a platform administrator: `403` `administratorOnly`, before the body is read.\n2. The body is not one object holding a `name` string, and a `description` string if sent, and no other member: `400`.\n3. The name is empty or longer than 128 characters: `422` `resourceDetailNameLength`.\n4. The name does not start with an ASCII letter, or holds a character other than ASCII letters, digits and underscores: `422` `resourceDetailNameCharacters`.\n5. The description is longer than 4096 characters once normalized to NFC: `422` `descriptionTooLong`.\n6. A detail holds that name in any letter case: `409` `alreadyExists`, the text naming that detail, and nothing is written.\n\nUsher logs the definition as the audit event `resourceDetail.definition`, at `info`. A refused definition records the name given when it is one that could be defined.",
+				"operationId": "defineResourceDetail",
 				"requestBody": {
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ResourceFieldDefinition"
+								"$ref": "#/components/schemas/ResourceDetailDefinition"
 							}
 						}
 					},
-					"description": "The field.",
+					"description": "The detail.",
 					"required": true
 				},
 				"responses": {
@@ -6305,20 +6314,75 @@
 						},
 						"description": "The principal is no platform administrator; `administratorOnly`, before any lookup, so the answer is the same whether or not the thing named exists. A service account receives `serviceAccountNotPermitted`. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["alreadyExists"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`alreadyExists`: a resource detail holds that name in some letter case, and the text names it by the spelling it was defined under; choose another name."
+					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
 					},
 					"415": {
 						"$ref": "#/components/responses/JsonOnly"
 					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"descriptionTooLong",
+														"resourceDetailNameCharacters",
+														"resourceDetailNameLength"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`resourceDetailNameLength`: the name is empty or longer than 128 characters. `resourceDetailNameCharacters`: the name does not start with an ASCII letter, or holds a character other than ASCII letters, digits and underscores. `descriptionTooLong`: the description is longer than 4096 characters once normalized to NFC."
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
 					},
 					"2XX": {
-						"description": "The resource field is defined."
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ResourceDetail"
+								}
+							}
+						},
+						"description": "The resource detail is defined, answered with its name and its description, `null` when none was given."
 					}
 				},
 				"security": [
@@ -6326,8 +6390,8 @@
 						"managementToken": []
 					}
 				],
-				"summary": "Defines a resource field",
-				"tags": ["Resource fields"]
+				"summary": "Defines a resource detail",
+				"tags": ["Resource details"]
 			}
 		},
 		"/admin/resources": {
@@ -6440,7 +6504,7 @@
 				"tags": ["Resources"]
 			},
 			"post": {
-				"description": "A resource registered nowhere is reached by nobody, since an application reaches only the resources registered as served by it. Its externalId is the value its records carry, so one already registered in any letter case is refused: two resources over one identifier would let whoever governs the second grant access to records governed by the first, and an administrator is never named an owner, since an owner grants themself data with nobody else deciding.\n\nRegisters a resource under its externalId, for platform administrators.\n\n`applications` names every application serving the resource from registration on, and each must be registered. `owners` names its first owners, each one person by subject or by address, as a grant's holder is named, and each person once. Each address is resolved through the directory, in the order named, before anything is written: an address held by no single account is refused with `404` `holderNotFound`, one resolving to the registering administrator with `403` `administratorSelfOwnership`, and one person named twice once the addresses are resolved, by a subject and an address or by two addresses, with `422`. Each is written as an owner grant on the whole resource, with no expiry, in the registration's transaction: a holder the Controller has never met is recorded with it, and its acceptance is recorded with it when the instance accepts grants at creation. A platform administrator never names themself. Each value in `fields` names a resource field defined by the instance.\n\nAn externalId is in Unicode normalization form C, and from 1 to 128 characters long. It starts with a letter or a digit and holds letters, digits, dots, underscores and hyphens, or the wider set configured for the instance, never a filter marker, and is never `__proto__`. One externalId names one resource in any letter case, a retired resource included.",
+				"description": "A resource registered nowhere is reached by nobody, since an application reaches only the resources registered as served by it. Its externalId is the value its records carry, so one already registered in any letter case is refused: two resources over one identifier would let whoever governs the second grant access to records governed by the first, and an administrator is never named an owner, since an owner grants themself data with nobody else deciding.\n\nRegisters a resource under its externalId, for platform administrators.\n\n`applications` names every application serving the resource from registration on, and each must be registered. `owners` names its first owners, each one person by subject or by address, as a grant's holder is named, and each person once. Each address is resolved through the directory, in the order named, before anything is written: an address held by no single account is refused with `404` `holderNotFound`, one resolving to the registering administrator with `403` `administratorSelfOwnership`, and one person named twice once the addresses are resolved, by a subject and an address or by two addresses, with `422`. Each is written as an owner grant on the whole resource, with no expiry, in the registration's transaction: a holder the Controller has never met is recorded with it, and its acceptance is recorded with it when the instance accepts grants at creation. A platform administrator never names themself. `details` gives values for resource details by name, each a string, and each name must be a detail the instance defines: a registration naming one it does not define is refused with `422` `unknownResourceDetail`, and nothing of it is written. The values are written in the registration's transaction, and the registration's audit event names the details given, never their values.\n\nAn externalId is in Unicode normalization form C, and from 1 to 128 characters long. It starts with a letter or a digit and holds letters, digits, dots, underscores and hyphens, or the wider set configured for the instance, never a filter marker, and is never `__proto__`. One externalId names one resource in any letter case, a retired resource included.",
 				"operationId": "registerResource",
 				"requestBody": {
 					"content": {
@@ -6545,7 +6609,7 @@
 								}
 							}
 						},
-						"description": "A rule is broken. `unknownApplication` names an application that is not registered, refusing the whole registration. The rest carry unnamed codes: an externalId breaking a rule of its form, NFC included; a display name that is blank or longer than 256 characters; a description longer than 4096 characters; an access level left out, or other than `open`, `registered` and `grant`; a value for a field not defined by the instance; an owner naming other than exactly one person, or an address not in the form of an address; and one person named twice among the owners, by one subject, by one address in any letter case, or, once the addresses are resolved, by a subject and an address or by two addresses held by one account."
+						"description": "A rule is broken. `unknownApplication` names an application that is not registered, and `unknownResourceDetail` a name in `details` that the instance does not define, each refusing the whole registration. The rest carry unnamed codes: an externalId breaking a rule of its form, NFC included; a display name that is blank or longer than 256 characters; a description longer than 4096 characters; an access level left out, or other than `open`, `registered` and `grant`; an owner naming other than exactly one person, or an address not in the form of an address; and one person named twice among the owners, by one subject, by one address in any letter case, or, once the addresses are resolved, by a subject and an address or by two addresses held by one account."
 					},
 					"503": {
 						"content": {
@@ -6812,7 +6876,7 @@
 				"tags": ["Resources"]
 			},
 			"patch": {
-				"description": "Widening who can reach a resource shows its records to more people, so no one widens it alone: a widening is asked for as a widening request, answered `202`, while another person could confirm it, and applied at once only where nobody else could.\n\nUpdates a resource's details, access level, whether its curators reach its staged records, and field values, as a JSON Merge Patch, for platform administrators and the resource's owners. A string sets a member, a member left out keeps its value, and `null` clears a description or a field value. The externalId stays as registered. It narrows the access level, from `open` to `registered` to `grant`, in one step or two, and turns `curatorsReachStagedRecords` off; it widens either, from `grant` to `registered` or `open` and from `registered` to `open`, and turns `curatorsReachStagedRecords` on, for an administrator and an owner alike.\n\nChecked in this order:\n\n1. The body is not one object, or `accessLevel`, `description` or `displayName` holds something other than a string or `null`, or `curatorsReachStagedRecords` something other than `true` or `false`, or `fields` something other than an object of strings and `null`s: `400`.\n2. The body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, such as `externalId`: `422` `memberNotSettable`.\n3. A rule applied at registration is broken, judged in registration's order: a display name that is `null`, blank or longer than 256 characters once normalized to NFC, `displayNameBlank` or `displayNameTooLong`; a description longer than 4096 characters, `descriptionTooLong`; an access level that is `null` or other than `open`, `registered` and `grant`, `unknownAccessLevel`: each `422`.\n4. No resource holds the externalId, or you may not see the one that does: `404` `resourceNotFound`. A platform administrator sees a retired resource, and its former owners do not.\n5. You are neither a platform administrator nor an owner of the resource who accepted their owner grant: `403` `noAuthorityOnResource`.\n6. `fields` names a field the instance does not define: `422` `unknownResourceField`.\n7. The update widens the access level or turns `curatorsReachStagedRecords` on, and changes any other member too: `422` `wideningNotAlone`. Both members widening together are allowed.\n8. The update widens either, and the resource is retired: `409` `wideningOfRetiredResource`. A retired resource holds no open widening request, its retirement having closed it.\n9. The update widens either, and the resource's open widening request is not lapsed and its asker still owns the resource or is a platform administrator: `409` `wideningPending`. A request that has lapsed, or whose asker lost that standing, is closed and the widening goes on.\n10. The update widens either, and another counted owner of the resource or another live platform administrator, other than the caller, exists: the widening is written as a widening request, not applied, and answered `202` with the request, as a read of it shows it, its state `pending`. The resource is left as it was, and no baseline notice is sent. Where nobody else could confirm it, the widening is applied at once, as a narrowing is.\n\nAn update narrowing the access level, or turning `curatorsReachStagedRecords` off, closes an open widening request that widens the member it narrows, as `superseded`. An update changing only another member leaves an open request as it is.\n\nA member sent with the value the resource holds is no change, and a field cleared that holds no value is none either. A patch changing nothing, an empty one included, writes nothing, records nothing, and is answered with the resource as it is. Otherwise Usher writes the change in one transaction, and a change of the access level or of `curatorsReachStagedRecords` sends the baseline notice to every Bridge. An applied change logs one audit event, `resource.detailsUpdate`, naming the members changed, each field as `fields.<name>` and never their values: at `critical` when the access level or `curatorsReachStagedRecords` moved in either direction, with each member that moved before and after, and at `info` otherwise. A widening asked for logs `resource.wideningRequest` at `info`, naming the request.\n\nThe answer is the resource as a read shows it to you, as it stands after the change.",
+				"description": "Widening who can reach a resource shows its records to more people, so no one widens it alone: a widening is asked for as a widening request, answered `202`, while another person could confirm it, and applied at once only where nobody else could.\n\nUpdates a resource's display name and description, access level, whether its curators reach its staged records, and instance-defined details, as a JSON Merge Patch, for platform administrators and the resource's owners. A string sets a member, a member left out keeps its value, and `null` clears a description or a detail value. The externalId stays as registered. It narrows the access level, from `open` to `registered` to `grant`, in one step or two, and turns `curatorsReachStagedRecords` off; it widens either, from `grant` to `registered` or `open` and from `registered` to `open`, and turns `curatorsReachStagedRecords` on, for an administrator and an owner alike.\n\nChecked in this order:\n\n1. The body is not one object, or `accessLevel`, `description` or `displayName` holds something other than a string or `null`, or `curatorsReachStagedRecords` something other than `true` or `false`, or `details` something other than an object of strings and `null`s: `400`.\n2. The body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `details` and `displayName`, such as `externalId`: `422` `memberNotSettable`.\n3. A rule applied at registration is broken, judged in registration's order: a display name that is `null`, blank or longer than 256 characters once normalized to NFC, `displayNameBlank` or `displayNameTooLong`; a description longer than 4096 characters, `descriptionTooLong`; an access level that is `null` or other than `open`, `registered` and `grant`, `unknownAccessLevel`: each `422`.\n4. No resource holds the externalId, or you may not see the one that does: `404` `resourceNotFound`. A platform administrator sees a retired resource, and its former owners do not.\n5. You are neither a platform administrator nor an owner of the resource who accepted their owner grant: `403` `noAuthorityOnResource`.\n6. `details` names a detail the instance does not define: `422` `unknownResourceDetail`.\n7. The update widens the access level or turns `curatorsReachStagedRecords` on, and changes any other member too: `422` `wideningNotAlone`. Both members widening together are allowed.\n8. The update widens either, and the resource is retired: `409` `wideningOfRetiredResource`. A retired resource holds no open widening request, its retirement having closed it.\n9. The update widens either, and the resource's open widening request is not lapsed and its asker still owns the resource or is a platform administrator: `409` `wideningPending`. A request that has lapsed, or whose asker lost that standing, is closed and the widening goes on.\n10. The update widens either, and another counted owner of the resource or another live platform administrator, other than the caller, exists: the widening is written as a widening request, not applied, and answered `202` with the request, as a read of it shows it, its state `pending`. The resource is left as it was, and no baseline notice is sent. Where nobody else could confirm it, the widening is applied at once, as a narrowing is.\n\nAn update narrowing the access level, or turning `curatorsReachStagedRecords` off, closes an open widening request that widens the member it narrows, as `superseded`. An update changing only another member leaves an open request as it is.\n\nA member sent with the value the resource holds is no change, and a detail cleared that holds no value is none either. A patch changing nothing, an empty one included, writes nothing, records nothing, and is answered with the resource as it is. Otherwise Usher writes the change in one transaction, and a change of the access level or of `curatorsReachStagedRecords` sends the baseline notice to every Bridge. An applied change logs one audit event, `resource.detailsUpdate`, naming the members changed, each detail as `details.<name>` and never their values: at `critical` when the access level or `curatorsReachStagedRecords` moved in either direction, with each member that moved before and after, and at `info` otherwise. A widening asked for logs `resource.wideningRequest` at `info`, naming the request.\n\nThe answer is the resource as a read shows it to you, as it stands after the change.",
 				"operationId": "updateResource",
 				"parameters": [
 					{
@@ -6928,7 +6992,7 @@
 														"displayNameTooLong",
 														"memberNotSettable",
 														"unknownAccessLevel",
-														"unknownResourceField"
+														"unknownResourceDetail"
 													]
 												}
 											},
@@ -6938,7 +7002,7 @@
 								}
 							}
 						},
-						"description": "A rule is broken. `descriptionTooLong`: a description longer than 4096 characters once normalized to NFC. `displayNameBlank`: a display name that is `null`, empty or only whitespace. `displayNameTooLong`: a display name longer than 256 characters once normalized to NFC. `memberNotSettable`: the body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `displayName` and `fields`, such as `externalId`. `unknownAccessLevel`: an access level that is `null` or other than `open`, `registered` and `grant`. `unknownResourceField`: `fields` names a resource field the instance does not define. `wideningNotAlone`: the update widens the access level or turns `curatorsReachStagedRecords` on and changes another member too, so the widening is sent alone."
+						"description": "A rule is broken. `descriptionTooLong`: a description longer than 4096 characters once normalized to NFC. `displayNameBlank`: a display name that is `null`, empty or only whitespace. `displayNameTooLong`: a display name longer than 256 characters once normalized to NFC. `memberNotSettable`: the body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `details` and `displayName`, such as `externalId`. `unknownAccessLevel`: an access level that is `null` or other than `open`, `registered` and `grant`. `unknownResourceDetail`: `details` names a resource detail the instance does not define. `wideningNotAlone`: the update widens the access level or turns `curatorsReachStagedRecords` on and changes another member too, so the widening is sent alone."
 					},
 					"409": {
 						"content": {
@@ -9426,8 +9490,8 @@
 			"name": "Categories"
 		},
 		{
-			"description": "The resource fields carried by every resource of the instance.",
-			"name": "Resource fields"
+			"description": "The resource details carried by every resource of the instance.",
+			"name": "Resource details"
 		},
 		{
 			"description": "Grants, self-grants and the requests for them, revocations and decisions.",

@@ -140,6 +140,7 @@ export type AuditEventType =
 	| 'resource.wideningDecision'
 	| 'resource.wideningRequest'
 	| 'resource.wideningWithdrawal'
+	| 'resourceDetail.definition'
 	| 'settings.change'
 	| 'settings.seeding'
 	| 'token.exchange'
