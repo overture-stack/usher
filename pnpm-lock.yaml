@@ -405,7 +405,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.2)(jsdom@31.0.1)(vite@8.4.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  modules/management-ui/react18:
+  modules/management-ui/testing/react18:
     devDependencies:
       '@base-ui/react':
         specifier: ^1.9.0
