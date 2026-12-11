@@ -151,7 +151,7 @@ The directory is the identity provider's admin API, which the Controller reads t
 
 **Keep people's email addresses out of proxy logs.** To look a person up, the Controller asks Keycloak for the account holding an email address, and Keycloak's user search takes that address in the URL, as `?email=`. A proxy or load balancer between the Controller and Keycloak that logs full URLs therefore writes people's addresses to its log. Avoid that in one of two ways:
 
-- Point `USHER_DIRECTORY_URL` at Keycloak itself, such as its service inside your cluster, so no proxy sits in between. The URL must still be https, so Keycloak has to serve https at that address.
+- Point `USHER_DIRECTORY_URL` at Keycloak itself, such as its service inside your cluster, so no proxy sits in between. The URL must still be https, so Keycloak has to serve https at that address. If that certificate comes from a certificate authority of your own, give the Controller the authority's certificate through Node's `NODE_EXTRA_CA_CERTS`, which Node reads once at start, so a restart picks up a change.
 - Configure that proxy's access log to leave out query strings.
 
 **The grant and resource listings read each person they show through the directory too**, at most eight lookups at once: a holder's address, and a granter's or a revoker's given and family names where the listing names people by name. A person holding neither name, or one the directory no longer holds, is named "a data steward", and a holder the directory no longer holds is shown as holding no account.
