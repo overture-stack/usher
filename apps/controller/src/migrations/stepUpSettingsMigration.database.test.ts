@@ -24,7 +24,7 @@ const isStepUpSetting = (name: string): boolean => Object.hasOwn(STEP_UP_DEFAULT
 // What a store seeded by the release before this one holds: every setting but the step-up's, with the
 // values the harness gives them.
 const BEFORE_STEP_UP: Readonly<Partial<Settings>> = Object.fromEntries(
-	Object.entries(TEMPLATE_SETTINGS).filter(([name]) => !isStepUpSetting(name)),
+	Object.entries(TEMPLATE_SETTINGS).filter(([name]) => !isStepUpSetting(name) && name !== 'externalIdMaximumLength'),
 );
 
 const settingsHeld = (owner: pg.ClientBase, schema: string) =>

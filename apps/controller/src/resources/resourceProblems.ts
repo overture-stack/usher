@@ -1,7 +1,9 @@
 import { type Problem, problem } from '../http/index.js';
 import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
-import { EXTERNAL_ID_MAXIMUM_LENGTH } from './externalId.js';
-import type { ExternalIdRule } from './types.js';
+import { EXTERNAL_ID_MINIMUM_LENGTH, FILTER_MARKERS } from './externalId.js';
+import { RESOURCE_DETAIL_NAME_MAXIMUM_LENGTH } from './resourceDetailName.js';
+import type { ExternalIdRule, ResourceDetailNameRule } from './types.js';
+import { WIDENING_LAPSE_DAYS } from './wideningRequest.js';
 
 /** The longest a resource's display name may be, in characters once normalized to NFC. */
 export const DISPLAY_NAME_MAXIMUM_LENGTH = 256;
@@ -59,11 +61,24 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Reason not accepted',
 		'reason is one of credentialCompromise, custodianRequest or securityIncident.',
 	),
+	memberNotSettable: problem(
+		'memberNotSettable',
+		422,
+		'Member not settable',
+		'The update names a member it may not set. Only accessLevel, curatorsReachStagedRecords, description, details and displayName can be changed; a resource keeps the externalId it was registered under.',
+	),
+	noAuthorityOnResource: STANDING_PROBLEMS.noAuthorityOnResource,
 	ownerNamedTwice: problem(
 		'ownerNamedTwice',
 		422,
 		'Owner named twice',
 		'owners names each person once, by one subject or one address.',
+	),
+	ownWideningRequest: problem(
+		'ownWideningRequest',
+		403,
+		'Own widening request',
+		'A widening request is confirmed or declined by someone other than the person who asked for it: ask another owner or a platform administrator to decide it, or withdraw the request.',
 	),
 	registrationHasHistory: problem(
 		'registrationHasHistory',
@@ -90,16 +105,88 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 		'Unknown application',
 		'Each id in applications names a registered application; nothing of the registration was written.',
 	),
-	unknownResourceField: problem(
-		'unknownResourceField',
+	unknownResourceDetail: problem(
+		'unknownResourceDetail',
 		422,
-		'Unknown resource field',
-		'Each member of fields names a resource field the instance defines, and it defines none.',
+		'Unknown resource detail',
+		'Each member of details names a resource detail the instance defines; GET /admin/resource-details lists them.',
+	),
+	unknownWideningDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is confirm or decline.'),
+	wideningAskerLostStanding: problem(
+		'wideningAskerLostStanding',
+		409,
+		'Asker lost standing',
+		'The person who asked for this widening no longer owns the resource and is no longer a platform administrator, so the widening cannot be confirmed. They or someone else may ask again.',
+	),
+	wideningDecided: problem(
+		'wideningDecided',
+		409,
+		'Widening already decided',
+		'This widening request was confirmed or declined already, and keeps that decision.',
+	),
+	wideningLapsed: problem(
+		'wideningLapsed',
+		409,
+		'Widening lapsed',
+		`This widening request reached ${WIDENING_LAPSE_DAYS} days undecided and can no longer be decided: ask again.`,
+	),
+	wideningNotAlone: problem(
+		'wideningNotAlone',
+		422,
+		'Widening not alone',
+		'An update that widens the access level, or turns curatorsReachStagedRecords on, waits for someone else to confirm it, so it may change nothing else: send the widening alone and the other changes separately.',
+	),
+	wideningOfRetiredResource: problem(
+		'wideningOfRetiredResource',
+		409,
+		'Widening of a retired resource',
+		"The resource is retired, and a retired resource's access is never widened.",
+	),
+	wideningPending: problem(
+		'wideningPending',
+		409,
+		'Widening already pending',
+		'The resource already has a widening request waiting for a decision: decide it or withdraw it first.',
+	),
+	wideningRequestNotFound: problem(
+		'wideningRequestNotFound',
+		404,
+		'Widening request not found',
+		'No widening request has the id, or you may neither confirm nor see it.',
+	),
+	wideningSuperseded: problem(
+		'wideningSuperseded',
+		409,
+		'Widening superseded',
+		"The resource's access level, or whether its curators reach its staged records, changed after this widening was asked for, which closed it: ask again if the widening is still wanted.",
+	),
+	wideningWithdrawn: problem(
+		'wideningWithdrawn',
+		409,
+		'Widening withdrawn',
+		'The person who asked withdrew this widening request, so it can no longer be decided.',
 	),
 });
 
-// One refusal for each rule of an externalId's form, each naming its rule alone.
-const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.freeze({
+/**
+ * The refusal of a registration whose externalId a resource holds already, naming that resource's externalId as
+ * stored when one is found, and left without it when the re-read finds none.
+ *
+ * @param existing the externalId as stored of the resource holding the one sent, or `undefined` when none is found.
+ */
+export const resourceAlreadyExists = (existing: string | undefined): Problem =>
+	existing === undefined
+		? RESOURCE_PROBLEMS.alreadyExists
+		: Object.freeze({ ...RESOURCE_PROBLEMS.alreadyExists, existingExternalId: existing });
+
+// The items of a list in prose: `a`, `a and b`, or `a, b and c`, each item as given.
+const inProse = (items: readonly string[]): string => {
+	const last = items.at(-1) ?? '';
+	return items.length < 2 ? last : `${items.slice(0, -1).join(', ')} and ${last}`;
+};
+
+// One refusal for each rule of an externalId's form that names no length, each naming its rule alone.
+const EXTERNAL_ID_PROBLEMS: Readonly<Record<Exclude<ExternalIdRule, 'length'>, Problem>> = Object.freeze({
 	characters: problem(
 		'externalIdCharacters',
 		422,
@@ -110,13 +197,7 @@ const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.f
 		'externalIdFilterMarker',
 		422,
 		'externalId holds a filter marker',
-		'externalId holds none of the filter markers *, __missing__ and set_id:.',
-	),
-	length: problem(
-		'externalIdLength',
-		422,
-		'externalId length',
-		`externalId holds from 1 to ${EXTERNAL_ID_MAXIMUM_LENGTH} characters.`,
+		`externalId holds none of the filter markers ${inProse(FILTER_MARKERS)}.`,
 	),
 	normalization: problem(
 		'externalIdNotNormalized',
@@ -126,9 +207,58 @@ const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.f
 	),
 });
 
+// The refusal of an externalId holding too many or too few characters, naming the instance's maximum.
+const externalIdLengthProblem = (maximumLength: number): Problem =>
+	problem(
+		'externalIdLength',
+		422,
+		'externalId length',
+		`externalId holds from ${EXTERNAL_ID_MINIMUM_LENGTH} to ${maximumLength} characters.`,
+	);
+
 /**
- * The refusal of an externalId breaking a rule of its form, naming that rule.
+ * The refusal of an externalId breaking a rule of its form, naming that rule. A length rule names the instance's
+ * maximum, and no refusal quotes the externalId sent.
+ *
+ * @param rule the rule broken.
+ * @param maximumLength the instance's `externalIdMaximumLength` setting.
+ */
+export const externalIdProblem = (rule: ExternalIdRule, maximumLength: number): Problem =>
+	rule === 'length' ? externalIdLengthProblem(maximumLength) : EXTERNAL_ID_PROBLEMS[rule];
+
+// One refusal for each rule of a resource detail's name, each naming its rule alone.
+const RESOURCE_DETAIL_NAME_PROBLEMS: Readonly<Record<ResourceDetailNameRule, Problem>> = Object.freeze({
+	characters: problem(
+		'resourceDetailNameCharacters',
+		422,
+		'Resource detail name holds a character it may not',
+		'name starts with an ASCII letter and holds ASCII letters, digits and underscores alone.',
+	),
+	length: problem(
+		'resourceDetailNameLength',
+		422,
+		'Resource detail name length',
+		`name holds from 1 to ${RESOURCE_DETAIL_NAME_MAXIMUM_LENGTH} characters.`,
+	),
+});
+
+/**
+ * The refusal of a resource detail's name breaking a rule of its form, naming that rule.
  *
  * @param rule the rule broken.
  */
-export const externalIdProblem = (rule: ExternalIdRule): Problem => EXTERNAL_ID_PROBLEMS[rule];
+export const resourceDetailNameProblem = (rule: ResourceDetailNameRule): Problem => RESOURCE_DETAIL_NAME_PROBLEMS[rule];
+
+/**
+ * The refusal of a definition whose name a resource detail already holds in some letter case, naming that detail by
+ * the spelling it was defined under.
+ *
+ * @param existing the name of the detail holding the name.
+ */
+export const resourceDetailAlreadyExists = (existing: string): Problem =>
+	problem(
+		'alreadyExists',
+		409,
+		'Resource detail already defined',
+		`The resource detail ${existing} holds that name, in some letter case, so choose another name.`,
+	);

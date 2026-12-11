@@ -8,7 +8,7 @@
 				}
 			},
 			"RetryAfter": {
-				"description": "The whole seconds to wait before trying again, at least 1. Sent with `signingKeyUnconfirmed`, and at the exchange with `admissionShareExceeded`.",
+				"description": "The whole seconds to wait before trying again, at least 1. Sent with `signingKeyUnconfirmed`, and with `admissionShareExceeded` at the exchange and at the serving report routes.",
 				"schema": {
 					"minimum": 1,
 					"type": "integer"
@@ -76,6 +76,24 @@
 				"description": "The grant request's id: the `id` in the `202` answer that recorded the request, and in each request `GET /admin/grant-requests` lists.",
 				"in": "path",
 				"name": "grantRequestId",
+				"required": true,
+				"schema": {
+					"type": "string"
+				}
+			},
+			"InvitationId": {
+				"description": "The invitation's id: its `id` in a listing of the pending invitations to a resource, or to the principal's own address.",
+				"in": "path",
+				"name": "invitationId",
+				"required": true,
+				"schema": {
+					"type": "string"
+				}
+			},
+			"WideningRequestId": {
+				"description": "The widening request's id: the `id` in the `202` answer that recorded the request, and in each request `GET /admin/widening-requests` lists.",
+				"in": "path",
+				"name": "wideningRequestId",
 				"required": true,
 				"schema": {
 					"type": "string"
@@ -473,6 +491,33 @@
 					}
 				}
 			},
+			"ServingReportAssertionRefused": {
+				"content": {
+					"application/problem+json": {
+						"schema": {
+							"allOf": [
+								{
+									"$ref": "#/components/schemas/ProblemDetails"
+								},
+								{
+									"properties": {
+										"code": {
+											"enum": ["servingReportAssertionRefused"]
+										}
+									},
+									"type": "object"
+								}
+							]
+						}
+					}
+				},
+				"description": "The serving report assertion is missing or refused: no Bearer credential, one that is no `usher-report+jwt` naming an application in `iss`, one signed under another key or subkey, a channel assertion, one expired or not yet valid, with an `aud` other than `usher:controller`, living more than 60 seconds, or already presented. An unknown application, an application holding no live key, and an assertion verified by no live key receive this one answer; `servingReportAssertionRefused`.",
+				"headers": {
+					"WWW-Authenticate": {
+						"$ref": "#/components/headers/WwwAuthenticateBearer"
+					}
+				}
+			},
 			"Unreadable": {
 				"content": {
 					"application/problem+json": {
@@ -504,7 +549,7 @@
 		},
 		"schemas": {
 			"AccessLevel": {
-				"description": "A resource's base tier. An `open` resource's unmarked records reach whoever the grant rules confer on everyone, the anonymous visitor included. A `registered` resource's unmarked records reach every signed-in principal the grant rules confer on as `signedIn`. A `grant` resource is reached through a grant alone.",
+				"description": "A resource's base tier: which grant rules reach its records. On an `open` resource, the categories the grant rules confer on `everyone` reach the anonymous visitor too, and those they confer on `signedIn` reach every signed-in principal. On a `registered` resource, only those conferred on `signedIn` reach anyone. A `grant` resource is reached through a grant alone. Whatever its tier, its staged records, `global.unmarked`, reach its owners, each person holding an accepted owner grant on it.",
 				"enum": ["grant", "open", "registered"],
 				"type": "string"
 			},
@@ -760,6 +805,22 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"CharacterRange": {
+				"additionalProperties": false,
+				"description": "An inclusive range of characters: `from` and `to` each one character, a single code point, and every character from `from` through `to` in code-point order belongs to it.",
+				"properties": {
+					"from": {
+						"description": "The first character of the range.",
+						"type": "string"
+					},
+					"to": {
+						"description": "The last character of the range.",
+						"type": "string"
+					}
+				},
+				"required": ["from", "to"],
+				"type": "object"
+			},
 			"Decision": {
 				"additionalProperties": false,
 				"description": "A grant's latest answer: what was decided, when, and what the holder was shown.",
@@ -954,17 +1015,19 @@
 			"EgoStudyDetails": {
 				"properties": {
 					"description": {
+						"description": "At most 4096 characters once normalized to NFC. A study breaking it is reported with `descriptionTooLong`, unless its resource exists already or it is skipped.",
 						"type": "string"
 					},
-					"displayName": {
-						"type": "string"
-					},
-					"fields": {
+					"details": {
 						"additionalProperties": {
 							"type": "string"
 						},
-						"description": "Values by resource field name. A value for a field not defined by the instance is reported, never written.",
+						"description": "Values by resource detail name. A value for a detail not defined by the instance is reported, never written.",
 						"type": "object"
+					},
+					"displayName": {
+						"description": "Holds more than whitespace, and at most 256 characters once normalized to NFC. A study breaking either rule is reported with `displayNameBlank` or `displayNameTooLong`, unless its resource exists already or it is skipped. Left out, the study's id is the display name.",
+						"type": "string"
 					},
 					"studyId": {
 						"type": "string"
@@ -1161,7 +1224,7 @@
 			"GrantCreation": {
 				"properties": {
 					"categories": {
-						"description": "Scoped record categories, such as `global.controlled`, one grant each, in the order given: one or more, each named once in any letter case. Left out of an owner grant, and of a submitter grant taking the instance's submitter category. A list that is empty, or holds anything but strings, is refused with `400`; a category named twice with `422` `duplicateCategory`.",
+						"description": "Scoped record categories, such as `global.controlled`, one grant each, in the order given: one or more, each named once in any letter case. Left out of an owner grant, and of a submitter grant taking the instance's submitter category, which the instance must set. A list that is empty, or holds anything but strings, is refused with `400`; a category named twice with `422` `duplicateCategory`.",
 						"items": {
 							"type": "string"
 						},
@@ -1391,7 +1454,7 @@
 			},
 			"GrantRuleCategory": {
 				"additionalProperties": false,
-				"description": "A category a grant rule confers actions on. Only `global.unmarked` is accepted for now.",
+				"description": "A global category a grant rule confers actions on: one the instance has registered, named in any letter case and held in its registered spelling. `global.unmarked`, the staged records, is never named.",
 				"properties": {
 					"actions": {
 						"description": "The actions conferred, each named once; empty confers none.",
@@ -1448,12 +1511,12 @@
 				"type": "object"
 			},
 			"GrantState": {
-				"description": "A grant's state, from its expiry, its revocation and its latest decision.",
-				"enum": ["accepted", "declined", "expired", "pending", "revoked"],
+				"description": "A grant's state, from its revocation, its expiry, its latest decision and its age. `revoked` once revoked; `expired` once its expiry has passed or a grant on its terms has replaced it; otherwise its holder's latest decision, `accepted` or `declined`, whatever the grant's age; and, while its holder has given none, `lapsed` from the instant it has waited 14 days since it was given, and `pending` before. A lapsed grant confers nothing, as a pending one does not, and can no longer be answered or changed; it may be granted again.",
+				"enum": ["accepted", "declined", "expired", "lapsed", "pending", "revoked"],
 				"type": "string"
 			},
 			"Holder": {
-				"description": "A grant's holder: exactly one person, by `subject` or by `email`. An address is resolved through the directory and never stored, and is in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character; any other is refused with `422`. Any other holder, a group or one naming both included, is refused with `422`.",
+				"description": "A grant's holder: exactly one person, by `subject` or by `email`. An address is resolved through the directory, and is stored only on a pending invitation, erased once the invitation has lapsed or been withdrawn. It is in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character, and at most 254 characters; any other is refused with `422`. Any other holder, a group or one naming both included, is refused with `422`.",
 				"properties": {
 					"email": {
 						"examples": ["person@example.org"],
@@ -1490,6 +1553,89 @@
 				"format": "date-time",
 				"pattern": "Z$",
 				"type": "string"
+			},
+			"Invitation": {
+				"additionalProperties": false,
+				"description": "An invitation that is pending: a grant, one for each category named, that waits for an account holding the invited address, verified, to claim it. It is held against an address, never against whoever follows a link, and it shows no token, since none is held against it. It lapses seven days after it was made. Only a pending invitation is listed, which excludes a lapsed, withdrawn or claimed one, and one promising grants that have already expired.",
+				"properties": {
+					"address": {
+						"description": "The invited address, in lower case.",
+						"type": "string"
+					},
+					"categories": {
+						"description": "The scoped record categories the grants it promises take, in the order the call named them; empty for a grant on the whole resource.",
+						"items": {
+							"$ref": "#/components/schemas/ScopedCategoryName"
+						},
+						"type": "array"
+					},
+					"expiresAt": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Instant"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "When the grants it promises expire; `null` for grants that never do."
+					},
+					"id": {
+						"description": "The invitation's opaque id.",
+						"format": "uuid",
+						"type": "string"
+					},
+					"invitedAt": {
+						"$ref": "#/components/schemas/Instant"
+					},
+					"invitedBy": {
+						"$ref": "#/components/schemas/NamedPrincipal"
+					},
+					"kind": {
+						"const": "invitation",
+						"description": "Marks the answer as an invitation.",
+						"type": "string"
+					},
+					"lapsesAt": {
+						"$ref": "#/components/schemas/Instant"
+					},
+					"resource": {
+						"$ref": "#/components/schemas/ExternalId"
+					},
+					"role": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"address",
+					"categories",
+					"expiresAt",
+					"id",
+					"invitedAt",
+					"invitedBy",
+					"kind",
+					"lapsesAt",
+					"resource",
+					"role"
+				],
+				"type": "object"
+			},
+			"InvitationPage": {
+				"additionalProperties": false,
+				"properties": {
+					"invitations": {
+						"items": {
+							"$ref": "#/components/schemas/Invitation"
+						},
+						"type": "array"
+					},
+					"next": {
+						"description": "The cursor of the next page; `null` or left out on the last.",
+						"type": ["string", "null"]
+					}
+				},
+				"required": ["invitations"],
+				"type": "object"
 			},
 			"IssuedApplicationKey": {
 				"additionalProperties": false,
@@ -1789,7 +1935,7 @@
 				"type": "object"
 			},
 			"ProblemDetails": {
-				"description": "RFC 9457 problem details. `code` names the refusal. No member repeats a value the request carried.",
+				"description": "RFC 9457 problem details. `code` names the refusal. No member repeats a value the request carried, apart from `existingExternalId`, which names what the store holds and may match it.",
 				"properties": {
 					"categoryIndex": {
 						"description": "On a refusal of one of a creation's `categories`, its place in that list, counted from 0: the first at fault, in the order given.",
@@ -1801,6 +1947,10 @@
 					},
 					"detail": {
 						"type": "string"
+					},
+					"existingExternalId": {
+						"$ref": "#/components/schemas/ExternalId",
+						"description": "On a registration refused `409` `alreadyExists`, the externalId of the resource holding the one sent in some letter case, as stored, a retired one included. Left out when no resource is found holding it."
 					},
 					"instance": {
 						"type": "string"
@@ -1939,7 +2089,7 @@
 						"type": "array"
 					},
 					"reasons": {
-						"description": "Why the study was reported or skipped: every rule broken by its id, in a fixed order, then any other reason. Empty for one registered or existing.",
+						"description": "Why the study was reported or skipped: every rule broken by its id, in a fixed order, then any other reason, those its display name and description break last. Empty for one registered or existing.",
 						"items": {
 							"$ref": "#/components/schemas/StudyReason"
 						},
@@ -1948,8 +2098,8 @@
 					"studyId": {
 						"type": "string"
 					},
-					"undefinedFields": {
-						"description": "Values given by its details for resource fields not defined by the instance, each reported and none written.",
+					"undefinedDetails": {
+						"description": "Values given in its study details for resource details not defined by the instance, each reported and none written.",
 						"items": {
 							"additionalProperties": false,
 							"properties": {
@@ -1974,7 +2124,7 @@
 					"policies",
 					"reasons",
 					"studyId",
-					"undefinedFields"
+					"undefinedDetails"
 				],
 				"type": "object"
 			},
@@ -1998,21 +2148,25 @@
 						},
 						"type": "array"
 					},
+					"curatorsReachStagedRecords": {
+						"description": "Whether the resource's curators reach its staged records, `global.unmarked`, through a grant naming that category at the curator role. Off unless set at registration: the update operation turns it off and refuses turning it on, since that widens access.",
+						"type": "boolean"
+					},
 					"description": {
 						"type": ["string", "null"]
+					},
+					"details": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"description": "Values by resource detail name. A cleared value is left out.",
+						"type": "object"
 					},
 					"displayName": {
 						"type": "string"
 					},
 					"externalId": {
 						"$ref": "#/components/schemas/ExternalId"
-					},
-					"fields": {
-						"additionalProperties": {
-							"type": "string"
-						},
-						"description": "Values by resource field name. A cleared value is left out.",
-						"type": "object"
 					},
 					"grantSummary": {
 						"additionalProperties": {
@@ -2046,6 +2200,13 @@
 					"retired": {
 						"type": "boolean"
 					},
+					"servingReports": {
+						"description": "The reports of the applications serving the resource that they cannot serve it, sorted by `applicationId`, empty when there are none. Given to platform administrators and the resource's owners, and left out of anyone else's read. A retired resource keeps the reports it held when it was retired.",
+						"items": {
+							"$ref": "#/components/schemas/ServingReport"
+						},
+						"type": "array"
+					},
 					"suppressed": {
 						"type": "boolean"
 					},
@@ -2057,10 +2218,11 @@
 					"accessLevel",
 					"applications",
 					"categories",
+					"curatorsReachStagedRecords",
 					"description",
+					"details",
 					"displayName",
 					"externalId",
-					"fields",
 					"registeredAt",
 					"retired",
 					"suppressed",
@@ -2068,8 +2230,9 @@
 				],
 				"type": "object"
 			},
-			"ResourceField": {
+			"ResourceDetail": {
 				"additionalProperties": false,
+				"description": "A resource detail: its name, and its description, `null` when it has none.",
 				"properties": {
 					"description": {
 						"type": ["string", "null"]
@@ -2081,30 +2244,38 @@
 				"required": ["description", "name"],
 				"type": "object"
 			},
-			"ResourceFieldDefinition": {
+			"ResourceDetailDefinition": {
+				"additionalProperties": false,
+				"description": "The detail to define: its name, and optionally its description. Any other member is refused.",
 				"properties": {
 					"description": {
+						"description": "At most 4096 characters once normalized to NFC; a longer one is refused with `422`.",
 						"type": "string"
 					},
 					"name": {
+						"description": "From 1 to 128 characters: an ASCII letter, then ASCII letters, digits and underscores. A name another detail holds in any letter case is refused with `409`; the letter case sent is kept.",
 						"examples": ["organization"],
+						"maxLength": 128,
+						"minLength": 1,
+						"pattern": "^[A-Za-z][A-Za-z0-9_]*$",
 						"type": "string"
 					}
 				},
 				"required": ["name"],
 				"type": "object"
 			},
-			"ResourceFieldList": {
+			"ResourceDetailList": {
 				"additionalProperties": false,
+				"description": "The resource details the instance defines, ordered by name.",
 				"properties": {
-					"fields": {
+					"details": {
 						"items": {
-							"$ref": "#/components/schemas/ResourceField"
+							"$ref": "#/components/schemas/ResourceDetail"
 						},
 						"type": "array"
 					}
 				},
-				"required": ["fields"],
+				"required": ["details"],
 				"type": "object"
 			},
 			"ResourcePage": {
@@ -2137,9 +2308,21 @@
 						},
 						"type": "array"
 					},
+					"curatorsReachStagedRecords": {
+						"default": false,
+						"description": "Whether the resource's curators reach its staged records, `global.unmarked`, through a grant naming that category at the curator role. Off when left out. Anything but `true` or `false`, `null` included, is refused with `400`.",
+						"type": "boolean"
+					},
 					"description": {
 						"description": "At most 4096 characters once normalized to NFC; a longer one is refused with `422`.",
 						"type": "string"
+					},
+					"details": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"description": "Values by resource detail name, each a string. A name not defined by the instance is refused with `422` `unknownResourceDetail`, and a value that is not a string, `null` included, with `400`.",
+						"type": "object"
 					},
 					"displayName": {
 						"description": "Not blank, and at most 256 characters once normalized to NFC; any other is refused with `422`.",
@@ -2147,13 +2330,6 @@
 					},
 					"externalId": {
 						"$ref": "#/components/schemas/ExternalId"
-					},
-					"fields": {
-						"additionalProperties": {
-							"type": "string"
-						},
-						"description": "Values by resource field name. A value for a field not defined by the instance is refused with `422`.",
-						"type": "object"
 					},
 					"owners": {
 						"description": "Its first owners, written as owner grants with the registration.",
@@ -2196,29 +2372,130 @@
 				"type": "object"
 			},
 			"ResourceUpdate": {
-				"description": "A JSON Merge Patch: a member left out keeps its value. Naming `externalId` is refused with `422`.",
+				"description": "A JSON Merge Patch: a member left out keeps its value. Naming a member other than the five below, `externalId` included, is refused with `422`.",
 				"properties": {
 					"accessLevel": {
-						"description": "`open`, `registered` or `grant`. `null` and any other string are refused with `422`.",
+						"description": "`open`, `registered` or `grant`. `null` and any other string are refused with `422`. A change that widens the access level, `registered` to `open` or `grant` to either of the others, is refused with `403`.",
 						"type": ["string", "null"]
+					},
+					"curatorsReachStagedRecords": {
+						"description": "Whether the resource's curators reach its staged records, `global.unmarked`, through a grant naming that category at the curator role. `false` turns it off, which narrows access. `true` turns it on, which widens access, so it is refused with `403` when the resource holds it off. `null` and anything but `true` or `false` are refused with `400`.",
+						"type": "boolean"
 					},
 					"description": {
 						"description": "At most 4096 characters once normalized to NFC, or `null` to clear it; a longer one is refused with `422`.",
 						"type": ["string", "null"]
 					},
-					"displayName": {
-						"description": "Not blank, and at most 256 characters once normalized to NFC. `null`, a blank name and a longer one are refused with `422`.",
-						"type": ["string", "null"]
-					},
-					"fields": {
+					"details": {
 						"additionalProperties": {
 							"type": ["string", "null"]
 						},
-						"description": "Values set, or cleared with `null`, by resource field name. A field not defined by the instance is refused with `422`.",
+						"description": "Values set, or cleared with `null`, by resource detail name. A detail not defined by the instance is refused with `422`.",
 						"type": "object"
+					},
+					"displayName": {
+						"description": "Not blank, and at most 256 characters once normalized to NFC. `null`, a blank name and a longer one are refused with `422`.",
+						"type": ["string", "null"]
 					}
 				},
 				"required": [],
+				"type": "object"
+			},
+			"ResourceValueRules": {
+				"additionalProperties": false,
+				"description": "The rules a resource's externalId, displayName and description keep, as registration and update enforce them. Counts Unicode code points once the text is normalized to NFC.",
+				"properties": {
+					"description": {
+						"additionalProperties": false,
+						"description": "The rules a resource's description keeps.",
+						"properties": {
+							"maximumLength": {
+								"description": "At most this many characters once normalized to NFC; a longer description is refused.",
+								"type": "integer"
+							}
+						},
+						"required": ["maximumLength"],
+						"type": "object"
+					},
+					"displayName": {
+						"additionalProperties": false,
+						"description": "The rules a resource's display name keeps.",
+						"properties": {
+							"blankRefused": {
+								"description": "`true` when a display name empty once trimmed is refused, whitespace as ECMAScript's String.prototype.trim defines it.",
+								"type": "boolean"
+							},
+							"maximumLength": {
+								"description": "At most this many characters once normalized to NFC; a longer display name is refused.",
+								"type": "integer"
+							}
+						},
+						"required": ["blankRefused", "maximumLength"],
+						"type": "object"
+					},
+					"externalId": {
+						"additionalProperties": false,
+						"description": "The rules an externalId keeps.",
+						"properties": {
+							"characters": {
+								"description": "Every character an externalId may hold, anywhere in it, as inclusive code-point ranges in code-point order.",
+								"items": {
+									"$ref": "#/components/schemas/CharacterRange"
+								},
+								"type": "array"
+							},
+							"firstCharacters": {
+								"description": "Every character an externalId may start with, as inclusive code-point ranges in code-point order.",
+								"items": {
+									"$ref": "#/components/schemas/CharacterRange"
+								},
+								"type": "array"
+							},
+							"maximumLength": {
+								"description": "At most this many characters once normalized to NFC; a longer externalId is refused. This is the instance's `externalIdMaximumLength` setting, at most 128.",
+								"type": "integer"
+							},
+							"minimumLength": {
+								"description": "At least this many characters once normalized to NFC; an empty externalId is refused.",
+								"type": "integer"
+							},
+							"nfcRequired": {
+								"description": "`true` when an externalId not already in Unicode normalization form C is refused, not normalized.",
+								"type": "boolean"
+							},
+							"refusedSubstrings": {
+								"description": "Substrings refused anywhere in an externalId.",
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"refusedValues": {
+								"description": "Whole externalIds refused, as the entire value; an externalId holding one as a part is judged by the other rules alone.",
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"uniqueIgnoringLetterCase": {
+								"description": "`true` when one externalId names one resource in any letter case under ICU's root collation, a retired one included. A client cannot check this without the store, so a registration of one held already is refused `409`.",
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"characters",
+							"firstCharacters",
+							"maximumLength",
+							"minimumLength",
+							"nfcRequired",
+							"refusedSubstrings",
+							"refusedValues",
+							"uniqueIgnoringLetterCase"
+						],
+						"type": "object"
+					}
+				},
+				"required": ["description", "displayName", "externalId"],
 				"type": "object"
 			},
 			"RestorationRequest": {
@@ -2270,7 +2547,7 @@
 			"SelfGrantCreation": {
 				"properties": {
 					"categories": {
-						"description": "Scoped record categories the resource offers, one grant or request each, in the order given: one or more, each named once in any letter case. A `submitter` self-grant naming none takes the instance's submitter category; any other data-plane role names one. A list that is empty, or holds anything but strings, is refused with `400`; a category named twice with `422` `duplicateCategory`.",
+						"description": "Scoped record categories the resource offers, one grant or request each, in the order given: one or more, each named once in any letter case. A `submitter` self-grant naming none takes the instance's submitter category, which the instance must set; any other data-plane role names one. A list that is empty, or holds anything but strings, is refused with `400`; a category named twice with `422` `duplicateCategory`.",
 						"items": {
 							"type": "string"
 						},
@@ -2303,6 +2580,12 @@
 					"eventSource": {
 						"description": "The source named on every audit event. Fixed after the first run.",
 						"type": "string"
+					},
+					"externalIdMaximumLength": {
+						"description": "The longest externalId a registration or the EGO import accepts, in code points: a whole number from 1 to 128. Lowering it below an externalId a resource holds, a retired one included, is refused with `409` `longerExternalIdHeld`.",
+						"maximum": 128,
+						"minimum": 1,
+						"type": "integer"
 					},
 					"firstUser": {
 						"description": "Who the first user is: one realm role, or one subject at the identity provider.",
@@ -2421,12 +2704,15 @@
 						"type": "integer"
 					},
 					"submitterCategory": {
-						"allOf": [
+						"description": "The global category a submitter's grant names when it names none: a category the instance has registered, never `global.unmarked`, the staged records. `null` while none is set, and a submitter's grant then names its category.",
+						"oneOf": [
 							{
 								"$ref": "#/components/schemas/ScopedCategoryName"
+							},
+							{
+								"type": "null"
 							}
-						],
-						"description": "The category a grant request from a submitter is recorded under."
+						]
 					},
 					"tokenLifetimeSeconds": {
 						"description": "How long an issued token lives, in seconds.",
@@ -2437,6 +2723,7 @@
 				"required": [
 					"backChannelLogout",
 					"eventSource",
+					"externalIdMaximumLength",
 					"firstUser",
 					"grantAutoAccept",
 					"grantRateThreshold",
@@ -2465,6 +2752,12 @@
 					"backChannelLogout": {
 						"description": "Whether a back-channel logout from the identity provider is relayed.",
 						"type": "boolean"
+					},
+					"externalIdMaximumLength": {
+						"description": "The longest externalId a registration or the EGO import accepts, in code points: a whole number from 1 to 128. Lowering it below an externalId a resource holds, a retired one included, is refused with `409` `longerExternalIdHeld`.",
+						"maximum": 128,
+						"minimum": 1,
+						"type": "integer"
 					},
 					"grantAutoAccept": {
 						"description": "Whether a grant request is accepted without review.",
@@ -2546,12 +2839,15 @@
 						"type": "integer"
 					},
 					"submitterCategory": {
-						"allOf": [
+						"description": "The global category a submitter's grant names when it names none: a category the instance has registered, in any letter case, stored and answered in its registered spelling, and never `global.unmarked`, the staged records. A category the instance has not registered is refused with `422` `unregisteredSubmitterCategory`. `null` unsets it, and a submitter's grant then names its category.",
+						"oneOf": [
 							{
 								"$ref": "#/components/schemas/ScopedCategoryName"
+							},
+							{
+								"type": "null"
 							}
-						],
-						"description": "The category a grant request from a submitter is recorded under."
+						]
 					},
 					"tokenLifetimeSeconds": {
 						"description": "How long an issued token lives, in seconds.",
@@ -2603,6 +2899,9 @@
 					"badFirstCharacter",
 					"caseVariant",
 					"caseVariantOfResource",
+					"descriptionTooLong",
+					"displayNameBlank",
+					"displayNameTooLong",
 					"emptyId",
 					"filterMarker",
 					"notNfc",
@@ -2632,7 +2931,7 @@
 			},
 			"GrantByAddress": {
 				"additionalProperties": false,
-				"description": "A counted owner's answer to a grant whose holder they named by address, the same whether or not an account holds the address: the terms and the address as given, naming neither the grants' ids nor their holder. When one account holds the address verified, it holds the grants now; when none does, nothing is written.",
+				"description": "The answer to a grant whose holder was named by address. A counted owner is answered alike whatever an account holding the address holds: the terms and the address as given, naming neither the grants' ids, nor an invitation's, nor their holder, whether no single account holds the address and an invitation is written, an account holds it and the grants are written, or an account holding it already holds the grant and nothing is written. A platform administrator is answered with the grants, `201`, when one account holds the address verified, and with this answer when no single account does, an invitation having been written, which the account that comes to hold the address, verified, claims.",
 				"properties": {
 					"categories": {
 						"description": "The scoped record categories the grants take, in order; left out for a grant on the whole resource.",
@@ -2642,7 +2941,7 @@
 						"type": "array"
 					},
 					"email": {
-						"description": "The address, exactly as given.",
+						"description": "The address, exactly as given. It is stored only on a pending invitation, and erased once the invitation has lapsed or been withdrawn.",
 						"type": "string"
 					},
 					"kind": {
@@ -2789,6 +3088,190 @@
 				},
 				"required": ["removedAt", "revokedNominations", "subject"],
 				"type": "object"
+			},
+			"WideningRequest": {
+				"additionalProperties": false,
+				"description": "A request to widen who can reach a resource, asked for by one person and waiting for another to confirm it. Once closed, it keeps its outcome as recorded.",
+				"properties": {
+					"accessLevel": {
+						"anyOf": [
+							{
+								"additionalProperties": false,
+								"properties": {
+									"after": {
+										"$ref": "#/components/schemas/AccessLevel"
+									},
+									"before": {
+										"$ref": "#/components/schemas/AccessLevel"
+									}
+								},
+								"required": ["after", "before"],
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "The access level the request widens, as a pair of values, before and after; `null` when it does not widen the access level."
+					},
+					"closedAt": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Instant"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "When it was confirmed, declined, withdrawn or closed by Usher; `null` while it is open."
+					},
+					"curatorsReachStagedRecords": {
+						"anyOf": [
+							{
+								"additionalProperties": false,
+								"properties": {
+									"after": {
+										"type": "boolean"
+									},
+									"before": {
+										"type": "boolean"
+									}
+								},
+								"required": ["after", "before"],
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Whether the request turns on whether the curators reach the staged records, as a pair of values, off and then on; `null` when it does not."
+					},
+					"id": {
+						"description": "The request's opaque id.",
+						"format": "uuid",
+						"type": "string"
+					},
+					"kind": {
+						"const": "wideningRequest",
+						"description": "Marks the answer as a widening request.",
+						"type": "string"
+					},
+					"lapsesAt": {
+						"$ref": "#/components/schemas/Instant",
+						"description": "When the request lapses if it is still undecided: fourteen days after it was asked for."
+					},
+					"requestedAt": {
+						"$ref": "#/components/schemas/Instant"
+					},
+					"requestedBy": {
+						"$ref": "#/components/schemas/PrincipalBySubject",
+						"description": "The person who asked for the widening."
+					},
+					"resource": {
+						"$ref": "#/components/schemas/ExternalId"
+					},
+					"state": {
+						"description": "`pending` while undecided and before its lapse; `lapsed` once it lapses undecided; `askerLostStanding` while undecided once the person who asked is neither a counted owner of the resource nor a platform administrator. Once closed, the state is its outcome: `confirmed`, `declined`, `withdrawn`, `superseded`, `lapsed` or `askerLostStanding`.",
+						"enum": [
+							"askerLostStanding",
+							"confirmed",
+							"declined",
+							"lapsed",
+							"pending",
+							"superseded",
+							"withdrawn"
+						],
+						"type": "string"
+					}
+				},
+				"required": [
+					"accessLevel",
+					"closedAt",
+					"curatorsReachStagedRecords",
+					"id",
+					"kind",
+					"lapsesAt",
+					"requestedAt",
+					"requestedBy",
+					"resource",
+					"state"
+				],
+				"type": "object"
+			},
+			"WideningRequestDecision": {
+				"description": "A decision on a widening request. Members not listed here are refused with `400`.",
+				"properties": {
+					"decision": {
+						"description": "`confirm` or `decline`; any other string is refused with `422`.",
+						"type": "string"
+					}
+				},
+				"required": ["decision"],
+				"type": "object"
+			},
+			"WideningRequestPage": {
+				"additionalProperties": false,
+				"properties": {
+					"next": {
+						"description": "The cursor of the next page; `null` or left out on the last.",
+						"type": ["string", "null"]
+					},
+					"requests": {
+						"items": {
+							"$ref": "#/components/schemas/WideningRequest"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["requests"],
+				"type": "object"
+			},
+			"ServingReport": {
+				"additionalProperties": false,
+				"description": "A report by an application serving a resource that it cannot serve it, as a platform administrator or a counted owner of the resource reads it.",
+				"properties": {
+					"applicationId": {
+						"$ref": "#/components/schemas/ApplicationId",
+						"description": "The application that reported."
+					},
+					"code": {
+						"description": "The code the application chose: a camelCase identifier of 1 to 64 characters. `resourceRefused` and `submissionsClosed` are recommended, and no code is required; see `reportServing`.",
+						"maxLength": 64,
+						"minLength": 1,
+						"pattern": "^[a-z][A-Za-z0-9]*$",
+						"type": "string"
+					},
+					"detail": {
+						"description": "Plain text of at most 256 code points, `null` when none was sent. Never a record's data.",
+						"maxLength": 256,
+						"type": ["string", "null"]
+					},
+					"reportedAt": {
+						"$ref": "#/components/schemas/Instant",
+						"description": "When the report was set, or last replaced."
+					}
+				},
+				"required": ["applicationId", "code", "detail", "reportedAt"],
+				"type": "object"
+			},
+			"ServingReportRequest": {
+				"additionalProperties": false,
+				"description": "A report that the application cannot serve a resource. A member other than `code` and `detail` is refused with `400`, as is `code` left out and either given as other than a string.",
+				"properties": {
+					"code": {
+						"description": "A camelCase identifier the application chooses, 1 to 64 characters, a lowercase letter first and letters and digits after it. A code breaking that is refused with `422` `servingReportCode`. The recommended codes are `resourceRefused`, the data service refused to create the resource, such as SONG refusing a study, and `submissionsClosed`, the service accepts no submissions for it now; any other code is accepted.",
+						"maxLength": 64,
+						"minLength": 1,
+						"pattern": "^[a-z][A-Za-z0-9]*$",
+						"type": "string"
+					},
+					"detail": {
+						"description": "Optional plain text of at most 256 code points, an astral character counting once, in Unicode normalization form C, holding no control character (Unicode category Cc). It is never normalized for the sender: one breaking a rule is refused with `422` `servingReportDetail`. It carries no record's data.",
+						"type": "string"
+					}
+				},
+				"required": ["code"],
+				"type": "object"
 			}
 		},
 		"securitySchemes": {
@@ -2803,11 +3286,17 @@
 				"description": "An access token from the identity provider, naming the management API's configured audience in `aud` and a configured management client in `azp`. A platform administrator is one Usher's own list of administrators holds, read from the store by the token's subject on every request, never from the token. A principal holding the configured first-user realm role, read from each request's token, is the first user, who nominates Usher's first administrator while none has accepted; the role confers nothing once one has. A service account's token is refused on every operation with `serviceAccountNotPermitted`, whether or not it also holds the first-user role: a token carrying a `client_id` claim that is text, a `preferred_username` starting `service-account-`, or the configured service-account realm role is a service account's.",
 				"scheme": "bearer",
 				"type": "http"
+			},
+			"servingReportAssertion": {
+				"bearerFormat": "JWT",
+				"description": "A serving report assertion: a JWT signed by the application serving a resource with HS256 under the serving-report subkey of its application key, HKDF-SHA256 over the key with an empty salt and the label `usher/v1/serving-report`, typed `usher-report+jwt`, naming its application's id in `iss` and `usher:controller` in `aud`, living at most 60 seconds, with a `jti`. The Controller's clock tolerance is 30 seconds: an assertion whose `exp` passed 30 seconds ago or more, or whose `iat` is 30 seconds or more ahead, is refused. Each assertion is accepted once: a second presentation is refused `401`, whatever else the request carries. When an application holds two live keys, the Controller checks the assertion against each. The subkey signs serving reports and nothing else, so a process holding it alone can report and clear a report and can neither exchange a credential nor read a notice: the Controller refuses a channel assertion on these routes, and a serving report assertion on the token exchange and the revocation channel. Revoking the application key ends what the subkey may do.",
+				"scheme": "bearer",
+				"type": "http"
 			}
 		}
 	},
 	"info": {
-		"description": "The Usher Controller's HTTP API.\n\nA Bridge calls the token exchange and the revocation channel under a channel assertion. A principal calls the management API, under `/admin`, with an access token from the identity provider. The identity provider's sign-out relay and the health checks carry no credential of their own.\n\nEvery refusal from the management API is RFC 9457 problem details, `application/problem+json`, carrying a `code` and repeating no value the request carried. A `2XX` answer is a success of any status from 200 to 299. At the token exchange and the revocation channel, every refusal of one status is identical to every other refusal of that status.\n\nA request schema states only what is refused with `400`: each member's type and the required members. Each operation's `422` names the rules it applies beyond them, and which members it refuses with `422` rather than `400`.\n\nWhere an operation says that a principal may see a resource, or may not, it means who may see a resource as `createGrant` defines it.",
+		"description": "The Usher Controller's HTTP API.\n\nA Bridge calls the token exchange and the revocation channel under a channel assertion. An application serving a resource reports that it cannot serve it, and clears the report, under a serving report assertion. A principal calls the management API, under `/admin`, with an access token from the identity provider. The identity provider's sign-out relay and the health checks carry no credential of their own.\n\nEvery refusal from the management API is RFC 9457 problem details, `application/problem+json`, carrying a `code` and repeating no value the request carried. A `2XX` answer is a success of any status from 200 to 299. At the token exchange and the revocation channel, every refusal of one status is identical to every other refusal of that status.\n\nA request schema states only what is refused with `400`: each member's type and the required members. Each operation's `422` names the rules it applies beyond them, and which members it refuses with `422` rather than `400`.\n\nWhere an operation says that a principal may see a resource, or may not, it means who may see a resource as `createGrant` defines it.",
 		"title": "Usher Controller API",
 		"version": "0.0.0"
 	},
@@ -3657,7 +4146,7 @@
 				"tags": ["Categories"]
 			},
 			"post": {
-				"description": "Until a category is registered and mapped, records of that kind match no category and are served as `global.unmarked`, to whoever reaches a resource's unmarked records; registering it lets those records be reached only through a grant naming it.\n\nRegisters a global category by its name alone, for platform administrators. A global category is one every resource may offer. Each catalogue must define it, or declare it absent, in its category mapping before it is registered: a catalogue that does neither denies its whole result once the category exists. The name is answered with its scope, so `controlled` is registered and answered as `global.controlled`.\n\nA name is not empty and holds only letters, digits, underscores and hyphens: a dot is refused, as the dot separates the scope from the name. `unmarked`, the category of records matching no other, and `__proto__` are refused in any letter case. A name keeps the letter case it is registered in, and only one global category holds a name in any letter case: once `Controlled` is registered, `controlled` is refused. Each catalogue's category mapping names the category in its registered spelling, since the mapping is compared with Usher's names exactly.\n\nChecked in this order:\n\n1. You are not a platform administrator: `403` `administratorOnly`, before the body is read.\n2. The body is not one object holding a `name` string, and a `description` string if sent, and no other member: `400`.\n3. The name is empty, holds another character, or is `unmarked` or `__proto__` in any letter case: `422` `invalidCategoryName`.\n4. A global category holds that name in any letter case: `409` `alreadyExists`, the text naming that category, and nothing is written.\n\nUsher logs the registration as the audit event `category.creation`, at `warning`. A refused registration records the name given when it is one that could be registered.",
+				"description": "Until a category is registered and mapped, records of that kind match no category and are staged as `global.unmarked`, which only a resource's owners reach; registering it lets the grant rules and grants naming it reach them.\n\nRegisters a global category by its name alone, for platform administrators. A global category is one every resource may offer. Each catalogue must define it, or declare it absent, in its category mapping before it is registered: a catalogue that does neither denies its whole result once the category exists. The name is answered with its scope, so `controlled` is registered and answered as `global.controlled`.\n\nA name is not empty and holds only letters, digits, underscores and hyphens: a dot is refused, as the dot separates the scope from the name. `unmarked`, the category of records matching no other, and `__proto__` are refused in any letter case. A name keeps the letter case it is registered in, and only one global category holds a name in any letter case: once `Controlled` is registered, `controlled` is refused. Each catalogue's category mapping names the category in its registered spelling, since the mapping is compared with Usher's names exactly.\n\nChecked in this order:\n\n1. You are not a platform administrator: `403` `administratorOnly`, before the body is read.\n2. The body is not one object holding a `name` string, and a `description` string if sent, and no other member: `400`.\n3. The name is empty, holds another character, or is `unmarked` or `__proto__` in any letter case: `422` `invalidCategoryName`.\n4. A global category holds that name in any letter case: `409` `alreadyExists`, the text naming that category, and nothing is written.\n\nUsher logs the registration as the audit event `category.creation`, at `warning`. A refused registration records the name given when it is one that could be registered.",
 				"operationId": "registerCategory",
 				"requestBody": {
 					"content": {
@@ -3938,7 +4427,7 @@
 										{
 											"properties": {
 												"code": {
-													"enum": ["serviceAccountNotPermitted"]
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
 												}
 											},
 											"type": "object"
@@ -3947,7 +4436,7 @@
 								}
 							}
 						},
-						"description": "`serviceAccountNotPermitted`: a service account calls."
+						"description": "`serviceAccountNotPermitted`: a service account calls. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
 					"422": {
 						"content": {
@@ -4039,6 +4528,7 @@
 												"code": {
 													"enum": [
 														"administratorGrantsNoConsumerAccess",
+														"noAdministratorYet",
 														"ownRequest",
 														"serviceAccountNotPermitted"
 													]
@@ -4050,7 +4540,7 @@
 								}
 							}
 						},
-						"description": "`ownRequest`: the principal asked for the request or is its holder. `administratorGrantsNoConsumerAccess`: a grant of an orphaned resource's request, once the resource has a counted owner, by a principal who is not one. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+						"description": "`ownRequest`: the principal asked for the request or is its holder. `administratorGrantsNoConsumerAccess`: a grant of an orphaned resource's request, once the resource has a counted owner, by a principal who is not one. `serviceAccountNotPermitted`: a service account calls, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
 					"404": {
 						"content": {
@@ -4127,7 +4617,7 @@
 		},
 		"/admin/grants": {
 			"post": {
-				"description": "Nobody reaches a record without a grant naming its category, so everyone who can read private data holds an explicit grant that can be traced. An owner naming a holder by address is told nothing about whether the address belongs to anyone, since knowing that an address is registered may itself be sensitive.\n\nCreates a grant: a role on a resource for a holder, named by subject or by address. A holder named by address is the one account in the identity provider's directory holding the address, matched exactly in any letter case, and verified; a disabled account counts. The address is never stored. A platform administrator naming the holder by address is answered `201` with the grant, and `404` `holderNotFound` when no single account holds the address. A counted owner naming the holder by address is answered `202` with a `GrantByAddress` whether or not an account holds the address, naming neither the grant nor its holder, and nothing is written when none does. An address resolving to the principal is refused as naming the principal's own subject is. A holder named by a subject the Controller has never met is recorded with the grant, and answers it once signed in.\n\nA data-plane role names one or more record categories offered by the resource, in `categories`: any global category, as `global.` and its name, or one of the resource's own, as `resource.` and its name. A control-plane role, such as `owner`, names none and takes the whole resource, and an owner grant takes no expiry. A `submitter` grant naming no category takes the instance's submitter category. A grant names its record category alone: the member naming a field category, `fieldCategory`, is refused with `422`, whatever it holds, and so is `grantedBy`, since the caller is the granter. A `holder.email` that is no string, such as a list of addresses, is refused with `400`.\n\nOne call writes one grant per category, in the order named, in one transaction: every category is judged before anything is written, and a refusal of any writes none, naming its place in `categories` as `categoryIndex`. Each grant is its own: it expires, is revoked, is answered by its holder and is recorded as `grant.creation` on its own, and each counts once against the grant rate.\n\nWho may see a resource: a platform administrator; a person holding a grant on it, an owner grant included, that is neither revoked nor expired and that they have not declined, pending or accepted; and, for a resource at the `open` or `registered` access level that is not suppressed, every signed-in principal. A retired resource is seen only by a platform administrator asking for it, and every grant operation answers it as one that does not exist. A principal who may not see a resource is answered exactly as for one that does not exist; one who may see it and holds no authority for what they ask is refused with `403` `noAuthorityOnResource`.\n\nA resource's owners grant any role on it, `owner` included. An owner is a person holding an owner grant on it that is neither revoked nor expired and that they have accepted. A platform administrator grants the `submitter` and `owner` roles on any resource and makes anyone but themself an owner. No one grants the administrator role, `admin`.\n\nWithout the request, data whose owner left would be either unreachable or open to one administrator acting alone. A platform administrator's grant of any other role, for someone else, on a resource without an owner, a newly registered one whose named owners have not accepted included, is not issued: it is recorded as a request, `requestKind` `orphanedResource`, its requester the principal and its holder the person named, and answered `202` with the `GrantRequest`, `kind` `grantRequest`. It names an expiry, within the instance's longest self-grant life of the request. Nobody is told of it, since the resource has no owner: other platform administrators find it through `GET /admin/grant-requests` and decide it through `POST /admin/grant-requests/{grantRequestId}/decisions`, and an owner the resource gains before then decides it instead. On a resource with an owner, such a grant is refused with `administratorGrantsNoConsumerAccess`.\n\nThe rules are judged in this order: the body's shape, refused with `400`; the body's own rules, `422`; whether the instance defines the role, and whether the role names a category, `422`; a platform administrator naming themself an owner, `403` `administratorSelfOwnership`; a principal naming themself, `422`, the text naming `/admin/grants/self`; a platform administrator granting any role but `submitter` and `owner`, `403` `administratorGrantsNoConsumerAccess`, answered alike whether or not the resource exists, unless it exists, is not retired and has no owner, when the grant is asked for as a request; whether the principal may see the resource, `404`, and holds authority on it, `403`; the category, `422`; and, for a request, its expiry, `422`. A holder named by address is looked up only once all of these pass; an address resolving to the principal is then refused as the principal's own subject is, and a grant held already is judged last, `409`, as is, for a request, one by the principal for the holder on the same terms that is pending and has not lapsed.\n\nThe holder answers the grant through its decisions. When the instance accepts grants at creation, the Controller records the holder's acceptance with the grant, showing the capabilities the grant's role confers then. A grant on the same terms that has expired does not stop the holder from being granted those terms again.",
+				"description": "Nobody reaches a record without a grant naming its category, so everyone who can read private data holds an explicit grant that can be traced. An owner naming a holder by address is told nothing about whether the address belongs to anyone, since knowing that an address is registered may itself be sensitive.\n\nCreates a grant: a role on a resource for a holder, named by subject or by address. A holder named by address is the one account in the identity provider's directory holding the address, matched exactly in any letter case, and verified; a disabled account counts. The address is stored only on a pending invitation, and erased once the invitation has lapsed or been withdrawn. A counted owner naming the holder by address is answered `202` with a `GrantByAddress`, naming neither the grants nor their holder, whether no single account holds the address, an account holds it, or an account holding it already holds the grant, so the answer is the same whatever the directory holds, and nothing is written but the invitation of the first case; the refusal of the last is recorded and counted against the grant rate. A platform administrator naming the holder by address is answered `201` with the grants when one account holds the address, and `202` with the same `GrantByAddress` when no single account does. When no single account holds the address verified, whether none does, the one holding it has not verified it, or several hold it, an invitation is written in place of the grants. The invitation promises the grants the call would have written, one for each category, and every rule of the call is judged before it is written: a refusal writes none. It counts against the grant rate once for each category, as the grants would. A repeat on the same terms, the address in any letter case, the resource, the role, the same set of categories and the same expiry, while one is pending, is answered alike and writes nothing. An account holding the address, verified, claims the invitation through `POST /admin/invitations/{invitationId}/claims` within seven days; an invitation binds to that account alone, and no link is a credential. A platform administrator's grant of a role other than `submitter` and `owner` on a resource without an owner is recorded as a request, which an invitation could not keep, and is refused `404` `holderNotFound` for an address no single account holds. An address resolving to the principal is refused as naming the principal's own subject is. A holder named by a subject the Controller has never met is recorded with the grant, and answers it once signed in.\n\nA data-plane role names one or more record categories offered by the resource, in `categories`: any global category, as `global.` and its name, or one of the resource's own, as `resource.` and its name. A control-plane role, such as `owner`, names none and takes the whole resource, and an owner grant takes no expiry. A `submitter` grant naming no category takes the instance's submitter category, and is refused `422` `submitterCategoryUnset` while the instance sets none. A grant naming `global.unmarked`, the staged records, is for the `curator` role on a resource whose `curatorsReachStagedRecords` is on, and any other is refused `422` `stagedRecordsCuratorOnly`, naming its place in `categories`. A grant names its record category alone: the member naming a field category, `fieldCategory`, is refused with `422`, whatever it holds, and so is `grantedBy`, since the caller is the granter. A `holder.email` that is no string, such as a list of addresses, is refused with `400`.\n\nOne call writes one grant per category, in the order named, in one transaction: every category is judged before anything is written, and a refusal of any writes none, naming its place in `categories` as `categoryIndex`. Each grant is its own: it expires, is revoked, is answered by its holder and is recorded as `grant.creation` on its own, and each counts once against the grant rate.\n\nWho may see a resource: a platform administrator; a person holding a grant on it, an owner grant included, that is neither revoked nor expired and that they have not declined, pending or accepted; and, for a resource at the `open` or `registered` access level that is not suppressed, every signed-in principal. A retired resource is seen only by a platform administrator asking for it, and every grant operation answers it as one that does not exist. A principal who may not see a resource is answered exactly as for one that does not exist; one who may see it and holds no authority for what they ask is refused with `403` `noAuthorityOnResource`.\n\nA resource's owners grant any role on it, `owner` included. An owner is a person holding an owner grant on it that is neither revoked nor expired and that they have accepted. A platform administrator grants the `submitter` and `owner` roles on any resource and makes anyone but themself an owner. No one grants the administrator role, `admin`.\n\nWithout the request, data whose owner left would be either unreachable or open to one administrator acting alone. A platform administrator's grant of any other role, for someone else, on a resource without an owner, a newly registered one whose named owners have not accepted included, is not issued: it is recorded as a request, `requestKind` `orphanedResource`, its requester the principal and its holder the person named, and answered `202` with the `GrantRequest`, `kind` `grantRequest`. It names an expiry, within the instance's longest self-grant life of the request. Nobody is told of it, since the resource has no owner: other platform administrators find it through `GET /admin/grant-requests` and decide it through `POST /admin/grant-requests/{grantRequestId}/decisions`, and an owner the resource gains before then decides it instead. On a resource with an owner, such a grant is refused with `administratorGrantsNoConsumerAccess`.\n\nThe rules are judged in this order: the body's shape, refused with `400`; the body's own rules, `422`; whether the instance defines the role, and whether the role names a category, `422`; a platform administrator naming themself an owner, `403` `administratorSelfOwnership`; a principal naming themself, `422`, the text naming `/admin/grants/self`; a platform administrator granting any role but `submitter` and `owner`, `403` `administratorGrantsNoConsumerAccess`, answered alike whether or not the resource exists, unless it exists, is not retired and has no owner, when the grant is asked for as a request; whether the principal may see the resource, `404`, and holds authority on it, `403`; the category, `422`; and, for a request, its expiry, `422`. A holder named by address is looked up only once all of these pass; an address resolving to the principal is then refused as the principal's own subject is, and a grant held already is judged last, `409`, as is, for a request, one by the principal for the holder on the same terms that is pending and has not lapsed.\n\nThe holder answers the grant through its decisions. When the instance accepts grants at creation, the Controller records the holder's acceptance with the grant, showing the capabilities the grant's role confers then. A grant on the same terms that has expired does not stop the holder from being granted those terms again, and nor does one its holder never answered that has lapsed, 14 days after it was given: the new grant ends it, and its `grant.creation` names it as `replacedGrantId`, as it names an expired grant it ends. Before that lapse, a grant on the same terms its holder has not answered is still refused with `alreadyHolds`.",
 				"operationId": "createGrant",
 				"requestBody": {
 					"content": {
@@ -4166,7 +4656,7 @@
 								}
 							}
 						},
-						"description": "`kind` `grantByAddress`: a counted owner named the holder by address, answered alike whether or not an account holds the address. `requests`: a platform administrator's grant on a resource without an owner is recorded as a request per category, `requestKind` `orphanedResource`, each pending until another platform administrator, or an owner the resource gains, decides it."
+						"description": "`kind` `grantByAddress`: the holder was named by address. A counted owner is answered so whatever an account holding the address holds; a platform administrator is answered so when no single account holds the address, an invitation having been written. `requests`: a platform administrator's grant of a role other than `owner` and `submitter`, for someone else, on a resource without an owner, is recorded as a request per category, `requestKind` `orphanedResource`, each pending until another platform administrator, or an owner the resource gains, decides it."
 					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
@@ -4222,7 +4712,7 @@
 								}
 							}
 						},
-						"description": "`resourceNotFound`: no resource holds the externalId, or the principal may not see the one that does. `holderNotFound`, to a platform administrator: no single account holds the address verified, whether no account holds it, the account holding it has not verified it, or several accounts hold it."
+						"description": "`resourceNotFound`: no resource holds the externalId, or the principal may not see the one that does. `holderNotFound`, to a platform administrator: the grant would be a request, a role other than `owner` and `submitter` on a resource without an owner, and no single account holds the address verified, whether no account holds it, the account holding it has not verified it, or several accounts hold it."
 					},
 					"409": {
 						"content": {
@@ -4244,7 +4734,7 @@
 								}
 							}
 						},
-						"description": "The holder already holds a grant of this role on this resource and category that is neither revoked nor expired, whether pending, accepted or declined; `alreadyHolds`. `alreadyRequested`: a platform administrator asked for this grant on a resource without an owner for the same holder already, and the request is pending and has not lapsed. Either refuses the whole call, naming the category's place in `categories` as `categoryIndex`."
+						"description": "The holder already holds a grant of this role on this resource and category that is neither revoked, nor expired, nor lapsed, whether pending, accepted or declined; `alreadyHolds`. `alreadyRequested`: a platform administrator asked for this grant on a resource without an owner for the same holder already, and the request is pending and has not lapsed. Either refuses the whole call, naming the category's place in `categories` as `categoryIndex`. A counted owner naming the holder by address is answered `202` instead of `alreadyHolds`, so what an account holding the address holds stays with the directory: the refusal is recorded and counted against the grant rate, and nothing is written."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
@@ -4256,11 +4746,42 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"addressForm",
+														"administratorRoleNotGranted",
+														"categoryNotOffered",
+														"categoryRequired",
+														"duplicateCategory",
+														"expiryNotAnInstant",
+														"expiryPassed",
+														"fieldCategoryNotTaken",
+														"grantedByNotTaken",
+														"holderNotOnePerson",
+														"orphanedResourceExpiryRequired",
+														"orphanedResourceGrantTooLong",
+														"ownerGrantsDoNotExpire",
+														"selfNamed",
+														"stagedRecordsCuratorOnly",
+														"submitterCategoryUnset",
+														"unknownRole",
+														"wholeResourceRole"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "A rule is broken. `duplicateCategory`: `categories` names a category twice, in any letter case. `ownerGrantsDoNotExpire` names an owner grant given an expiry. `orphanedResourceExpiryRequired`: a platform administrator's grant asked for on a resource without an owner names no expiry. `orphanedResourceGrantTooLong`: its expiry is past the instance's longest self-grant life of the request. The rest carry unnamed codes: a role not defined by the instance, in its exact letter case, or the administrator role, `admin`; a category not offered by the resource; a data-plane role naming no category, but `submitter`, or a control-plane role naming one; a `fieldCategory`, whatever it holds; a `holder` naming other than exactly one person, by subject or by address; an address not in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character; a `grantedBy`, whatever it holds; an expiry that is no RFC 3339 instant with an offset, or one not in the future; and the principal naming themself, by subject or by an address resolving to them, the text then naming the self-grant operation, `/admin/grants/self`. A refusal of one category names its place in `categories` as `categoryIndex`."
+						"description": "A rule is broken. `duplicateCategory`: `categories` names a category twice, in any letter case. `ownerGrantsDoNotExpire` names an owner grant given an expiry. `orphanedResourceExpiryRequired`: a platform administrator's grant asked for on a resource without an owner names no expiry. `orphanedResourceGrantTooLong`: its expiry is past the instance's longest self-grant life of the request. `stagedRecordsCuratorOnly`: a grant names `global.unmarked`, the staged records, in any role but `curator`, or as a curator on a resource that does not let its curators reach them. `submitterCategoryUnset`: a `submitter` grant names no category, and the instance sets no submitter category. `unknownRole`: a role not defined by the instance, in its exact letter case. `administratorRoleNotGranted`: the administrator role, `admin`. `categoryNotOffered`: a category not offered by the resource. `categoryRequired`: a data-plane role naming no category, but `submitter`. `wholeResourceRole`: a control-plane role naming one. `fieldCategoryNotTaken`: a `fieldCategory`, whatever it holds. `holderNotOnePerson`: a `holder` naming other than exactly one person, by subject or by address. `addressForm`: an address not in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character, and at most 254 characters. `grantedByNotTaken`: a `grantedBy`, whatever it holds. `expiryNotAnInstant`: an expiry that is no RFC 3339 instant with an offset. `expiryPassed`: an expiry not in the future. `selfNamed`: the principal naming themself, by subject or by an address resolving to them, the text then naming the self-grant operation, `/admin/grants/self`. A refusal of one category names its place in `categories` as `categoryIndex`."
 					},
 					"503": {
 						"content": {
@@ -4308,7 +4829,7 @@
 		},
 		"/admin/grants/self": {
 			"post": {
-				"description": "Anyone who can grant access and needs the data themselves takes it here, limited in time and recorded as a self-grant, so nobody holding that authority gives themselves lasting or unrecorded access to data they govern.\n\nAsks for the principal's own grant of a data-plane role on a resource, ending at an expiry in the future and within the instance's longest self-grant life of the request. The holder is always the principal, so a `holder` member is refused with `422`. One call writes a self-grant, or a request, per category in `categories`, in one transaction, as `createGrant` writes grants: all of them or none, each its own thereafter.\n\nAn owner of the resource, as `createGrant` defines one, is granted at once, with their acceptance showing what the role confers then, and is answered `201` with the grants, each `kind` `grant`. Each other owner of the resource is told of each self-grant.\n\nThe only live administrator, on a resource with no counted owner, is granted at once, since nobody else could approve it, and is answered `201` as an owner is. A live administrator is one who has accepted, is not removed and is not revoked; a pending nomination does not count. Each such self-grant's `grant.selfCreation` audit event carries `soleAdministrator: true`, so an audit can find it.\n\nA self-grant granted at once, an owner's or the only live administrator's, needs a recent step-up: a sign-in at the instance's `stepUpLevel` within its `stepUpWindowSeconds`, read from the token's `acr` and `auth_time`. Without one it is refused with `401` `stepUpRequired`, and `WWW-Authenticate` names the level and the window. Every request within the window is taken under one step-up.\n\nAny other platform administrator who is not an owner of the resource asks instead, and is answered `202` with the requests, each `kind` `grantRequest`, pending. Each owner of the resource is told of each request, and no other platform administrator is. An owner of the resource or another platform administrator decides it through `POST /admin/grant-requests/{grantRequestId}/decisions`, never the platform administrator who asked; one left undecided lapses at its expiry. A request on a resource without an owner is told to nobody, and only another platform administrator can grant it.\n\nThe rules are judged in this order: the body's shape, refused with `400`; the body's own rules, `422`; a platform administrator naming the `owner` role, `403` `administratorSelfOwnership`; whether the instance defines the role, and whether it is a data-plane role, `422`; whether the principal may see the resource, `404`, and holds authority on it, `403`, as for `createGrant`: a platform administrator on any resource, an owner on their own; the category, `422`; for a self-grant granted at once, the step-up, `401`; a grant held live on the same terms, `409` `alreadyHolds`; and, for a request, one by the principal on the same terms that is pending and has not lapsed, `409` `alreadyRequested`.",
+				"description": "Anyone who can grant access and needs the data themselves takes it here, limited in time and recorded as a self-grant, so nobody holding that authority gives themselves lasting or unrecorded access to data they govern.\n\nAsks for the principal's own grant of a data-plane role on a resource, ending at an expiry in the future and within the instance's longest self-grant life of the request. The holder is always the principal, so a `holder` member is refused with `422`. One call writes a self-grant, or a request, per category in `categories`, in one transaction, as `createGrant` writes grants: all of them or none, each its own thereafter.\n\nAn owner of the resource, as `createGrant` defines one, is granted at once, with their acceptance showing what the role confers then, and is answered `201` with the grants, each `kind` `grant`. Each other owner of the resource is told of each self-grant.\n\nThe only live administrator, on a resource with no counted owner, is granted at once, since nobody else could approve it, and is answered `201` as an owner is. A live administrator is one who has accepted, is not removed and is not revoked; a pending nomination does not count. Each such self-grant's `grant.selfCreation` audit event carries `soleAdministrator: true`, so an audit can find it.\n\nA self-grant granted at once, an owner's or the only live administrator's, needs a recent step-up: a sign-in at the instance's `stepUpLevel` within its `stepUpWindowSeconds`, read from the token's `acr` and `auth_time`. Without one it is refused with `401` `stepUpRequired`, and `WWW-Authenticate` names the level and the window. Every request within the window is taken under one step-up.\n\nAny other platform administrator who is not an owner of the resource asks instead, and is answered `202` with the requests, each `kind` `grantRequest`, pending. Each owner of the resource is told of each request, and no other platform administrator is. An owner of the resource or another platform administrator decides it through `POST /admin/grant-requests/{grantRequestId}/decisions`, never the platform administrator who asked; one left undecided lapses at its expiry. A request on a resource without an owner is told to nobody, and only another platform administrator can grant it.\n\nThe rules are judged in this order: the body's shape, refused with `400`; the body's own rules, `422`; a platform administrator naming the `owner` role, `403` `administratorSelfOwnership`; whether the instance defines the role, and whether it is a data-plane role, `422`; whether the principal may see the resource, `404`, and holds authority on it, `403`, as for `createGrant`: a platform administrator on any resource, an owner on their own; the category, `422`, a grant naming `global.unmarked`, the staged records, included unless it is a curator's on a resource whose `curatorsReachStagedRecords` is on; for a self-grant granted at once, the step-up, `401`; a grant held live on the same terms, `409` `alreadyHolds`; and, for a request, one by the principal on the same terms that is pending and has not lapsed, `409` `alreadyRequested`.",
 				"operationId": "createSelfGrant",
 				"requestBody": {
 					"content": {
@@ -4433,7 +4954,7 @@
 								}
 							}
 						},
-						"description": "A rule is broken. `duplicateCategory`: `categories` names a category twice, in any letter case. `holderNotTaken`: the body names a `holder`. `controlPlaneSelfGrant`: the role is a control-plane role. `selfGrantTooLong`: the expiry is past the instance's longest self-grant life of the request. The rest carry the codes `createGrant` gives them: the administrator role, `admin`; a role not defined by the instance, in its exact letter case; a category not offered by the resource; a data-plane role naming no category, but `submitter`; and an expiry that is no RFC 3339 instant with an offset, or one not in the future. A refusal of one category names its place in `categories` as `categoryIndex`."
+						"description": "A rule is broken. `duplicateCategory`: `categories` names a category twice, in any letter case. `holderNotTaken`: the body names a `holder`. `controlPlaneSelfGrant`: the role is a control-plane role. `selfGrantTooLong`: the expiry is past the instance's longest self-grant life of the request. `stagedRecordsCuratorOnly` and `submitterCategoryUnset`, as `createGrant` gives them. The rest carry the codes `createGrant` gives them: the administrator role, `admin`; a role not defined by the instance, in its exact letter case; a category not offered by the resource; a data-plane role naming no category, but `submitter`; and an expiry that is no RFC 3339 instant with an offset, or one not in the future. A refusal of one category names its place in `categories` as `categoryIndex`."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
@@ -4551,11 +5072,23 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["unknownRevocationReason"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "The reason is outside the grant revocation reasons open to a principal."
+						"description": "`unknownRevocationReason`: the reason is outside the grant revocation reasons open to a principal."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
@@ -4580,7 +5113,7 @@
 				"tags": ["Grants"]
 			},
 			"patch": {
-				"description": "A change to a grant can give as much access as a new one, so it is held to the same limits: an owner extending or widening a grant they hold gets no more than a self-grant could give, and a platform administrator, who does not share data, may only reduce a data grant.\n\nChanges a grant's expiry, removes it with `null`, or changes its role, as a JSON Merge Patch. A principal notice names the holder.\n\nAn owner of the grant's resource, as `createGrant` defines one, changes any grant on it. When they extend a grant they hold, moving its end later or removing it, or widen it, giving it a role that confers anything its current role does not, the grant must end within the instance's longest self-grant life from the change, so it gives them no more than a self-grant could; ending it earlier or narrowing its role has no such limit. Extending or widening a grant they hold also needs a recent step-up, as `createSelfGrant` describes, and is refused with `401` `stepUpRequired` without one. A platform administrator who is not an owner of the resource may reduce any grant, ending it earlier while still in the future or giving it a narrower role, one whose capabilities are among the current role's. They may neither extend nor widen a grant they hold, whatever its role, and are refused with `403` `selfWideningNotPermitted`; of anyone else's grants they may extend only `submitter` and `owner` grants and widen a grant only within those two roles, and any other change of theirs is refused with `403` `administratorGrantsNoConsumerAccess`. To anyone else a grant is answered as one that does not exist, as is a grant on a retired resource.\n\nA role changes within its plane: a data-plane grant to another data-plane role, keeping its category, and a control-plane grant, such as an owner grant, to another control-plane role, keeping the whole resource. No one is given the administrator role, `admin`, and an owner grant takes no expiry. A self-grant, one its holder granted themself or asked for, keeps an expiry within the instance's longest self-grant life of its request.\n\nA revoked grant is refused with `doesNotHold`. A grant replaced by a newer grant on its terms, once it had expired, is refused with `grantReplaced`, and the newer grant is the one to change. An expired grant that nothing replaced is live again once extended.\n\nWidening a role confers nothing new until the holder accepts the grant again: their answers are left as they are, and a grant confers only capabilities its holder accepted.",
+				"description": "A change to a grant can give as much access as a new one, so it is held to the same limits: an owner extending or widening a grant they hold gets no more than a self-grant could give, and a platform administrator, who does not share data, may only reduce a data grant.\n\nChanges a grant's expiry, removes it with `null`, or changes its role, as a JSON Merge Patch. A principal notice names the holder.\n\nAn owner of the grant's resource, as `createGrant` defines one, changes any grant on it. When they extend a grant they hold, moving its end later or removing it, or widen it, giving it a role that confers anything its current role does not, the grant must end within the instance's longest self-grant life from the change, so it gives them no more than a self-grant could; ending it earlier or narrowing its role has no such limit. Extending or widening a grant they hold also needs a recent step-up, as `createSelfGrant` describes, and is refused with `401` `stepUpRequired` without one. A platform administrator who is not an owner of the resource may reduce any grant, ending it earlier while still in the future or giving it a narrower role, one whose capabilities are among the current role's. They may neither extend nor widen a grant they hold, whatever its role, and are refused with `403` `selfWideningNotPermitted`; of anyone else's grants they may extend only `submitter` and `owner` grants and widen a grant only within those two roles, and any other change of theirs is refused with `403` `administratorGrantsNoConsumerAccess`. To anyone else a grant is answered as one that does not exist, as is a grant on a retired resource.\n\nA role changes within its plane: a data-plane grant to another data-plane role, keeping its category, and a control-plane grant, such as an owner grant, to another control-plane role, keeping the whole resource. A grant naming `global.unmarked`, the staged records, changes to no role but `curator`, and to that only on a resource whose `curatorsReachStagedRecords` is on, or it is refused `422` `stagedRecordsCuratorOnly`. No one is given the administrator role, `admin`, and an owner grant takes no expiry. A self-grant, one its holder granted themself or asked for, keeps an expiry within the instance's longest self-grant life of its request.\n\nA revoked grant is refused with `doesNotHold`. A grant its holder never answered that has lapsed, 14 days after it was given, is refused with `grantLapsed`, whatever the change; revoking it stays allowed. A grant replaced by a newer grant on its terms, once it had expired or lapsed, is refused with `grantReplaced`, and the newer grant is the one to change. An expired grant that nothing replaced is live again once extended.\n\nWidening a role confers nothing new until the holder accepts the grant again: their answers are left as they are, and a grant confers only capabilities its holder accepted.",
 				"operationId": "changeGrant",
 				"parameters": [
 					{
@@ -4678,6 +5211,7 @@
 													"enum": [
 														"alreadyHolds",
 														"doesNotHold",
+														"grantLapsed",
 														"grantReplaced",
 														"resourceNeedsAnOwner"
 													]
@@ -4689,7 +5223,7 @@
 								}
 							}
 						},
-						"description": "`doesNotHold`: the grant is revoked. `grantReplaced`: a newer grant on its terms replaced it once it had expired, the text saying to change that grant instead. `alreadyHolds`: the holder already holds a grant of the new role on this resource and category that is neither revoked nor expired. `resourceNeedsAnOwner`: the change takes the role of its resource's last accepted owner grant away, the text saying to add another owner first."
+						"description": "`doesNotHold`: the grant is revoked. `grantLapsed`: its holder never answered it within 14 days of its being given, so it takes no change of its expiry or its role, and it may be granted again; revoking it stays allowed. `grantReplaced`: a newer grant on its terms replaced it once it had expired or lapsed, the text saying to change that grant instead. `alreadyHolds`: the holder already holds a grant of the new role on this resource and category that is neither revoked nor expired. `resourceNeedsAnOwner`: the change takes the role of its resource's last accepted owner grant away, the text saying to add another owner first."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
@@ -4705,7 +5239,7 @@
 								}
 							}
 						},
-						"description": "A rule is broken. `ownerGrantsDoNotExpire`: an expiry on an owner grant. `roleInOtherPlane`: a role of the other plane, such as `owner` for a data-plane grant. `selfGrantTooLong`: a self-grant's end past the instance's longest self-grant life of its request, or the end of a grant an owner of its resource holds and extends or widens past that life from the change. `selfGrantExpiryRequired`: a self-grant's expiry removed, or a grant an owner of its resource holds and extends or widens left without one. The rest carry the codes `createGrant` gives them: an expiry that is no RFC 3339 instant with an offset, or one not in the future; a role not defined by the instance, in its exact letter case; and the administrator role, `admin`."
+						"description": "A rule is broken. `ownerGrantsDoNotExpire`: an expiry on an owner grant. `roleInOtherPlane`: a role of the other plane, such as `owner` for a data-plane grant. `selfGrantTooLong`: a self-grant's end past the instance's longest self-grant life of its request, or the end of a grant an owner of its resource holds and extends or widens past that life from the change. `selfGrantExpiryRequired`: a self-grant's expiry removed, or a grant an owner of its resource holds and extends or widens left without one. `stagedRecordsCuratorOnly`: a grant naming `global.unmarked`, the staged records, moved to any role but `curator`, or to `curator` on a resource that does not let its curators reach them. The rest carry the codes `createGrant` gives them: an expiry that is no RFC 3339 instant with an offset, or one not in the future; a role not defined by the instance, in its exact letter case; and the administrator role, `admin`."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
@@ -4722,7 +5256,7 @@
 		},
 		"/admin/grants/{grantId}/decisions": {
 			"post": {
-				"description": "Access to health data carries legal and ethical obligations, so a grant reaches nothing until you accept it, and nobody takes on responsibility for data they did not choose to hold.\n\nRecords the holder's answer to a grant, `accept` or `decline`, with the capabilities shown to them, which are those conferred by the grant's role as it stands. Answers are appended, and the latest is current. The grant itself is left unchanged.\n\nOnly the grant's holder answers it; anyone else receives `grantNotFound`, as does anyone for a grant on a retired resource. An owner declining their resource's last accepted owner grant is refused with `resourceNeedsAnOwner`.",
+				"description": "Access to health data carries legal and ethical obligations, so a grant reaches nothing until you accept it, and nobody takes on responsibility for data they did not choose to hold.\n\nRecords the holder's answer to a grant, `accept` or `decline`, with the capabilities shown to them, which are those conferred by the grant's role as it stands. Answers are appended, and the latest is current. The grant itself is left unchanged.\n\nOnly the grant's holder answers it; anyone else receives `grantNotFound`, as does anyone for a grant on a retired resource. An owner declining their resource's last accepted owner grant is refused with `resourceNeedsAnOwner`.\n\nA grant its holder never answered lapses 14 days after it was given, at that instant exactly, and can then be neither accepted nor declined: it is refused with `grantLapsed`, and it may be granted again. A grant its holder has answered never lapses, at any age.",
 				"operationId": "answerGrant",
 				"parameters": [
 					{
@@ -4802,7 +5336,7 @@
 										{
 											"properties": {
 												"code": {
-													"enum": ["doesNotHold", "resourceNeedsAnOwner"]
+													"enum": ["doesNotHold", "grantLapsed", "resourceNeedsAnOwner"]
 												}
 											},
 											"type": "object"
@@ -4811,7 +5345,7 @@
 								}
 							}
 						},
-						"description": "`doesNotHold`: the grant is revoked or expired. `resourceNeedsAnOwner`: the answer declines a resource's last accepted owner grant, the text saying to add another owner first."
+						"description": "`doesNotHold`: the grant is revoked or expired. `grantLapsed`: its holder never answered it within 14 days of its being given, so it can no longer be answered, and it may be granted again. `resourceNeedsAnOwner`: the answer declines a resource's last accepted owner grant, the text saying to add another owner first."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
@@ -4955,6 +5489,122 @@
 				"tags": ["People"]
 			}
 		},
+		"/admin/me/invitations": {
+			"get": {
+				"description": "The platform does not tell a person they were invited, so the invitations waiting for them are listed here, to the account holding the address and to no one else; an address an account has not verified shows none, since an invitation binds only to an account holding the address verified.\n\nLists the pending invitations, those neither withdrawn, nor lapsed, and promising grants that have not already expired, to the address the principal's own account holds, a page at a time, in the order they were made and then by id, each as `GET /admin/resources/{externalId}/invitations` shows it, naming each inviter by name. The address is read from the identity provider's directory by the principal's subject, never from the access token's claims, and an invitation is listed only while that address is verified; an account holding none, or none verified, and an account the directory no longer holds, receive an empty page. An instance with no directory configured answers `503` `directoryNotConfigured`.",
+				"operationId": "listOwnInvitations",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/Cursor"
+					},
+					{
+						"$ref": "#/components/parameters/ListingLimit"
+					}
+				],
+				"responses": {
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`serviceAccountNotPermitted`: a service account calls, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["pageSizeTooSmall"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`pageSizeTooSmall`: the page size is zero or below it."
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"directoryNotConfigured",
+														"directoryUnavailable",
+														"identityProviderUnavailable",
+														"signingKeyUnconfirmed",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`directoryNotConfigured`: no directory is configured, so the principal's address cannot be read; no `Retry-After`, since no retry changes it. `directoryUnavailable`: a configured directory that cannot answer, so the principal's address cannot be read. `identityProviderUnavailable`: the identity provider's signing keys cannot be fetched to verify the access token, or the token's signing key is not among those held while the latest fetch of them has failed. `signingKeyUnconfirmed`: the access token's signing key is not among those held, and the keys were fetched too recently to fetch them again; try again once the seconds in `Retry-After` have passed. `storeUnavailable`: the policy store cannot be read.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					},
+					"2XX": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InvitationPage"
+								}
+							}
+						},
+						"description": "A page of the pending invitations to the principal's address."
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Lists the invitations to the principal's own address",
+				"tags": ["Invitations"]
+			}
+		},
 		"/admin/me/nominations": {
 			"get": {
 				"description": "This defends nothing: without it, you could not find the identifier of a nomination naming you, and so could not answer it.\n\nLists the nominations naming you, oldest first, each with who made it, when, and its state. The one you can answer is `pending`: send its `id` as `nominationId` to `POST /admin/nominations/{nominationId}/decisions`. Answered before and after an administrator accepts. Nothing is logged.\n\nThe standard operating procedure (SOP) [Accepting a nomination](https://github.com/overture-stack/usher/blob/main/docs/sops/accepting-a-nomination.md) gives the steps around this operation.",
@@ -5016,7 +5666,7 @@
 		},
 		"/admin/imports/ego": {
 			"post": {
-				"description": "Moving EGO's study groups into Usher lets an instance retire EGO rather than run two authorization systems whose policies can drift apart. A run never writes a grant naming you, so it cannot hand the administrator running it access to every study in one request.\n\nImports EGO's study groups from an export, for platform administrators. The administrator is checked before the body is read, and the body may be up to 10 MiB.\n\nA run is dry unless `apply: true` is sent beside the export, and its report's `dryRun` echoes which it was. A dry run writes nothing and reports exactly what a real run on the same data then does. Every run is recorded as `import.run` but a dry run accepted: a refused run, real or dry, `denied`, and one that fails `failed`, its reason the code answered. A real run writes all of its changes or none of them.\n\n`configuration` names how the run reads EGO's policies: the prefixes reading a study's id from a policy's name, the policies granting every study, and the access level each resource registered by the run takes. Each resource registered is served by every application named in `audiences`. Each grant a real run writes, and the acceptance it records on the member's behalf, is marked `egoImport`, and each registration, grant and acceptance's audit event carries `origin` `egoImport` and `causedBy`, the id of the run's `import.run` event.\n\nEither run answers its report to the administrator alone. The report is never written to the log stream.",
+				"description": "Moving EGO's study groups into Usher lets an instance retire EGO rather than run two authorization systems whose policies can drift apart. A run never writes a grant naming you, so it cannot hand the administrator running it access to every study in one request.\n\nImports EGO's study groups from an export, for platform administrators. The administrator is checked before the body is read, and the body may be up to 10 MiB.\n\nA run is dry unless `apply: true` is sent beside the export, and its report's `dryRun` echoes which it was. A dry run writes nothing and reports exactly what a real run on the same data then does. Every run is recorded as `import.run` but a dry run accepted: a refused run, real or dry, `denied`, and one that fails `failed`, its reason the code answered. A real run writes all of its changes or none of them. A run that would write submitter grants, each on the instance's submitter category, is refused `422` `submitterCategoryUnset` while the instance sets none, a dry run as a real one, and nothing is written.\n\n`configuration` names how the run reads EGO's policies: the prefixes reading a study's id from a policy's name, the policies granting every study, and the access level each resource registered by the run takes. Each resource registered is served by every application named in `audiences`. Each grant a real run writes, and the acceptance it records on the member's behalf, is marked `egoImport`, and each registration, grant and acceptance's audit event carries `origin` `egoImport` and `causedBy`, the id of the run's `import.run` event.\n\nEither run answers its report to the administrator alone. The report is never written to the log stream.",
 				"operationId": "importFromEgo",
 				"requestBody": {
 					"content": {
@@ -5127,7 +5777,7 @@
 								}
 							}
 						},
-						"description": "`unknownApplication`: `audiences` names an application that is not registered. `importNeedsAnAudience`: `audiences` is empty."
+						"description": "`unknownApplication`: `audiences` names an application that is not registered. `importNeedsAnAudience`: `audiences` is empty. `submitterCategoryUnset`: the run would write submitter grants, each on the instance's submitter category, and the instance sets none; nothing is written."
 					},
 					"500": {
 						"content": {
@@ -5193,6 +5843,244 @@
 				],
 				"summary": "Imports EGO's study groups",
 				"tags": ["Imports"]
+			}
+		},
+		"/admin/invitations/{invitationId}": {
+			"delete": {
+				"description": "An invitation made by mistake, or to an address that should not receive access, must be taken back before anyone claims it, or the person it names would hold access its owners no longer want them to hold.\n\nWithdraws an invitation, as revoking a resource's access withdraws its pending invitations: its withdrawal instant and the person who withdrew it are recorded, its row and its categories are kept, so a registration that held an invitation keeps that history, and `invitation.withdrawal` records it, never the address. It can no longer be claimed, and its address is erased once the clock tolerance has passed. A platform administrator withdraws any invitation, and a resource's counted owners any invitation to it. To anyone else an invitation is answered as one that does not exist, as a grant is for revoking it, as is one on a retired resource, one withdrawn already, one that has lapsed and one claimed already. The answer is `204`. Each request counts once against the grant rate, as revoking a grant does.",
+				"operationId": "withdrawInvitation",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/InvitationId"
+					}
+				],
+				"responses": {
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`serviceAccountNotPermitted`: a service account calls, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["invitationNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The id is unknown or malformed, names an invitation to a resource where the principal holds no authority for the operation, or names an invitation that is withdrawn, lapsed or claimed already, or on a retired resource; `invitationNotFound` for each."
+					},
+					"503": {
+						"$ref": "#/components/responses/ChangeUnavailable"
+					},
+					"2XX": {
+						"description": "The invitation is withdrawn."
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Withdraws an invitation",
+				"tags": ["Invitations"]
+			}
+		},
+		"/admin/invitations/{invitationId}/claims": {
+			"post": {
+				"description": "Sharing with someone who has not signed in yet must not silently write nothing, yet the grant must reach the person the data steward chose and no one else, so an invitation becomes a grant only for an account holding the invited address, verified. A link is never a bearer credential: forwarded, it gives its holder nothing.\n\nClaims an invitation: the grants it promises are written for the principal, one for each category in the order the call named them, as a creation writes them, their granter the inviter, and each recorded as `grant.creation` naming `invitationId`. They are pending the principal's acceptance, or accepted at once when the instance accepts grants at their creation. The invitation is deleted with its categories once the grants are written, and `invitation.claim` records the claim naming the invitation, the resource and the grants, never the address. The answer is `201` with the grants, as a creation answers them.\n\nThe principal's account is read from the identity provider's directory by the principal's subject, never from the access token's claims, and the invitation binds only when the account's address is verified and is the invited address, in any letter case. Every other case is answered `404` `invitationNotFound` alike, so a principal learns nothing of what exists: an id that is unknown or malformed, an invitation to another address, an account holding no verified address, an invitation that has lapsed, seven days after it was made, exactly, one withdrawn, one claimed already, one on a retired or a suppressed resource, one promising grants that have already expired, one the principal made themself, and one whose inviter may no longer grant its role on its resource, being neither a counted owner of it nor, for `owner` and `submitter`, a platform administrator. Every other rule of a creation is judged again at the claim, in the resource's state then, and refused as a creation refuses it, with `422` `unknownRole`, `categoryNotOffered` or `stagedRecordsCuratorOnly`, naming the category's place as `categoryIndex`, nothing written and the invitation kept. A principal who already holds a live grant on the terms of one of its grants is refused `409` `alreadyHolds`, naming the category's place as `categoryIndex`, nothing written and the invitation kept. A claim is not counted against the grant rate: the invitation was, when it was made.",
+				"operationId": "claimInvitation",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/InvitationId"
+					}
+				],
+				"responses": {
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`serviceAccountNotPermitted`: a service account calls, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["invitationNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`invitationNotFound`, whatever the reason: the id is unknown or malformed, the invitation is to another address, the principal's account holds no verified address, the invitation has lapsed, was withdrawn or was claimed already, its resource is retired or suppressed, the grants it promises have already expired, the principal made it, or its inviter may no longer grant its role on its resource."
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["alreadyHolds"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The principal already holds a grant on the terms of one of the grants the invitation promises that is neither revoked, nor expired, nor lapsed, whether pending, accepted or declined; `alreadyHolds`, naming the category's place as `categoryIndex`. Nothing is written and the invitation is kept."
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"categoryNotOffered",
+														"stagedRecordsCuratorOnly",
+														"unknownRole"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "A rule of a creation, judged again at the claim: `unknownRole`: the role is not defined by the instance. `categoryNotOffered`: a category the resource does not offer, naming its place as `categoryIndex`. `stagedRecordsCuratorOnly`: the invitation names `global.unmarked`, the staged records, in any role but `curator`, or as a curator on a resource that does not let its curators reach them, naming its place as `categoryIndex`. Nothing is written and the invitation is kept."
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"directoryNotConfigured",
+														"directoryUnavailable",
+														"identityProviderUnavailable",
+														"outcomeUnknown",
+														"signingKeyUnconfirmed",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`directoryNotConfigured`: no directory is configured, so the principal's address cannot be read; no `Retry-After`, since no retry changes it. `directoryUnavailable`: the configured directory cannot answer now, so the principal's address cannot be read. `storeUnavailable`: the policy store cannot take the operation now, because it cannot be reached or the instance's database role may only read; nothing of it is written. `outcomeUnknown`: the store did not confirm whether the change was made; read what it changes before trying again. `identityProviderUnavailable`: the identity provider's signing keys cannot be fetched to verify the access token, or the token's signing key is not among those held while the latest fetch of them has failed. `signingKeyUnconfirmed`: the access token's signing key is not among those held, and the keys were fetched too recently to fetch them again; try again once the seconds in `Retry-After` have passed.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					},
+					"2XX": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GrantList"
+								}
+							}
+						},
+						"description": "The invitation is claimed and its grants are written, one per category, in the order the invitation named them. Each `id` is a grant's opaque id, and each `kind` is `grant`."
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Claims an invitation",
+				"tags": ["Invitations"]
 			}
 		},
 		"/admin/nominations": {
@@ -6033,10 +6921,10 @@
 				"tags": ["People"]
 			}
 		},
-		"/admin/resource-fields": {
+		"/admin/resource-details": {
 			"get": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nLists the resource fields defined by the instance.",
-				"operationId": "listResourceFields",
+				"description": "A person registering or updating resources cannot give a value for a detail without knowing which details the instance defines, so this lists them. It shows each detail's name and description and never a value any resource holds, so it discloses nothing about any resource.\n\nLists the resource details the instance defines, each by its name and its description, ordered by name in byte order. Any signed-in principal of the Management API may list them. The listing records nothing.\n\nChecked in this order:\n\n1. Usher has no administrator yet: `403` `noAdministratorYet`.\n2. You are a service account: `403` `serviceAccountNotPermitted`.",
+				"operationId": "listResourceDetails",
 				"responses": {
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
@@ -6066,8 +6954,8 @@
 						},
 						"description": "A service account calls; `serviceAccountNotPermitted`, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+					"500": {
+						"$ref": "#/components/responses/InternalError"
 					},
 					"503": {
 						"$ref": "#/components/responses/ReadUnavailable"
@@ -6076,11 +6964,11 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ResourceFieldList"
+									"$ref": "#/components/schemas/ResourceDetailList"
 								}
 							}
 						},
-						"description": "The resource fields."
+						"description": "The resource details, each with its name and its description, `null` when it has none, ordered by name."
 					}
 				},
 				"security": [
@@ -6088,21 +6976,21 @@
 						"managementToken": []
 					}
 				],
-				"summary": "Lists the resource fields",
-				"tags": ["Resource fields"]
+				"summary": "Lists the resource details",
+				"tags": ["Resource details"]
 			},
 			"post": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nDefines a resource field for every resource of the instance, for platform administrators. A resource's value for it is set and cleared through the resource's update.",
-				"operationId": "defineResourceField",
+				"description": "What a resource carries beyond its name and description differs from one instance to the next, so an instance defines the details its resources carry, such as the organization running a study; until a detail is defined, no resource can hold a value for it.\n\nDefines a resource detail for every resource of the instance, for platform administrators. A resource's value for it is given at registration, and set and cleared through the resource's update. A definition is never removed or renamed.\n\nA name is a plain identifier, since it becomes a key of the `details` object every consumer of a resource reads: it is from 1 to 128 characters long, starts with an ASCII letter and holds ASCII letters, digits and underscores alone, which keeps out `__proto__`. A name keeps the letter case it is defined in, and only one detail holds a name in any letter case: once `Organization` is defined, `organization` is refused.\n\nChecked in this order:\n\n1. You are not a platform administrator: `403` `administratorOnly`, before the body is read.\n2. The body is not one object holding a `name` string, and a `description` string if sent, and no other member: `400`.\n3. The name is empty or longer than 128 characters: `422` `resourceDetailNameLength`.\n4. The name does not start with an ASCII letter, or holds a character other than ASCII letters, digits and underscores: `422` `resourceDetailNameCharacters`.\n5. The description is longer than 4096 characters once normalized to NFC: `422` `descriptionTooLong`.\n6. A detail holds that name in any letter case: `409` `alreadyExists`, the text naming that detail, and nothing is written.\n\nUsher logs the definition as the audit event `resourceDetail.definition`, at `info`. A refused definition records the name given when it is one that could be defined.",
+				"operationId": "defineResourceDetail",
 				"requestBody": {
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ResourceFieldDefinition"
+								"$ref": "#/components/schemas/ResourceDetailDefinition"
 							}
 						}
 					},
-					"description": "The field.",
+					"description": "The detail.",
 					"required": true
 				},
 				"responses": {
@@ -6138,20 +7026,75 @@
 						},
 						"description": "The principal is no platform administrator; `administratorOnly`, before any lookup, so the answer is the same whether or not the thing named exists. A service account receives `serviceAccountNotPermitted`. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["alreadyExists"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`alreadyExists`: a resource detail holds that name in some letter case, and the text names it by the spelling it was defined under; choose another name."
+					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
 					},
 					"415": {
 						"$ref": "#/components/responses/JsonOnly"
 					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"descriptionTooLong",
+														"resourceDetailNameCharacters",
+														"resourceDetailNameLength"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`resourceDetailNameLength`: the name is empty or longer than 128 characters. `resourceDetailNameCharacters`: the name does not start with an ASCII letter, or holds a character other than ASCII letters, digits and underscores. `descriptionTooLong`: the description is longer than 4096 characters once normalized to NFC."
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
 					},
 					"2XX": {
-						"description": "The resource field is defined."
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ResourceDetail"
+								}
+							}
+						},
+						"description": "The resource detail is defined, answered with its name and its description, `null` when none was given."
 					}
 				},
 				"security": [
@@ -6159,8 +7102,67 @@
 						"managementToken": []
 					}
 				],
-				"summary": "Defines a resource field",
-				"tags": ["Resource fields"]
+				"summary": "Defines a resource detail",
+				"tags": ["Resource details"]
+			}
+		},
+		"/admin/resource-value-rules": {
+			"get": {
+				"description": "A person registering or updating a resource can check a value before sending it, rather than learning the limits from a refusal. This lists the rules a resource's externalId, displayName and description keep: the same ones registration and update apply, built from the same constants. It discloses nothing about any resource, since it describes the rules and never a value any resource holds.\n\nAny signed-in principal of the Management API may read them, and the read records nothing.\n\nChecked in this order:\n\n1. Usher has no administrator yet: `403` `noAdministratorYet`.\n2. You are a service account: `403` `serviceAccountNotPermitted`.",
+				"operationId": "readResourceValueRules",
+				"responses": {
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "A service account calls; `serviceAccountNotPermitted`, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ReadUnavailable"
+					},
+					"2XX": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ResourceValueRules"
+								}
+							}
+						},
+						"description": "The rules a resource's externalId, displayName and description keep, each as registration and update enforce them."
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Reads the rules a resource value keeps",
+				"tags": ["Resources"]
 			}
 		},
 		"/admin/resources": {
@@ -6215,7 +7217,19 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["pageSizeTooSmall"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
@@ -6273,7 +7287,7 @@
 				"tags": ["Resources"]
 			},
 			"post": {
-				"description": "A resource registered nowhere is reached by nobody, since an application reaches only the resources registered as served by it. Its externalId is the value its records carry, so one already registered in any letter case is refused: two resources over one identifier would let whoever governs the second grant access to records governed by the first, and an administrator is never named an owner, since an owner grants themself data with nobody else deciding.\n\nRegisters a resource under its externalId, for platform administrators.\n\n`applications` names every application serving the resource from registration on, and each must be registered. `owners` names its first owners, each one person by subject or by address, as a grant's holder is named, and each person once. Each address is resolved through the directory, in the order named, before anything is written: an address held by no single account is refused with `404` `holderNotFound`, one resolving to the registering administrator with `403` `administratorSelfOwnership`, and one person named twice once the addresses are resolved, by a subject and an address or by two addresses, with `422`. Each is written as an owner grant on the whole resource, with no expiry, in the registration's transaction: a holder the Controller has never met is recorded with it, and its acceptance is recorded with it when the instance accepts grants at creation. A platform administrator never names themself. Each value in `fields` names a resource field defined by the instance.\n\nAn externalId is in Unicode normalization form C, and from 1 to 128 characters long. It starts with a letter or a digit and holds letters, digits, dots, underscores and hyphens, or the wider set configured for the instance, never a filter marker, and is never `__proto__`. One externalId names one resource in any letter case, a retired resource included.",
+				"description": "A resource registered nowhere is reached by nobody, since an application reaches only the resources registered as served by it. Its externalId is the value its records carry, so one already registered in any letter case is refused: two resources over one identifier would let whoever governs the second grant access to records governed by the first, and an administrator is never named an owner, since an owner grants themself data with nobody else deciding.\n\nRegisters a resource under its externalId, for platform administrators.\n\n`applications` names every application serving the resource from registration on, and each must be registered. `owners` names its first owners, each one person by subject or by address, as a grant's holder is named, and each person once. Each address is resolved through the directory, in the order named, before anything is written: an address held by no single account is refused with `404` `holderNotFound`, one resolving to the registering administrator with `403` `administratorSelfOwnership`, and one person named twice once the addresses are resolved, by a subject and an address or by two addresses, with `422`. Each is written as an owner grant on the whole resource, with no expiry, in the registration's transaction: a holder the Controller has never met is recorded with it, and its acceptance is recorded with it when the instance accepts grants at creation. A platform administrator never names themself. `details` gives values for resource details by name, each a string, and each name must be a detail the instance defines: a registration naming one it does not define is refused with `422` `unknownResourceDetail`, and nothing of it is written. The values are written in the registration's transaction, and the registration's audit event names the details given, never their values.\n\nAn externalId is in Unicode normalization form C, and from 1 to the instance's `externalIdMaximumLength` characters long, at most 128. It starts with a letter or a digit and holds letters, digits, dots, underscores and hyphens, or the wider set configured for the instance, never a filter marker, and is never `__proto__`. One externalId names one resource in any letter case, a retired resource included.",
 				"operationId": "registerResource",
 				"requestBody": {
 					"content": {
@@ -6362,7 +7376,7 @@
 								}
 							}
 						},
-						"description": "A resource holds the externalId in some letter case, a retired one included; `alreadyExists`."
+						"description": "A resource holds the externalId in some letter case, a retired one included; `alreadyExists`, and the refusal names the resource holding the externalId, as stored, in `existingExternalId`."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
@@ -6378,7 +7392,7 @@
 								}
 							}
 						},
-						"description": "A rule is broken. `unknownApplication` names an application that is not registered, refusing the whole registration. The rest carry unnamed codes: an externalId breaking a rule of its form, NFC included; a display name that is blank or longer than 256 characters; a description longer than 4096 characters; an access level left out, or other than `open`, `registered` and `grant`; a value for a field not defined by the instance; an owner naming other than exactly one person, or an address not in the form of an address; and one person named twice among the owners, by one subject, by one address in any letter case, or, once the addresses are resolved, by a subject and an address or by two addresses held by one account."
+						"description": "A rule is broken. `unknownApplication` names an application that is not registered, and `unknownResourceDetail` a name in `details` that the instance does not define, each refusing the whole registration. The rest carry unnamed codes: an externalId breaking a rule of its form, NFC included; a display name that is blank or longer than 256 characters; a description longer than 4096 characters; an access level left out, or other than `open`, `registered` and `grant`; an owner naming other than exactly one person, or an address not in the form of an address; and one person named twice among the owners, by one subject, by one address in any letter case, or, once the addresses are resolved, by a subject and an address or by two addresses held by one account."
 					},
 					"503": {
 						"content": {
@@ -6645,7 +7659,7 @@
 				"tags": ["Resources"]
 			},
 			"patch": {
-				"description": "**Planned, not implemented yet.** This operation answers `501` `notImplemented` once it has admitted you; the rest of this description is what it will do once built.\n\nThis defends nothing: without it, an owner can't correct a resource's details or change who can reach it.\n\nUpdates a resource's details, access level and field values as a JSON Merge Patch: a member left out keeps its value, and `null` clears a description or a field value. The externalId stays as registered.\n\nPlatform administrators and the resource's owners update it, under the rules applied at registration.",
+				"description": "Widening who can reach a resource shows its records to more people, so no one widens it alone: a widening is asked for as a widening request, answered `202`, while another person could confirm it, and applied at once only where nobody else could.\n\nUpdates a resource's display name and description, access level, whether its curators reach its staged records, and instance-defined details, as a JSON Merge Patch, for platform administrators and the resource's owners. A string sets a member, a member left out keeps its value, and `null` clears a description or a detail value. The externalId stays as registered. It narrows the access level, from `open` to `registered` to `grant`, in one step or two, and turns `curatorsReachStagedRecords` off; it widens either, from `grant` to `registered` or `open` and from `registered` to `open`, and turns `curatorsReachStagedRecords` on, for an administrator and an owner alike.\n\nChecked in this order:\n\n1. The body is not one object, or `accessLevel`, `description` or `displayName` holds something other than a string or `null`, or `curatorsReachStagedRecords` something other than `true` or `false`, or `details` something other than an object of strings and `null`s: `400`.\n2. The body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `details` and `displayName`, such as `externalId`: `422` `memberNotSettable`.\n3. A rule applied at registration is broken, judged in registration's order: a display name that is `null`, blank or longer than 256 characters once normalized to NFC, `displayNameBlank` or `displayNameTooLong`; a description longer than 4096 characters, `descriptionTooLong`; an access level that is `null` or other than `open`, `registered` and `grant`, `unknownAccessLevel`: each `422`.\n4. No resource holds the externalId, or you may not see the one that does: `404` `resourceNotFound`. A platform administrator sees a retired resource, and its former owners do not.\n5. You are neither a platform administrator nor an owner of the resource who accepted their owner grant: `403` `noAuthorityOnResource`.\n6. `details` names a detail the instance does not define: `422` `unknownResourceDetail`.\n7. The update widens the access level or turns `curatorsReachStagedRecords` on, and changes any other member too: `422` `wideningNotAlone`. Both members widening together are allowed.\n8. The update widens either, and the resource is retired: `409` `wideningOfRetiredResource`. A retired resource holds no open widening request, its retirement having closed it.\n9. The update widens either, and the resource's open widening request is not lapsed and its asker still owns the resource or is a platform administrator: `409` `wideningPending`. A request that has lapsed, or whose asker lost that standing, is closed and the widening goes on.\n10. The update widens either, and another counted owner of the resource or another live platform administrator, other than the caller, exists: the widening is written as a widening request, not applied, and answered `202` with the request, as a read of it shows it, its state `pending`. The resource is left as it was, and no baseline notice is sent. Where nobody else could confirm it, the widening is applied at once, as a narrowing is.\n\nAn update narrowing the access level, or turning `curatorsReachStagedRecords` off, closes an open widening request that widens the member it narrows, as `superseded`. An update changing only another member leaves an open request as it is.\n\nA member sent with the value the resource holds is no change, and a detail cleared that holds no value is none either. A patch changing nothing, an empty one included, writes nothing, records nothing, and is answered with the resource as it is. Otherwise Usher writes the change in one transaction, and a change of the access level or of `curatorsReachStagedRecords` sends the baseline notice to every Bridge. An applied change logs one audit event, `resource.detailsUpdate`, naming the members changed, each detail as `details.<name>` and never their values: at `critical` when the access level or `curatorsReachStagedRecords` moved in either direction, with each member that moved before and after, and at `info` otherwise. A widening asked for logs `resource.wideningRequest` at `info`, naming the request.\n\nThe answer is the resource as a read shows it to you, as it stands after the change.",
 				"operationId": "updateResource",
 				"parameters": [
 					{
@@ -6664,6 +7678,26 @@
 					"required": true
 				},
 				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Resource"
+								}
+							}
+						},
+						"description": "The resource as a read shows it to the caller, as it stands after the update."
+					},
+					"202": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequest"
+								}
+							}
+						},
+						"description": "A widening asked for, while another person could confirm it: the widening request as a read of it shows it, its state `pending`. The resource is left as it was."
+					},
 					"400": {
 						"$ref": "#/components/responses/Unreadable"
 					},
@@ -6694,7 +7728,7 @@
 								}
 							}
 						},
-						"description": "`noAuthorityOnResource`: the principal may see the resource and holds no authority to update it. `serviceAccountNotPermitted`: a service account calls. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `noAuthorityOnResource`: the principal may see the resource and is neither a platform administrator nor an owner of it who accepted their owner grant. `serviceAccountNotPermitted`: a service account calls, before any lookup."
 					},
 					"404": {
 						"content": {
@@ -6728,20 +7762,55 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"descriptionTooLong",
+														"displayNameBlank",
+														"displayNameTooLong",
+														"memberNotSettable",
+														"unknownAccessLevel",
+														"unknownResourceDetail"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
-						"description": "A rule applied at registration is broken, a display name is cleared, or the update names a member it may not set, such as `externalId`."
+						"description": "A rule is broken. `descriptionTooLong`: a description longer than 4096 characters once normalized to NFC. `displayNameBlank`: a display name that is `null`, empty or only whitespace. `displayNameTooLong`: a display name longer than 256 characters once normalized to NFC. `memberNotSettable`: the body names a member other than `accessLevel`, `curatorsReachStagedRecords`, `description`, `details` and `displayName`, such as `externalId`. `unknownAccessLevel`: an access level that is `null` or other than `open`, `registered` and `grant`. `unknownResourceDetail`: `details` names a resource detail the instance does not define. `wideningNotAlone`: the update widens the access level or turns `curatorsReachStagedRecords` on and changes another member too, so the widening is sent alone."
 					},
-					"501": {
-						"$ref": "#/components/responses/NotImplemented"
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["wideningOfRetiredResource", "wideningPending"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningOfRetiredResource`: the resource is retired, and a retired resource's access is never widened. `wideningPending`: the resource already has a widening request waiting for a decision, which is decided or withdrawn first; a request that has lapsed, or whose asker lost standing, is closed instead and does not count."
 					},
 					"503": {
 						"$ref": "#/components/responses/ChangeUnavailable"
-					},
-					"2XX": {
-						"description": "The resource is updated."
 					}
 				},
 				"security": [
@@ -6995,7 +8064,19 @@
 						"content": {
 							"application/problem+json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProblemDetails"
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["pageSizeTooSmall"]
+												}
+											},
+											"type": "object"
+										}
+									]
 								}
 							}
 						},
@@ -7051,6 +8132,150 @@
 				],
 				"summary": "Lists a resource's grants",
 				"tags": ["Resources"]
+			}
+		},
+		"/admin/resources/{externalId}/invitations": {
+			"get": {
+				"description": "Knowing who has been invited to a resource, and until when, lets its owners withdraw an invitation that was a mistake before anyone claims it, while the invitation's address is shown to the resource's owners and administrators alone, since in a health-data context knowing that an address was invited may itself be sensitive to that person.\n\nLists the invitations to a resource that are pending, neither withdrawn, nor claimed, nor lapsed, and promising grants that have not already expired, a page at a time, in the order they were made and then by id, to platform administrators and the resource's owners. Each shows its address, role, categories, inviter, the instant it was made, the instant it lapses and the expiry of the grants it promises, and never a token. A platform administrator receives each inviter by subject, and an owner by name.\n\nThe externalId is matched exactly, and the listing is answered as the resource's grant listing is: a principal who may not see the resource is answered as for one that does not exist, and one who may see it and neither administers the platform nor owns the resource is refused with `403` `noAuthorityOnResource`.",
+				"operationId": "listResourceInvitations",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/ExternalId"
+					},
+					{
+						"$ref": "#/components/parameters/Cursor"
+					},
+					{
+						"$ref": "#/components/parameters/ListingLimit"
+					}
+				],
+				"responses": {
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"noAdministratorYet",
+														"noAuthorityOnResource",
+														"serviceAccountNotPermitted"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`noAuthorityOnResource`: the principal may see the resource and holds no authority on its invitations. `serviceAccountNotPermitted`: a service account calls, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["resourceNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "No resource holds the externalId, or the principal may not see the one that does; `resourceNotFound` either way."
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["pageSizeTooSmall"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`pageSizeTooSmall`: the page size is zero or below it."
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"directoryUnavailable",
+														"identityProviderUnavailable",
+														"signingKeyUnconfirmed",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`directoryUnavailable`: a configured directory that cannot answer, for an owner's page, which names each inviter. With no directory configured, the listing still answers, naming each inviter `a data steward`. `identityProviderUnavailable`: the identity provider's signing keys cannot be fetched to verify the access token, or the token's signing key is not among those held while the latest fetch of them has failed. `signingKeyUnconfirmed`: the access token's signing key is not among those held, and the keys were fetched too recently to fetch them again; try again once the seconds in `Retry-After` have passed. `storeUnavailable`: the policy store cannot be read.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					},
+					"2XX": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InvitationPage"
+								}
+							}
+						},
+						"description": "A page of the pending invitations."
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Lists a resource's invitations",
+				"tags": ["Invitations"]
 			}
 		},
 		"/admin/resources/{externalId}/restoration": {
@@ -7165,7 +8390,7 @@
 		},
 		"/admin/resources/{externalId}/retirement": {
 			"post": {
-				"description": "Retiring ends a resource's owner grants and takes it out of every Usher token while keeping its row, so its externalId stays reserved and no later registration can claim the records still carrying it, which would let a new owner grant access to data governed under the old one.\n\nRetires a resource, for platform administrators, once its owners' grants are the only live grants on it and no invitation to it is pending. Retiring ends its owner grants, each revoked for `resourceRetired`, and takes it out of every application's served set, a servedResources notice reaching each application that served it. Retiring a resource already retired succeeds and changes nothing.\n\nA retired resource is named in no Usher token, and its externalId stays reserved in every letter case.",
+				"description": "Retiring ends a resource's owner grants and takes it out of every Usher token while keeping its row, so its externalId stays reserved and no later registration can claim the records still carrying it, which would let a new owner grant access to data governed under the old one.\n\nRetires a resource, for platform administrators, once its owners' grants are the only live grants on it and no invitation to it is pending. First it ends each lapsed grant on it, a grant its holder never answered within 14 days of its being given, by setting its end to the retirement's instant, so a grant conferring nothing never blocks it; the event `resource.retirement` counts them as `lapsedGrantsEnded`, naming no one. Retiring ends its owner grants, each revoked for `resourceRetired`, and takes it out of every application's served set, a servedResources notice reaching each application that served it. An open widening request on it is closed as `superseded`, by the retiring administrator. Retiring a resource already retired succeeds and changes nothing.\n\nA retired resource is named in no Usher token, and its externalId stays reserved in every letter case.",
 				"operationId": "retireResource",
 				"parameters": [
 					{
@@ -7267,7 +8492,7 @@
 		},
 		"/admin/resources/{externalId}/revocations": {
 			"post": {
-				"description": "When a resource is misconfigured or its data compromised, waiting for each token to expire leaves everyone holding access to it reading it for up to a token lifetime; this ends every principal's access to it at once, protecting the people its records describe.\n\nRevokes every live grant on one resource but its owner grants at once, for the reason given, and withdraws each invitation to it still pending. Owners keep their grants, so the resource keeps someone answerable for it; retiring it ends theirs. A principal notice names each principal it changes, and the audit event `resource.revocation` records it at `critical`.",
+				"description": "When a resource is misconfigured or its data compromised, waiting for each token to expire leaves everyone holding access to it reading it for up to a token lifetime; this ends every principal's access to it at once, protecting the people its records describe.\n\nRevokes every live grant on one resource but its owner grants at once, for the reason given, and withdraws each invitation to it still pending. First it ends each lapsed grant on it, a grant its holder never answered within 14 days of its being given, by setting its end to the revocation's instant: such a grant is ended, not revoked, and the event `resource.revocation` counts them as `lapsedGrantsEnded`, naming no one. Owners keep their grants, so the resource keeps someone answerable for it; retiring it ends theirs. A principal notice names each principal it changes, and the audit event `resource.revocation` records it at `critical`.",
 				"operationId": "revokeResourceAccess",
 				"parameters": [
 					{
@@ -7505,7 +8730,7 @@
 								}
 							}
 						},
-						"description": "`addressForm`: the address is not in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character. It is judged before anything is read."
+						"description": "`addressForm`: the address is not in the form of an address: text before and after a single `@`, holding no whitespace, comma or control character, and at most 254 characters. It is judged before anything is read."
 					},
 					"503": {
 						"content": {
@@ -7937,7 +9162,7 @@
 				"tags": ["Settings"]
 			},
 			"patch": {
-				"description": "A setting changed through a deployment would be noticed at best at the next start, with no actor recorded; changed here, each change is recorded the moment it happens, naming the administrator who made it, so an alert can act on it as on any other change to policy.\n\nChanges some settings, all or nothing, as a JSON Merge Patch, for platform administrators. Each member names a changeable setting, and `grantRules` is changed through its own operation. A member that is unknown, names a fixed setting or `grantRules`, or holds a value breaking its rule, and a set of values breaking a rule laid across settings, is refused with `400`, the detail naming the member and its rule. A change equal to the stored values writes nothing and records nothing. Otherwise the changes are written in one transaction, and the audit event `settings.change` records each change with its previous value, at `critical` when any critical setting changed and at `warning` otherwise. The instance answering holds the change at once; every other instance holds it within one `noticeRereadMilliseconds`.",
+				"description": "A setting changed through a deployment would be noticed at best at the next start, with no actor recorded; changed here, each change is recorded the moment it happens, naming the administrator who made it, so an alert can act on it as on any other change to policy.\n\nChanges some settings, all or nothing, as a JSON Merge Patch, for platform administrators. Each member names a changeable setting, and `grantRules` is changed through its own operation. A member that is unknown, names a fixed setting or `grantRules`, or holds a value breaking its rule, and a set of values breaking a rule laid across settings, is refused with `400`, the detail naming the member and its rule. A `submitterCategory` naming a category is looked up among the global categories the instance has registered, in any letter case, and stored and answered in its registered spelling; one the instance has not registered is refused `422` `unregisteredSubmitterCategory`, and nothing is written. `null` unsets it. A change equal to the stored values writes nothing and records nothing. Otherwise the changes are written in one transaction, and the audit event `settings.change` records each change with its previous value, at `critical` when any critical setting changed and at `warning` otherwise. The instance answering holds the change at once; every other instance holds it within one `noticeRereadMilliseconds`.",
 				"operationId": "updateSettings",
 				"requestBody": {
 					"content": {
@@ -8004,7 +9229,11 @@
 										{
 											"properties": {
 												"code": {
-													"enum": ["changeLocksOutCaller", "backChannelLogoutNeedsAudiences"]
+													"enum": [
+														"changeLocksOutCaller",
+														"backChannelLogoutNeedsAudiences",
+														"longerExternalIdHeld"
+													]
 												}
 											},
 											"type": "object"
@@ -8013,13 +9242,35 @@
 								}
 							}
 						},
-						"description": "`changeLocksOutCaller`: the caller's own access token would fail under the new `signInTokenMaximumLifetimeSeconds`, so the change is refused. `backChannelLogoutNeedsAudiences`: `backChannelLogout` cannot be on while `USHER_BACK_CHANNEL_LOGOUT_AUDIENCES` is empty. Nothing of the change is written."
+						"description": "`changeLocksOutCaller`: the caller's own access token would fail under the new `signInTokenMaximumLifetimeSeconds`, so the change is refused. `backChannelLogoutNeedsAudiences`: `backChannelLogout` cannot be on while `USHER_BACK_CHANNEL_LOGOUT_AUDIENCES` is empty. `longerExternalIdHeld`: a resource holds an externalId longer than the `externalIdMaximumLength` given, a retired one included, so the maximum cannot be lowered below its length. Nothing of the change is written."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
 					},
 					"415": {
 						"$ref": "#/components/responses/MergePatchOnly"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["unregisteredSubmitterCategory"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`unregisteredSubmitterCategory`: `submitterCategory` names a category that is not a global category the instance has registered, in any letter case; nothing is written."
 					},
 					"500": {
 						"$ref": "#/components/responses/InternalError"
@@ -8156,7 +9407,7 @@
 				"tags": ["Settings"]
 			},
 			"put": {
-				"description": "The grant rules decide what everyone, the anonymous visitor included, reaches on open and registered resources, so a change to them alters every principal's access at once; it is recorded at `critical`, naming the administrator, and announced to every Bridge so that no application keeps serving the rules it replaced.\n\nReplaces the whole list of grant rules, for platform administrators. The list is read by the rules the seed file and the store use; a body breaking them is refused with `400`, its detail naming the rule. A list equal to the stored one writes nothing and records nothing, and answers the stored list. Otherwise the change is written in one transaction with the baseline notice it makes, and the audit event `grantRules.change` records it at `critical`, carrying the list given and the list it replaces.",
+				"description": "The grant rules decide what everyone, the anonymous visitor included, reaches on open and registered resources, so a change to them alters every principal's access at once; it is recorded at `critical`, naming the administrator, and announced to every Bridge so that no application keeps serving the rules it replaced.\n\nReplaces the whole list of grant rules, for platform administrators. The list is read by the rules the seed file and the store use; a body breaking them, `global.unmarked` named among them, is refused with `400`, its detail naming the rule. Each category a rule names is a global category the instance has registered, matched in any letter case and held in its registered spelling; a list naming another is refused `422` `unregisteredRuleCategory`, and nothing is written. A list equal to the stored one writes nothing and records nothing, and answers the stored list. Otherwise the change is written in one transaction with the baseline notice it makes, and the audit event `grantRules.change` records it at `critical`, carrying the list given and the list it replaces.",
 				"operationId": "changeGrantRules",
 				"requestBody": {
 					"content": {
@@ -8218,6 +9469,28 @@
 					"415": {
 						"$ref": "#/components/responses/JsonOnly"
 					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["unregisteredRuleCategory"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`unregisteredRuleCategory`: a rule names a category that is not a global category the instance has registered, in any letter case; nothing is written."
+					},
 					"500": {
 						"$ref": "#/components/responses/InternalError"
 					},
@@ -8262,6 +9535,342 @@
 				],
 				"summary": "Replaces the grant rules",
 				"tags": ["Settings"]
+			}
+		},
+		"/admin/widening-requests": {
+			"get": {
+				"description": "This defends nothing: without it, a confirmer could not find the widenings waiting for their decision, and one nobody finds lapses undecided.\n\nLists widening requests, a page at a time, in a stable order: those the principal may confirm or decline that are pending and have not lapsed, and the principal's own, in any state. A widening is confirmed or declined by a counted owner of its resource or a platform administrator, as `decideWideningRequest` judges it, and never by the person who asked for it.\n\nA request on a retired resource is listed to nobody.",
+				"operationId": "listWideningRequests",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/Cursor"
+					},
+					{
+						"$ref": "#/components/parameters/ListingLimit"
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequestPage"
+								}
+							}
+						},
+						"description": "A page of widening requests, each as a read of it shows it, and the cursor of the next page."
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProblemDetails"
+								}
+							}
+						},
+						"description": "`pageSizeTooSmall`: the page size is zero or below it."
+					},
+					"503": {
+						"$ref": "#/components/responses/ReadUnavailable"
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Lists widening requests",
+				"tags": ["Resources"]
+			}
+		},
+		"/admin/widening-requests/{wideningRequestId}": {
+			"delete": {
+				"description": "This defends the asker's own choice: only the person who asked for a widening withdraws it, so no confirmer closes a request they could have decided, and a request no longer wanted closes without anyone else's decision.\n\nWithdraws a widening request the principal asked for, answering `200` with the request, `state` `withdrawn`. Judged in this order: a request not found, on a retired resource, or asked for by someone else, `404` `wideningRequestNotFound`; a request closed already, `409` by its outcome, as a decision on it answers; a request lapsed undecided, `409` `wideningLapsed`. A request whose asker lost standing may still be withdrawn.",
+				"operationId": "withdrawWideningRequest",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/WideningRequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequest"
+								}
+							}
+						},
+						"description": "The request withdrawn, as it now stands."
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["wideningRequestNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningRequestNotFound`: the id is unknown or malformed, names a request on a retired resource, or names a request the principal did not ask for, which is answered the same as an unknown id."
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"wideningAskerLostStanding",
+														"wideningDecided",
+														"wideningLapsed",
+														"wideningSuperseded",
+														"wideningWithdrawn"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningDecided`: the request was confirmed or declined already. `wideningWithdrawn`: it was withdrawn already. `wideningSuperseded`: the access level or the curators setting it asked for changed first. `wideningAskerLostStanding`: it was closed once the asker lost standing. `wideningLapsed`: it reached fourteen days undecided."
+					},
+					"503": {
+						"$ref": "#/components/responses/ChangeUnavailable"
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Withdraws a widening request",
+				"tags": ["Resources"]
+			}
+		},
+		"/admin/widening-requests/{wideningRequestId}/decisions": {
+			"post": {
+				"description": "Widening shows a resource's records to more people, so no one widens it alone: the person who asked for a widening never confirms it, and a second person must.\n\nConfirms or declines a widening request, its body `{ decision }`. Judged in this order, the request's resource locked before the request:\n\n1. The id names no widening request, or the request is on a retired resource: `404` `wideningRequestNotFound`.\n2. The principal asked for the widening: `403` `ownWideningRequest`.\n3. The principal is neither a counted owner of the resource nor a platform administrator: `404` `wideningRequestNotFound`.\n4. The request is closed: `409` by its outcome, `wideningDecided` when it was confirmed or declined, `wideningWithdrawn`, `wideningSuperseded`, `wideningLapsed` or `wideningAskerLostStanding`.\n5. The request is open but has lapsed, fourteen days after it was asked for: `409` `wideningLapsed`.\n6. The person who asked is no longer a counted owner of the resource or a live platform administrator: `409` `wideningAskerLostStanding`.\n7. The principal may not confirm this widening, judged now: a widening asked for by an owner is confirmed by a counted owner or a platform administrator; one asked for by an administrator is confirmed by a counted owner where the resource has one, and by a platform administrator only where it has none. Otherwise `404` `wideningRequestNotFound`.\n8. A confirmation without a recent step-up: `401` `stepUpRequired`, with its `WWW-Authenticate` challenge. A decline needs no step-up.\n\nA confirmation applies the widening to the resource, leaving every other member as it is, and answers `200` with the request, `state` `confirmed`. Where the resource no longer holds the access level or the curators setting the request was asked against, it is `409` `wideningSuperseded`. A decline answers `200` with the request, `state` `declined`. A refusal changes nothing.",
+				"operationId": "decideWideningRequest",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/WideningRequestId"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WideningRequestDecision"
+							}
+						}
+					},
+					"description": "The decision.",
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WideningRequest"
+								}
+							}
+						},
+						"description": "The request decided: confirmed, with the widening applied to the resource, or declined."
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialOrStepUpRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"noAdministratorYet",
+														"ownWideningRequest",
+														"serviceAccountNotPermitted"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`ownWideningRequest`: the principal asked for the widening, and may neither confirm nor decline it. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts. `serviceAccountNotPermitted`: a service account calls, before any lookup."
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["wideningRequestNotFound"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningRequestNotFound`: the id is unknown or malformed, names a request on a retired resource, or names a request the principal may neither see nor confirm, which is answered the same as an unknown id."
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"wideningAskerLostStanding",
+														"wideningDecided",
+														"wideningLapsed",
+														"wideningSuperseded",
+														"wideningWithdrawn"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`wideningDecided`: the request was confirmed or declined already, and keeps that decision. `wideningWithdrawn`: the asker withdrew it. `wideningSuperseded`: the resource changed the access level or the curators setting the request was asked against. `wideningLapsed`: it reached fourteen days undecided. `wideningAskerLostStanding`: the person who asked no longer owns the resource and is no longer a platform administrator."
+					},
+					"413": {
+						"$ref": "#/components/responses/BodyTooLarge"
+					},
+					"415": {
+						"$ref": "#/components/responses/JsonOnly"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["unknownDecision"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "`unknownDecision`: the decision is neither `confirm` nor `decline`."
+					},
+					"503": {
+						"$ref": "#/components/responses/ChangeUnavailable"
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Confirms or declines a widening request",
+				"tags": ["Resources"]
 			}
 		},
 		"/backchannel-logout": {
@@ -8800,6 +10409,226 @@
 				"summary": "Opens the revocation channel's stream",
 				"tags": ["Revocation channel"]
 			}
+		},
+		"/serving-reports/{externalId}": {
+			"delete": {
+				"description": "Once the application can serve a resource again, a report that it cannot would go on telling the resource's owners and the platform administrators that it is unavailable.\n\nClears the calling application's report on a resource it serves, under a serving report assertion. Clearing a report the application does not hold succeeds and records nothing. A report cleared is recorded as the audit event `resource.servingReport` at `info`, naming the code the cleared report held.\n\nChecked as `reportServing` checks, but for the body, which this operation does not take: one is refused `400` `unreadableBody`.",
+				"operationId": "clearServingReport",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/ExternalId"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "The application holds no report on the resource.",
+						"headers": {
+							"Cache-Control": {
+								"$ref": "#/components/headers/NoStore"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/ServingReportAssertionRefused"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["resourceNotServed"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The application serves no resource with the externalId, or none exists; `resourceNotServed`, one answer for both."
+					},
+					"413": {
+						"$ref": "#/components/responses/BodyTooLarge"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"admissionShareExceeded",
+														"outcomeUnknown",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "Nothing is written. `admissionShareExceeded`: the application's requests in flight fill its share of this instance and no connection is free to lend; try again once the seconds in `Retry-After` have passed. `storeUnavailable`: the policy store cannot take the request now. `outcomeUnknown`: the store did not confirm whether the change was made; send the request again with a new assertion.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"servingReportAssertion": []
+					}
+				],
+				"summary": "Clears the report that a resource cannot be served",
+				"tags": ["Serving reports"]
+			},
+			"put": {
+				"description": "Without a report, a resource a data service failed to take would sit in Usher with grants while the data service lacked it, and its submitters' uploads would fail with nothing saying why. A process creating a study in SONG that SONG refuses, and a submission service that cannot take submissions for a resource, say so here.\n\nSets the calling application's one report on a resource it serves, replacing the one it held, for the application alone, under a serving report assertion. Platform administrators and the resource's owners then see it on the resource, as `servingReports`. The report holds a `code` the application chooses and a `detail` in plain text, never a record's data. The recommended codes are `resourceRefused`, the data service refused to create the resource, such as SONG refusing a study, and `submissionsClosed`, the service accepts no submissions for it now; neither is required, and any camelCase code is accepted. The application reports with the serving report subkey of its key, which a process that only reports holds alone.\n\nA set or replaced report is recorded as the audit event `resource.servingReport` at `warning`, naming the code and never the detail.\n\nChecked in this order:\n\n1. The serving report assertion: missing, unreadable, unverified by a live key, expired, not yet valid, for another audience, living too long or already presented: `401` `servingReportAssertionRefused`, the one answer for every cause. A refusal of an assertion that verified is recorded as `channelAssertion.rejection`, and one that could not be verified is counted in `channelAssertion.rejectionTally`.\n2. The application's share: the assertion is recorded as used within the application's share of this instance's exchange connections, as the token exchange takes a place, and a request past the share while the instance's connections are all in use is refused `503` `admissionShareExceeded` with `Retry-After`, recording nothing, the assertion unspent.\n3. The body, in `application/json`: not one object, naming a member twice or other than `code` and `detail`, lacking `code`, or holding either as other than a string: `400` `unreadableBody`; another media type: `415`; larger than 64 KiB: `413`.\n4. The code and then the detail against their rules: `422` `servingReportCode` or `servingReportDetail`, which never repeat the value sent.\n5. No resource holds the externalId, or the application does not serve the one that does: `404` `resourceNotServed`, the same answer for both, so an application cannot probe which resources exist.\n\nA report is removed with the application's place in the resource's served set, and with a registration deleted. A retirement leaves it.",
+				"operationId": "reportServing",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/ExternalId"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ServingReportRequest"
+							}
+						}
+					},
+					"description": "The report.",
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "The application's report on the resource is set.",
+						"headers": {
+							"Cache-Control": {
+								"$ref": "#/components/headers/NoStore"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/ServingReportAssertionRefused"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["resourceNotServed"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The application serves no resource with the externalId, or none exists; `resourceNotServed`, one answer for both."
+					},
+					"413": {
+						"$ref": "#/components/responses/BodyTooLarge"
+					},
+					"415": {
+						"$ref": "#/components/responses/JsonOnly"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["servingReportCode", "servingReportDetail"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "A rule is broken. `servingReportCode`: the code is not a camelCase identifier of 1 to 64 characters, a lowercase letter then letters and digits. `servingReportDetail`: the detail is longer than 256 code points, is not in Unicode normalization form C, or holds a control character."
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"admissionShareExceeded",
+														"outcomeUnknown",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "Nothing is written. `admissionShareExceeded`: the application's requests in flight fill its share of this instance and no connection is free to lend; try again once the seconds in `Retry-After` have passed. `storeUnavailable`: the policy store cannot take the request now. `outcomeUnknown`: the store did not confirm whether the change was made; send the request again with a new assertion.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"servingReportAssertion": []
+					}
+				],
+				"summary": "Reports that a resource cannot be served",
+				"tags": ["Serving reports"]
+			}
 		}
 	},
 	"tags": [
@@ -8812,11 +10641,15 @@
 			"name": "Revocation channel"
 		},
 		{
+			"description": "An application serving a resource reports that it cannot serve it, and clears the report.",
+			"name": "Serving reports"
+		},
+		{
 			"description": "The identity provider relays a sign-out.",
 			"name": "Sign-outs"
 		},
 		{
-			"description": "Resources: registration, details, serving, suppression and retirement.",
+			"description": "Resources: registration, details, serving, suppression, retirement and the rules a value keeps.",
 			"name": "Resources"
 		},
 		{
@@ -8824,12 +10657,16 @@
 			"name": "Categories"
 		},
 		{
-			"description": "The resource fields carried by every resource of the instance.",
-			"name": "Resource fields"
+			"description": "The resource details carried by every resource of the instance.",
+			"name": "Resource details"
 		},
 		{
 			"description": "Grants, self-grants and the requests for them, revocations and decisions.",
 			"name": "Grants"
+		},
+		{
+			"description": "Invitations: a grant promised to an address no account holds yet, kept until an account holding that address, verified, claims it.",
+			"name": "Invitations"
 		},
 		{
 			"description": "Principals' grants, and a principal's revocation.",

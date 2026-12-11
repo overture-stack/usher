@@ -7,6 +7,7 @@ import {
 	type OperationOutcome,
 } from '../managementApi/index.js';
 import { countedWithRefusal } from './countedWithRefusal.js';
+import { STAGED_RECORDS_CATEGORY } from './grantCategory.js';
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import { grantView } from './grantView.js';
 import { judgeGrantChange } from './judgeGrantChange.js';
@@ -81,7 +82,10 @@ const changeEvents = (
  * `noAuthorityOnResource`; and the change itself, as {@link judgeGrantChange} judges it at the
  * configured clock's instant, for a counted owner or for a platform administrator who is not one,
  * the caller holding the grant when the person holding their identity under the trusted issuer is
- * its holder. A counted owner extending or widening a grant they hold is then refused 401
+ * its holder. A grant its holder never answered
+ * that has lapsed, `PENDING_GRANT_LAPSE_DAYS` days after it was given, takes no change of its end
+ * or its role: it is refused 409 `grantLapsed`, as {@link judgeGrantChange} judges it, while
+ * revoking it stays allowed. A counted owner extending or widening a grant they hold is then refused 401
  * `stepUpRequired` with its challenge unless they signed in at the step-up level within
  * the window, as `judgeStepUp` judges it, before anything is written.
  *
@@ -149,9 +153,13 @@ export const grantChangeOperation = (
 				const grant = (await grants.readGrant(grantId)) ?? refuseWithin(GRANT_PROBLEMS.grantNotFound);
 				const role = (await grants.findRole(grant.role)) ?? roleMissing();
 				const holderIsCaller = (await grants.findPerson(principal.subject)) === grant.holderUserId;
+				const curatorsReachStagedRecords =
+					grant.category === STAGED_RECORDS_CATEGORY &&
+					(await grants.curatorsReachStagedRecords(grant.resourceId));
 				const judgement = judgeGrantChange({
 					authority,
 					change: input,
+					curatorsReachStagedRecords,
 					current: { ...grant, role },
 					holderIsCaller,
 					maximumSeconds: settings.selfGrantMaximumLifetimeSeconds,

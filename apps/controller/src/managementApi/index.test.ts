@@ -14,6 +14,7 @@ suite("the management API's module", () => {
 			'judgeStepUp',
 			'managementRoute',
 			'pageOf',
+			'readJsonBody',
 			'readPageQuery',
 			'readTextMembers',
 			'refusalTallyEvent',

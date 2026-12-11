@@ -4,6 +4,7 @@ import { suite, test } from 'node:test';
 
 import {
 	type CategoryCondition,
+	type CategoryName,
 	type Enforcement,
 	type KeyRegistration,
 	type ParsedRecordNarrowing,
@@ -69,17 +70,43 @@ const inCondition = (fieldName: string, value: readonly string[]): CategoryCondi
 	op: 'in',
 });
 
+const ANYONE = inCondition('data_category', ['open']);
 const COMMUNITY_GOVERNED = inCondition('data_category', ['community-governed']);
 const CONTROLLED = inCondition('data_category', ['controlled']);
+const SIGNED_IN = inCondition('data_category', ['registered']);
 const EMBARGOED = inCondition('embargo_status', ['embargoed']);
 const PILOT = inCondition('cohort', ['pilot']);
 
-/** The synthetic catalogue of step 1's fixture rows. */
+/**
+ * The level categories every corpus payload lists, which a key not about levels declares absent, so its
+ * records are judged by the other categories alone.
+ */
+const LEVELS: readonly CategoryName[] = ['global.anyone', 'global.signed_in'];
+
+/** The synthetic catalogue of step 1's fixture rows, declaring the level categories absent. */
 const catalogue: RecordKeyRegistration = {
+	absentCategories: LEVELS,
 	categories: {
 		global: {
 			'global.community-governed': COMMUNITY_GOVERNED,
 			'global.controlled': CONTROLLED,
+		},
+	},
+	kind: 'record',
+	resourceFieldName: 'study_id',
+};
+
+/**
+ * The catalogue of the case table's configuration with its level categories defined as the corpus's
+ * expectations define them, so a record is judged by its level as well as its concrete categories.
+ */
+const levelled: RecordKeyRegistration = {
+	categories: {
+		global: {
+			'global.anyone': ANYONE,
+			'global.community-governed': COMMUNITY_GOVERNED,
+			'global.controlled': CONTROLLED,
+			'global.signed_in': SIGNED_IN,
 		},
 	},
 	kind: 'record',
@@ -135,6 +162,44 @@ const readBack = (enforcement: Enforcement): ParsedRecordNarrowing => {
 
 	return assert.fail(`expected a narrowing, got ${enforcement.kind}`);
 };
+
+/**
+ * A corpus case's payload with each `global.anyone` grant held as `global.unmarked` instead: the
+ * payload of a principal holding staged records, as a resource's owner does, or a curator where the
+ * resource allows it. For a test about how a key renders and serves what is held, not about levels,
+ * which the key it renders declares absent.
+ *
+ * @param caseNumber the corpus case, as `principals.json` numbers it.
+ */
+const unmarkedPayloadFor = (caseNumber: string): PermissionsPayload => {
+	const payload = payloadFor(caseNumber);
+
+	return {
+		...payload,
+		permissions: Object.fromEntries(
+			Object.entries(payload.permissions).map(([resource, entries]) => [
+				resource,
+				Object.fromEntries(
+					Object.entries(entries).map(([category, entry]) => [
+						category === 'global.anyone' ? 'global.unmarked' : category,
+						entry,
+					]),
+				),
+			]),
+		),
+	};
+};
+
+/**
+ * What a levelled key's narrowing says of the unmarked records it withholds from the held resources
+ * lacking them, which every case table payload does for each of its held resources, since the
+ * baseline grants anyone and no rule grants unmarked.
+ */
+const withoutUnmarked = (...lacking: readonly string[]): unknown => ({
+	globalConditions: [ANYONE, COMMUNITY_GOVERNED, CONTROLLED, SIGNED_IN],
+	lacking,
+	scopedConditions: [],
+});
 
 const exclusion = (
 	condition: CategoryCondition,
@@ -204,51 +269,71 @@ suite('renderKey', () => {
 			});
 		});
 
-		test('narrows an anonymous principal to the unmarked records of every study, excluding each category from all of them (case 2)', () => {
-			const rendering = rendered(payloadFor('02'), catalogue);
+		test('narrows an anonymous principal to the anyone records of every study, excluding every other level and category from all of them (case 2)', () => {
+			const rendering = rendered(payloadFor('02'), levelled);
 
 			assert.deepEqual(
 				readBack(rendering.enforcement),
 				narrowingOf({
-					exclusions: [exclusion(COMMUNITY_GOVERNED, ...ALL_THREE), exclusion(CONTROLLED, ...ALL_THREE)],
+					exclusions: [
+						exclusion(COMMUNITY_GOVERNED, ...ALL_THREE),
+						exclusion(CONTROLLED, ...ALL_THREE),
+						exclusion(SIGNED_IN, ...ALL_THREE),
+					],
 					held: ALL_THREE,
+					unmarked: withoutUnmarked(...ALL_THREE),
 				}),
 			);
 		});
 
 		test("serves HEART_STUDY's controlled records to a principal holding them, excluding them from the other studies (case 5)", () => {
-			const rendering = rendered(payloadFor('05'), catalogue);
+			const rendering = rendered(payloadFor('05'), levelled);
 
 			assert.deepEqual(
 				readBack(rendering.enforcement),
 				narrowingOf({
-					exclusions: [exclusion(COMMUNITY_GOVERNED, ...ALL_THREE), exclusion(CONTROLLED, LUNG, REEF)],
+					exclusions: [
+						exclusion(COMMUNITY_GOVERNED, ...ALL_THREE),
+						exclusion(CONTROLLED, LUNG, REEF),
+						exclusion(SIGNED_IN, ...ALL_THREE),
+					],
 					held: ALL_THREE,
+					unmarked: withoutUnmarked(...ALL_THREE),
 				}),
 			);
 		});
 
 		test("serves REEF_ARCHIVE's controlled records alone, not its community-governed ones (case 9)", () => {
-			const rendering = rendered(payloadFor('09'), catalogue);
+			const rendering = rendered(payloadFor('09'), levelled);
 
 			assert.deepEqual(
 				readBack(rendering.enforcement),
 				narrowingOf({
-					exclusions: [exclusion(COMMUNITY_GOVERNED, ...ALL_THREE), exclusion(CONTROLLED, HEART, LUNG)],
+					exclusions: [
+						exclusion(COMMUNITY_GOVERNED, ...ALL_THREE),
+						exclusion(CONTROLLED, HEART, LUNG),
+						exclusion(SIGNED_IN, ...ALL_THREE),
+					],
 					held: ALL_THREE,
+					unmarked: withoutUnmarked(...ALL_THREE),
 				}),
 			);
 		});
 
-		test('withholds every HEART_STUDY record when its unmarked records are by grant and unheld (case 19)', () => {
-			const rendering = rendered(payloadFor('19'), catalogue);
+		test('withholds every HEART_STUDY record when it is by grant and she holds nothing on it (case 19)', () => {
+			const rendering = rendered(payloadFor('19'), levelled);
 
 			assert.deepEqual(
 				readBack(rendering.enforcement),
 				narrowingOf({
 					complement: [HEART, VOID],
-					exclusions: [exclusion(COMMUNITY_GOVERNED, LUNG, REEF), exclusion(CONTROLLED, LUNG, REEF)],
+					exclusions: [
+						exclusion(COMMUNITY_GOVERNED, LUNG, REEF),
+						exclusion(CONTROLLED, LUNG, REEF),
+						exclusion(SIGNED_IN, LUNG, REEF),
+					],
 					held: [LUNG, REEF],
+					unmarked: withoutUnmarked(LUNG, REEF),
 				}),
 			);
 		});
@@ -272,20 +357,25 @@ suite('renderKey', () => {
 
 	suite('which grants hold a resource', () => {
 		test('counts no entry carrying field, so a study held only through one falls into the complement (case 24)', () => {
-			const rendering = rendered(payloadFor('24'), catalogue);
+			const rendering = rendered(payloadFor('24'), levelled);
 
 			assert.deepEqual(
 				readBack(rendering.enforcement),
 				narrowingOf({
 					complement: [HEART, VOID],
-					exclusions: [exclusion(COMMUNITY_GOVERNED, LUNG, REEF), exclusion(CONTROLLED, LUNG, REEF)],
+					exclusions: [
+						exclusion(COMMUNITY_GOVERNED, LUNG, REEF),
+						exclusion(CONTROLLED, LUNG, REEF),
+						exclusion(SIGNED_IN, LUNG, REEF),
+					],
 					held: [LUNG, REEF],
+					unmarked: withoutUnmarked(LUNG, REEF),
 				}),
 			);
 		});
 
 		test('counts an entry holding record view beside other entities (case 27)', () => {
-			const rendering = rendered(payloadFor('27'), catalogue);
+			const rendering = rendered(payloadFor('27'), levelled);
 
 			assert.deepEqual(readBack(rendering.enforcement).held, ALL_THREE);
 		});
@@ -319,7 +409,7 @@ suite('renderKey', () => {
 					[LUNG]: UNMARKED_VIEWED,
 				}),
 				{
-					absentCategories: ['global.community-governed'],
+					absentCategories: ['global.community-governed', ...LEVELS],
 					categories: { global: { 'global.controlled': CONTROLLED } },
 					kind: 'record',
 					resourceFieldName: 'study_id',
@@ -341,6 +431,7 @@ suite('renderKey', () => {
 		for (const caseNumber of ['01', '05']) {
 			test(`denies the whole key with unmapped-category when the payload lists a global category the key neither defines nor declares absent, whatever is held (case ${caseNumber})`, () => {
 				const rendering = rendered(payloadFor(caseNumber), {
+					absentCategories: LEVELS,
 					categories: { global: { 'global.controlled': CONTROLLED } },
 					kind: 'record',
 					resourceFieldName: 'study_id',
@@ -355,8 +446,8 @@ suite('renderKey', () => {
 		}
 
 		test('renders a key declaring that category absent, with no exclusion for it and no gap', () => {
-			const rendering = rendered(payloadFor('05'), {
-				absentCategories: ['global.community-governed'],
+			const rendering = rendered(unmarkedPayloadFor('05'), {
+				absentCategories: ['global.community-governed', ...LEVELS],
 				categories: { global: { 'global.controlled': CONTROLLED } },
 				kind: 'record',
 				resourceFieldName: 'study_id',
@@ -373,8 +464,8 @@ suite('renderKey', () => {
 		});
 
 		test('renders only the resource test for a key declaring every global category absent', () => {
-			const rendering = rendered(payloadFor('02'), {
-				absentCategories: ['global.community-governed', 'global.controlled'],
+			const rendering = rendered(unmarkedPayloadFor('02'), {
+				absentCategories: ['global.community-governed', 'global.controlled', ...LEVELS],
 				categories: { global: {} },
 				kind: 'record',
 				resourceFieldName: 'study_id',
@@ -394,7 +485,7 @@ suite('renderKey', () => {
 		});
 
 		test('names a global category the key defines and the payload does not list as unknown, and excludes its records everywhere', () => {
-			const rendering = rendered(payloadFor('05'), {
+			const rendering = rendered(unmarkedPayloadFor('05'), {
 				...catalogue,
 				categories: {
 					global: {
@@ -560,7 +651,7 @@ suite('renderKey', () => {
 	suite('the known resources', () => {
 		test("takes them from the payload's servedResources for a key with no list, so a served study the principal holds nothing on is in the complement", () => {
 			// Given case 5, which holds nothing on VOID_INDEX and names it only in servedResources
-			const payload = payloadFor('05');
+			const payload = unmarkedPayloadFor('05');
 
 			// When a key with no resource list renders it
 			const rendering = rendered(payload, catalogue);
@@ -571,7 +662,7 @@ suite('renderKey', () => {
 		});
 
 		test('renders only the listed studies as held, and leaves a served study the list does not name in the complement', () => {
-			const rendering = rendered(payloadFor('05'), {
+			const rendering = rendered(unmarkedPayloadFor('05'), {
 				...catalogue,
 				resources: [HEART, LUNG],
 			});
@@ -587,7 +678,7 @@ suite('renderKey', () => {
 		});
 
 		test('puts a study the key lists and the payload does not serve in the complement, since a key knows its own list beside the served resources', () => {
-			const rendering = rendered(payloadFor('05'), {
+			const rendering = rendered(unmarkedPayloadFor('05'), {
 				...catalogue,
 				resources: [...ALL_THREE, OTHER],
 			});
@@ -607,7 +698,7 @@ suite('renderKey', () => {
 		test('withholds a record holding a held study beside one the key lists and the payload does not serve, judged on the narrowing as rendered', () => {
 			// Given a key listing HEART_STUDY and OTHER_STUDY, and case 5, which holds HEART_STUDY and
 			// does not serve OTHER_STUDY
-			const rendering = rendered(payloadFor('05'), {
+			const rendering = rendered(unmarkedPayloadFor('05'), {
 				...catalogue,
 				resources: [HEART, OTHER],
 			});
@@ -628,8 +719,8 @@ suite('renderKey', () => {
 
 		test('puts a served study the payload names without record view in the complement', () => {
 			const rendering = rendered(
-				withPermissions(payloadFor('05'), {
-					...payloadFor('05').permissions,
+				withPermissions(unmarkedPayloadFor('05'), {
+					...unmarkedPayloadFor('05').permissions,
 					[OTHER]: { 'global.unmarked': { record: ['count'] } },
 				}),
 				catalogue,
@@ -654,7 +745,7 @@ suite('renderKey', () => {
 
 	suite('the deny reasons', () => {
 		test('denies with no-grants when every grant sits in another key, for a key that registered its resource list', () => {
-			const rendering = rendered(payloadFor('05'), {
+			const rendering = rendered(unmarkedPayloadFor('05'), {
 				...catalogue,
 				resources: [OTHER],
 			});
@@ -667,7 +758,7 @@ suite('renderKey', () => {
 		});
 
 		test('denies with unknown-resource when the key registers an empty resource list, whatever is held', () => {
-			const rendering = rendered(payloadFor('05'), {
+			const rendering = rendered(unmarkedPayloadFor('05'), {
 				...catalogue,
 				resources: [],
 			});
@@ -680,8 +771,8 @@ suite('renderKey', () => {
 		});
 
 		test('denies with filter-limit a narrowing past the clause limit it is given, and serves it at that limit', () => {
-			const atLimit = rendered(payloadFor('05'), catalogue, 13);
-			const pastLimit = rendered(payloadFor('05'), catalogue, 12);
+			const atLimit = rendered(unmarkedPayloadFor('05'), catalogue, 13);
+			const pastLimit = rendered(unmarkedPayloadFor('05'), catalogue, 12);
 
 			assert.equal(atLimit.enforcement.kind === 'narrow' && filterClauseCount(atLimit.enforcement.sqon), 13);
 			assert.deepEqual(pastLimit, {
@@ -697,13 +788,19 @@ suite('renderKey', () => {
 		const CONFIGURATIONS = {
 			default: {
 				globals: {
+					'global.anyone': ANYONE,
 					'global.community-governed': COMMUNITY_GOVERNED,
 					'global.controlled': CONTROLLED,
+					'global.signed_in': SIGNED_IN,
 				},
 				resources: ALL_THREE,
 			},
 			'signed-in rule': {
-				globals: { 'global.controlled': CONTROLLED },
+				globals: {
+					'global.anyone': ANYONE,
+					'global.controlled': CONTROLLED,
+					'global.signed_in': SIGNED_IN,
+				},
 				resources: [HEART, 'MEMBERS_ARCHIVE', 'OPEN_ATLAS', 'SEALED_ARCHIVE'],
 			},
 		} as const;
@@ -1021,7 +1118,7 @@ suite('unenforcedEntries', () => {
 
 		assert.deepEqual(entries, [
 			{
-				category: 'global.unmarked',
+				category: 'global.anyone',
 				entry: 'fieldPartition',
 				resourceId: HEART,
 			},

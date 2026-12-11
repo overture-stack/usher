@@ -41,12 +41,12 @@ Embargo on controlled data does: an S7 record that is "controlled" belongs to bo
 It meets the four requirements recorded under "Embargo" in
 [permissions-model.md](../../../design/permissions-model.md):
 
-| Requirement                                    | How                                                                                                                              |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| a state, not a grant                           | the deadline belongs to the category, never to a principal's grant                                                               |
-| below the resource, with separate deadlines    | one local category per embargoed segment                                                                                         |
-| identifiable by the enforcing adapter          | the segment is a field already on the records, and the deadline stays in Usher, so nothing prescriptive is written into the data |
-| access varying by principal within the segment | whoever holds the embargo category's grant reaches the segment early                                                             |
+| Requirement                                    | How                                                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| a state, not a grant                           | the deadline belongs to the category, never to a principal's grant                                                    |
+| below the resource, with separate deadlines    | one local category per embargoed segment                                                                              |
+| identifiable by the enforcing adapter          | the segment is a field already on the records, and the deadline stays in Usher, so Usher writes nothing into the data |
+| access varying by principal within the segment | whoever holds the embargo category's grant reaches the segment early                                                  |
 
 **What it would take**, and why it is not in the first release:
 

@@ -60,8 +60,8 @@ the policies: its administrative roles cover every resource server in a realm, o
 authorization settings as a whole.
 
 The deciding reason is independence. Usher's design does not depend on Keycloak specifically, so the rules about who may reach what
-cannot live inside one of them. Usher works with Keycloak rather than replacing it: Keycloak
-authenticates the user, and Usher resolves the grant set and delivers it to the application as a
+cannot live inside Keycloak or any other single identity provider. Usher works with Keycloak rather than replacing it: Keycloak
+authenticates the user, and Usher resolves the grant set and delivers it to the application as an
 [Usher token](concepts.md#usher-tokens), applied by the adapter to every query.
 
 **OPA (Open Policy Agent)**
@@ -128,8 +128,7 @@ user, and its Elasticsearch search service, Guppy, applies that map as a filter,
 that include aggregate counts above a minimum. An access-request service lets an approver act for
 one project without administrator rights. It is part of Gen3 rather than a separate component, and
 its access stops at program and project: there are no categories within a dataset, the filter is
-applied inside the one search service, and an approver's authority follows the resource tree rather
-than one kind of data across datasets.
+applied inside the one search service, and an approver's authority follows the resource tree.
 
 **Apache Ranger**
 
@@ -205,4 +204,4 @@ Across the tools above, its specific contribution is the combination of:
   potentially with Usher's management and delivery layer on top.
 - **Not a compliance framework.** Usher provides the technical mechanism for access enforcement. The
   policies (who gets access, under what conditions) are a governance and organizational concern,
-  implemented by Usher but not defined by it. Who reviews a request, and where that review happens, is outside Usher. A data access committee layer is an application governed by Usher rather than part of it, so that Usher stores no application documents or applicant details.
+  implemented by Usher but not defined by it. Who reviews a request, and where that review happens, is outside Usher. A data access committee's review system is a separate ushered application, governed by Usher rather than part of it, so Usher stores no access-request documents or applicant details.

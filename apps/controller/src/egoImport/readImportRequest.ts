@@ -128,7 +128,7 @@ const readUser = (entry: unknown): Reading<EgoUser> =>
 				'holds a user that is not an object with a string id and providerSubjectId, an email that is a string or null, a known providerType and a known status',
 			);
 
-const isFieldValues = (value: unknown): value is Readonly<Record<string, string>> =>
+const isDetailValues = (value: unknown): value is Readonly<Record<string, string>> =>
 	isRecord(value) && Object.values(value).every(isText);
 
 const readDetails = (entry: unknown): Reading<EgoStudyDetails> => {
@@ -137,17 +137,17 @@ const readDetails = (entry: unknown): Reading<EgoStudyDetails> => {
 		!isText(entry['studyId']) ||
 		(entry['displayName'] !== undefined && !isText(entry['displayName'])) ||
 		(entry['description'] !== undefined && !isText(entry['description'])) ||
-		(entry['fields'] !== undefined && !isFieldValues(entry['fields']))
+		(entry['details'] !== undefined && !isDetailValues(entry['details']))
 	) {
 		return refuse(
-			'holds details that are not an object with a string studyId, and, where given, a string displayName and description, and fields mapping names to strings',
+			'holds details that are not an object with a string studyId, and, where given, a string displayName and description, and details mapping names to strings',
 		);
 	}
-	const { description, displayName, fields, studyId } = entry;
+	const { description, details, displayName, studyId } = entry;
 	return read({
 		...(description === undefined ? {} : { description }),
+		...(details === undefined ? {} : { details }),
 		...(displayName === undefined ? {} : { displayName }),
-		...(fields === undefined ? {} : { fields }),
 		studyId,
 	});
 };

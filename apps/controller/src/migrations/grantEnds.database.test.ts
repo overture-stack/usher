@@ -7,6 +7,7 @@ import {
 	BASE_FIXTURE,
 	committedInsert,
 	committedQuery,
+	decisionRow,
 	type GrantParts,
 	grantRow,
 	INSUFFICIENT_PRIVILEGE,
@@ -21,6 +22,7 @@ import {
 	inTurn,
 	POLICY_CONSTRAINTS,
 	POLICY_TABLES,
+	type PolicyFixture,
 	qualified,
 	seededId,
 	type SeededPolicy,
@@ -29,6 +31,12 @@ import {
 const { grants } = POLICY_TABLES;
 
 const HOUR_MS = 3_600_000;
+
+// The base seed with a group of readers on STUDY-A1, Cy among them.
+const WITH_READERS: PolicyFixture = {
+	...BASE_FIXTURE,
+	groups: { readers: { members: ['cy'], resource: 'STUDY-A1' } },
+};
 
 // Cy's viewer grant on STUDY-A1 under `unmarked`, on the terms each test grants again.
 const cyViewing = (seeded: SeededPolicy, over: Partial<GrantParts> = {}): Row =>
@@ -40,6 +48,15 @@ const cyViewing = (seeded: SeededPolicy, over: Partial<GrantParts> = {}): Row =>
 		roleId: seededId(seeded.roles, 'viewer'),
 		...over,
 	});
+
+// The holder's acceptance of a grant, as the store holds it.
+const answeredBy = async (client: pg.ClientBase, seeded: SeededPolicy, grantId: string): Promise<void> => {
+	await committedInsert(
+		client,
+		POLICY_TABLES.grantDecisions,
+		decisionRow({ decision: 'accepted', grantId, userId: seededId(seeded.users, 'cy') }),
+	);
+};
 
 const insertedId = async (client: pg.ClientBase, row: Row): Promise<string> =>
 	String((await committedInsert(client, grants, row))[grants.columns.id]);
@@ -70,7 +87,7 @@ const constraintOf = async (attempt: Promise<unknown>): Promise<unknown> =>
 	);
 
 suite("a grant's end, once a grant on its terms replaced it", () => {
-	test('ends only a grant that has expired, no earlier than its expiry, for the controller role and the owner alike', async (context) => {
+	test('ends a grant its holder answered only once it has expired, no earlier than its expiry, for the controller role and the owner alike', async (context) => {
 		const { database, owner, seeded } = await openSeededDatabase(context, BASE_FIXTURE);
 		const controller = await database.connect('runtime');
 		const now = Date.now();
@@ -80,9 +97,12 @@ suite("a grant's end, once a grant on its terms replaced it", () => {
 			owner,
 			cyViewing(seeded, {
 				expiresAt: expiry,
+				grantedAt: new Date(now - 3 * HOUR_MS),
 				recordCategoryId: seededId(seeded.categories, 'controlled'),
 			}),
 		);
+		await answeredBy(owner, seeded, openEnded);
+		await answeredBy(owner, seeded, expired);
 
 		const refused = await inTurn(
 			[
@@ -112,6 +132,85 @@ suite("a grant's end, once a grant on its terms replaced it", () => {
 		assert.equal(await endedAtOf(owner, openEnded), null);
 		assert.equal(atExpiry, 'accepted');
 		assert.equal((await endedAtOf(owner, expired))?.getTime(), expiry.getTime());
+	});
+
+	test('ends a grant its holder never answered before its expiry, or with none, for the controller role and the owner alike, but never before it was given', async (context) => {
+		const { database, owner, seeded } = await openSeededDatabase(context, BASE_FIXTURE);
+		const controller = await database.connect('runtime');
+		const now = Date.now();
+		const grantedAt = new Date(now - 15 * 24 * HOUR_MS);
+		const unexpiring = await insertedId(owner, cyViewing(seeded, { grantedAt }));
+		const expiring = await insertedId(
+			owner,
+			cyViewing(seeded, {
+				expiresAt: new Date(now + HOUR_MS),
+				grantedAt,
+				recordCategoryId: seededId(seeded.categories, 'controlled'),
+			}),
+		);
+		const early = await insertedId(
+			owner,
+			cyViewing(seeded, { grantedAt, roleId: seededId(seeded.roles, 'submitter') }),
+		);
+
+		const beforeGiven = await constraintOf(
+			committedQuery(
+				controller,
+				`UPDATE ${qualified(grants)} SET ${grants.columns.endedAt} = $1 WHERE ${grants.columns.id} = $2`,
+				[new Date(grantedAt.getTime() - 1000), early],
+			),
+		);
+		const ended = await inTurn(
+			[
+				{ client: controller, grantId: unexpiring },
+				{ client: owner, grantId: expiring },
+			],
+			({ client, grantId }) => ending(client, grantId, new Date(now)),
+		);
+
+		assert.equal(beforeGiven, POLICY_CONSTRAINTS.grantEndedAfterGrant);
+		assert.deepEqual(ended, ['accepted', 'accepted']);
+		assert.equal((await endedAtOf(owner, unexpiring))?.getTime(), now);
+		assert.equal((await endedAtOf(owner, expiring))?.getTime(), now);
+		assert.equal(await endedAtOf(owner, early), null);
+	});
+
+	test("ends a group's grant only once it has expired, however long it has stood, since no one answers it and it never lapses", async (context) => {
+		const { database, owner, seeded } = await openSeededDatabase(context, WITH_READERS);
+		const controller = await database.connect('runtime');
+		const now = Date.now();
+		const expiry = new Date(now + HOUR_MS);
+		const groupHeld = (over: Partial<GrantParts>): Row =>
+			grantRow({
+				grantedAt: new Date(now - 15 * 24 * HOUR_MS),
+				grantedBy: stewardOf(seeded),
+				holderGroupId: seededId(seeded.groups, 'readers'),
+				recordCategoryId: seededId(seeded.categories, 'unmarked'),
+				resourceId: seededId(seeded.resources, 'STUDY-A1'),
+				roleId: seededId(seeded.roles, 'viewer'),
+				...over,
+			});
+		const unexpiring = await insertedId(owner, groupHeld({}));
+		const expiring = await insertedId(
+			owner,
+			groupHeld({ expiresAt: expiry, recordCategoryId: seededId(seeded.categories, 'controlled') }),
+		);
+
+		const refused = await inTurn([unexpiring, expiring], (grantId) =>
+			constraintOf(
+				committedQuery(
+					controller,
+					`UPDATE ${qualified(grants)} SET ${grants.columns.endedAt} = $1 WHERE ${grants.columns.id} = $2`,
+					[new Date(now), grantId],
+				),
+			),
+		);
+		const atExpiry = await ending(controller, expiring, expiry);
+
+		assert.deepEqual(refused, [POLICY_CONSTRAINTS.grantEndedAfterExpiry, POLICY_CONSTRAINTS.grantEndedAfterExpiry]);
+		assert.equal(await endedAtOf(owner, unexpiring), null);
+		assert.equal(atExpiry, 'accepted');
+		assert.equal((await endedAtOf(owner, expiring))?.getTime(), expiry.getTime());
 	});
 
 	test("keeps an ended grant's end, expiry and role as written, and still lets it be revoked", async (context) => {

@@ -38,6 +38,48 @@ catalogue: `deny` with a reason, `narrow` with a filter, or `allow`. Its job is 
 at its own service's hook. See "The adapter supplies the field name, and the Bridge builds the
 predicate" in [decisions.md](decisions.md).
 
+**Content declaring protection is withheld whenever access cannot be established (developer,
+2026-12-02).** This keeps protected content from being served by a deployment that cannot establish
+access, or by a build that cannot enforce it. Four requirements hold for every ushered application:
+
+- **Protection follows the content's own declaration, never a switch.** Auth only enables access, so
+  no setting turns enforcement off. Whatever the application's configuration marks as protected is
+  enforced, and the rest is served as it would be without Usher. Arranger marks a catalogue protected
+  with an `auth.json` beside its `base.json`, and once Usher's settings are present, a catalogue
+  without one must declare `"access": "unenforced"`.
+- **Without a way to establish access, protected content serves nothing.** An application without
+  Usher's settings answers for protected content as for a principal holding no grants, before any
+  read reaches the data store. It is a legitimate state rather than a fault, so it never answers as a
+  server error.
+- **Where the data store can, it refuses a reader that does not enforce.** Protected data sits behind
+  the store's own permissions, readable only through an account the enforcing build alone uses, so a
+  build without enforcement, an older one included, cannot read it however it is configured. A search
+  engine's index permissions do this, as do a relational database's table permissions or row-level
+  security, and an object store's bucket policies. Where the store cannot, the first two requirements
+  are all that hold, and the application's adapter design document says so.
+- **Where the data store can hold it, the content's own declaration lives with the data (developer,
+  2026-12-03).** An application's configuration can drift from what its data holds, so the store
+  carries an `usher` value of its own, which every application reading the data or writing it sees,
+  and which changes without moving the data. It holds one of three states, matched exactly, case
+  included:
+    - `protected`: the content needs Usher's enforcement. A reader whose configuration does not
+      enforce the catalogue fails it, and so does one that enforces it while the store still admits a
+      reader that does not enforce. A writer refuses a protected record for any destination not
+      declared `protected`, unset included.
+    - `unprotected`: the content needs none. A reader whose configuration enforces the catalogue fails
+      it, since the two disagree.
+    - Unset: the application's configuration decides, as without a declaration, and the application
+      warns that the declaration is missing.
+
+    Any other value, or a key differing from `usher` only in case, or stores behind one name
+    declaring different values, fail the catalogue. A failure is the catalogue's alone: the
+    application serves the rest. A store is declared `protected` only after it refuses the reader that
+    does not enforce, so an application that has not yet read the new declaration serves nothing
+    rather than serving the content openly. Arranger reads the value at startup from each index
+    mapping's `_meta`, as its feature-flags reference describes. Where a store has nowhere to hold a
+    declaration, the application's configuration alone decides, and its adapter design document says
+    so.
+
 **How an adapter receives the Bridge, and each request's result.**
 
 - The adapter takes the Bridge as a parameter and depends at runtime only on
@@ -185,8 +227,14 @@ apart from the creator's identity, which no deployment serves.
   filter, Usher's or the application's own. Handing someone a set confers nothing.
 - **The creator's identity is used on the server alone**: to list a principal's own sets, and by
   operators querying the store directly. No reader is served it, the creator included.
+- **A set records the resources its records held when it was saved, and the categories they fell in,
+  each paired with its resource**, used on the server alone like the creator's identity, and
+  consulted by no read, per [decisions.md](decisions.md) § A saved set records the resources it drew
+  on, used on the server alone.
 - **A principal's set serves its saved query to its creator alone.** An anonymous or unattributed
-  set serves its query to whoever reaches the set.
+  set serves its query only to a reader whose grants reach every record listed in the set, per
+  [decisions.md](decisions.md) § An unowned set's saved query goes only to a reader reaching every
+  record it lists.
 - **A client filters, sorts and aggregates sets only on fields served alike to every reader of the
   set.** A field narrowed or withheld per reader is refused as a filter or sort key, and empty in an
   aggregation, since otherwise it answers guesses about the value it hides.
@@ -252,8 +300,9 @@ Options considered and not taken:
 
 The contract is `apps/controller/openapi.json`, served with the API documentation page at
 `/api-docs/openapi.json`. It defines every endpoint, request and answer shape, problem code and
-authentication scheme: the Management API, the token exchange at `/exchange`, and the revocation
-channel's poll at `/notices` and push at `/notices/stream`.
+authentication scheme: the Management API, the token exchange at `/exchange`, the revocation
+channel's poll at `/notices` and push at `/notices/stream`, and the serving reports at
+`/serving-reports/{externalId}`, where an application serving a resource reports that it cannot serve it.
 
 ### Per-app translation design
 
@@ -535,6 +584,12 @@ period, a Bridge that started cleanly serves the open tier alone instead, as abo
 permissions payload; the fail-secure principle extends to the grants-not-yet-loaded case: the Bridge
 yields 503, not an empty-access token.
 
+**Say whether the data store can refuse a reader that does not enforce, and how.** The contract's
+third requirement under "Content declaring protection is withheld whenever access cannot be
+established" holds only where the store has permissions to give. Name the account each build reads
+with and the permission that keeps protected data from the other. Where the store has none, say that
+the requirement does not hold there, so nobody assumes a guard that is not in place.
+
 ## Known requirements
 
 The full responsibility split between Bridge and adapter is in [architecture.md](architecture.md).
@@ -620,18 +675,18 @@ A complete audit trail for a health data access event requires correlating Usher
 must ensure their adapter logs are shipped to the same log aggregation infrastructure as Usher's
 logs, with a shared `userId` field suitable for cross-system correlation.
 
-**An application's switch turns on access enforcement, and its own filtering stays its own.** The
-switch, named `ENABLE_ACCESS_ENFORCEMENT` in every application, decides whether Usher's enforcement
-applies to principals, people and service accounts alike. An application may also narrow what it serves for
-reasons unrelated to principals, such as serving a subset of its data, and that filter applies
-whatever the switch says: off and unset behave the same. With the switch on, an application unable
-to apply its own filter beside Usher's refuses to start, naming both, rather than drop either.
-Dropping its own would serve what it meant to withhold, and dropping Usher's would turn enforcement
-off while the switch says on.
+**Protection follows the content's declaration, and an application's own filtering stays its own.**
+Enforcement applies to principals, people and service accounts alike, to whatever the content
+declares protected, as "Content declaring protection is withheld whenever access cannot be
+established" above rules. An application may also narrow what it serves for reasons unrelated to
+principals, such as serving a subset of its data, and that filter applies whether or not its content
+is protected. Where content is protected, an application unable to apply its own filter beside
+Usher's refuses to start, naming both, rather than drop either. Dropping its own would serve what it
+meant to withhold, and dropping Usher's would serve protected content unenforced.
 
-**Every application reads the Bridge's configuration under the same names**, and only while its
-access enforcement is on. A missing or malformed value refuses startup, naming the variable and never
-its value. Whitespace around the key's value is ignored, since it is never part of a key and a
+**Every application reads the Bridge's configuration under the same names**, whenever any of them is
+set. A missing or malformed value then refuses startup, naming the variable and never its value.
+Whitespace around the key's value is ignored, since it is never part of a key and a
 pasted value often carries it. The Bridge's tuning options keep their defaults, with no variable
 until one is needed.
 
@@ -674,8 +729,8 @@ serves two purposes.
 
 **The check it was first proposed for runs on the payload instead.** Computing `unmarked` by
 complement needs a compensating control: where `unmarked` means "carrying none of the mapped
-categories", an unmapped category is not in the set being subtracted, so records carrying it satisfy
-the complement and are served as open. The failure is silent and points the wrong way: an unmapped
+categories", an unmapped category is not in the set being subtracted, so a record carrying it and a
+level is served at that level without the category's restriction. The failure is silent and points the wrong way: an unmapped
 category does not hide its records, it exposes them. A list of category names cannot close that, since
 it does not say which resources offer the gap, so the check reads the categories each resource offers,
 which the payload carries. See the three states, and where the check runs, in
@@ -919,16 +974,16 @@ categories over nested values arrive field by field.
 
 ### Access level changes and index freshness
 
-**Superseded, and not only for MVP.** The premise is that the adapter filters on an indexed field
-encoding the access level, which is a prescriptive field. Enforcement reads descriptive fields only,
-so no indexed field changes when a grant changes and the two layers have nothing to disagree about.
-The three open questions below are recorded as answered: no reindex is triggered by an access
-change, no coordination owner is needed, and the adapter has no degradation window. They return only
-if an instance chooses to filter on a prescriptive field, and this design excludes that choice.
+**Superseded, and not only for MVP.** The premise is that a grant change alters an indexed field.
+Enforcement never reads a field holding a grant, so no indexed field changes when a grant changes and
+the two layers have nothing to disagree about. The three open questions below are recorded as
+answered: no reindex is triggered by a grant change, no coordination owner is needed, and the adapter
+has no degradation window. They return only if an instance filters on a field holding grants, which
+this design excludes.
 
 **What this supersedes is a grant changing, and not the data changing.** Read on its own the
-paragraph above retires the whole class, and it does not: a descriptive field is precisely what
-changes when the record changes, and the index carries the old value until it is reindexed. That
+paragraph above retires the whole class, and it does not: a field on the record, a classification
+such as "controlled" included, is precisely what changes when the record changes, and the index carries the old value until it is reindexed. That
 second case is open and is filed in [to-discuss.md](to-discuss.md) § Adapter contract, along with the
 requirement raising it, consent withdrawal, which currently has no home in the model.
 

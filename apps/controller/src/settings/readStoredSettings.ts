@@ -51,6 +51,7 @@ export const readHeldSettings = (rows: readonly StoredSetting[]): HeldSettingsRe
 	const readings: HeldReadings = {
 		backChannelLogout: readStored(rows, 'backChannelLogout'),
 		eventSource: readStored(rows, 'eventSource'),
+		externalIdMaximumLength: readStored(rows, 'externalIdMaximumLength'),
 		firstUser: readStored(rows, 'firstUser'),
 		grantAutoAccept: readStored(rows, 'grantAutoAccept'),
 		grantRateThreshold: readStored(rows, 'grantRateThreshold'),

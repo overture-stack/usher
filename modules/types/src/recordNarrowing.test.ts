@@ -3,13 +3,20 @@ import { suite, test } from 'node:test';
 
 import { checkSqonDepth, SQON_MAX_DEPTH, type SqonNode, SqonSchema } from '@overture-stack/sqon';
 
-import { CONDITION_RULES, RENDERED_WRAPPING_NODES, validateCategoryCondition } from './categoryCondition.js';
+import {
+	type CategoryCondition,
+	CONDITION_RULES,
+	normalizedCondition,
+	RENDERED_WRAPPING_NODES,
+	validateCategoryCondition,
+} from './categoryCondition.js';
 import { validateEnforcement } from './enforcement.js';
 import { validatePayload } from './payload.js';
 import { deepFreeze, listEntries } from './plainData.js';
 import { READ_RULE } from './problems.js';
 import {
 	canonicalRecordNarrowing,
+	categoryTest,
 	type HeldResource,
 	RECORD_NARROWING_RULES,
 	type RecordNarrowingDescription,
@@ -1358,5 +1365,136 @@ suite('canonicalRecordNarrowing', () => {
 
 			assertEveryRuleBroken(cases, RECORD_NARROWING_RULES);
 		});
+	});
+});
+
+suite('categoryTest', () => {
+	/** The `or` each exclusion in a rendered narrowing tests: the member after its resource clause. */
+	const exclusionTestsOf = (narrowing: SqonNode): readonly unknown[] =>
+		membersOf(narrowing).flatMap((member) => {
+			if (bypassTypes<Node>(member).op !== 'not') {
+				return [];
+			}
+
+			const [inner] = listEntries(bypassTypes<Node>(member).content) ?? [];
+			const [, test] = listEntries(bypassTypes<Node>(inner).content) ?? [];
+
+			return bypassTypes<Node>(inner).op === 'and' && bypassTypes<Node>(test).op === 'or' ? [test] : [];
+		});
+
+	/** A condition nested `levels` levels deep, each an `and` around the one below, down to `leaf`. */
+	const nestedLevels = (levels: number, leaf: unknown): CategoryCondition =>
+		bypassTypes<CategoryCondition>(
+			Array.from({ length: levels }).reduce<unknown>((inner) => ({ content: [inner], op: 'and' }), leaf),
+		);
+
+	test('tests a condition with a missing clause for each field it reads', () => {
+		const condition = bypassTypes<CategoryCondition>(CONTROLLED);
+
+		assert.deepEqual(categoryTest(condition), or(condition, missing('data_category')));
+	});
+
+	test('lists each field read by the condition once, in code-unit order', () => {
+		const condition = bypassTypes<CategoryCondition>(
+			and(inClause('site', ['north']), inClause('assay', ['wgs']), inClause('site', ['south'])),
+		);
+
+		assert.deepEqual(categoryTest(condition), or(condition, missing('assay'), missing('site')));
+	});
+
+	test('serializes a condition written with its keys in another order as its normalized form, keys sorted', () => {
+		const written = bypassTypes<CategoryCondition>({
+			content: { value: ['controlled'], fieldName: 'data_category' },
+			op: 'in',
+		});
+
+		const serialized = JSON.stringify(categoryTest(written));
+
+		assert.equal(serialized, JSON.stringify(categoryTest(normalizedCondition(written))));
+		assert.equal(
+			serialized,
+			'{"content":[{"content":{"fieldName":"data_category","value":["controlled"]},"op":"in"},{"content":{"fieldName":"data_category","value":["__missing__"]},"op":"in"}],"op":"or"}',
+		);
+	});
+
+	test('shares no object with the condition it is given', () => {
+		const written = bypassTypes<CategoryCondition>({
+			content: { value: ['controlled'], fieldName: 'data_category' },
+			op: 'in',
+		});
+		const before = structuredClone(written);
+		const result = bypassTypes<Node>(categoryTest(written));
+
+		((result.content as Node[])[0] as Node).content = { fieldName: 'changed', value: ['changed'] };
+		(result.content as Node[]).push(missing('extra'));
+
+		assert.deepEqual(written, before);
+	});
+
+	test('agrees, serialized, with the test narrowing renders inside the exclusion of a global category a held resource lacks', () => {
+		const unsorted = bypassTypes<CategoryCondition>({
+			op: 'in',
+			content: { value: ['controlled'], fieldName: 'data_category' },
+		});
+		const narrowing = canonicalRecordNarrowing(
+			describedAs({ 'global.controlled': unsorted }, [held(HEART, [], true)], [HEART]),
+		);
+
+		assert.equal(JSON.stringify(exclusionTestsOf(narrowing)), JSON.stringify([categoryTest(unsorted)]));
+	});
+
+	test('throws for an empty group, naming its rule and no content of the condition', () => {
+		const given = bypassTypes<CategoryCondition>({ content: [], op: 'or' });
+
+		const error = contractErrorFrom(() => categoryTest(given), CONDITION_RULES.groupNotEmpty);
+
+		assert.deepEqual(error.problems, [{ position: 'condition', rule: CONDITION_RULES.groupNotEmpty }]);
+	});
+
+	test('throws for a repeated in value, naming its rule and no content of the condition', () => {
+		const given = bypassTypes<CategoryCondition>({
+			content: { fieldName: `${LEAK_MARKER}_field`, value: [`${LEAK_MARKER}_value`, `${LEAK_MARKER}_value`] },
+			op: 'in',
+		});
+
+		const error = contractErrorFrom(() => categoryTest(given), CONDITION_RULES.inValuesDistinct);
+
+		assert.deepEqual(error.problems, [{ position: 'condition', rule: CONDITION_RULES.inValuesDistinct }]);
+		assertCarriesNoInput(error);
+	});
+
+	test('throws for a condition nested past the depth limit, and accepts one nested to it, naming the rule and no content', () => {
+		const marked = { content: { fieldName: `${LEAK_MARKER}_field`, value: [`${LEAK_MARKER}_value`] }, op: 'in' };
+
+		assert.equal(categoryTest(nestedLevels(55, marked)).op, 'or');
+
+		const given = nestedLevels(56, marked);
+		const error = contractErrorFrom(() => categoryTest(given), CONDITION_RULES.depth);
+
+		assert.deepEqual(error.problems, [{ position: 'condition', rule: CONDITION_RULES.depth }]);
+		assertCarriesNoInput(error);
+	});
+
+	test('throws for null, naming its rule and no content of the condition', () => {
+		const error = contractErrorFrom(
+			() => categoryTest(bypassTypes<CategoryCondition>(null)),
+			CONDITION_RULES.validSqon,
+		);
+
+		assert.deepEqual(error.problems, [{ position: 'condition', rule: CONDITION_RULES.validSqon }]);
+		assertCarriesNoInput(error);
+	});
+
+	test('throws for a condition that cannot be read, passing on nothing it threw', () => {
+		const given = Object.defineProperty({}, 'op', {
+			enumerable: true,
+			get: (): never => {
+				throw new Error(`${LEAK_MARKER}_thrown`);
+			},
+		});
+
+		const error = contractErrorFrom(() => categoryTest(bypassTypes<CategoryCondition>(given)), READ_RULE);
+
+		assertCarriesNoInput(error);
 	});
 });

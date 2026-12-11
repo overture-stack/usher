@@ -31,14 +31,14 @@ the suites below already cover.
 
 ## The stack
 
-| Part              | As deployed                                                                                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity provider | Keycloak, with self-registration and email verification, and a mail catcher for the verification and reset emails                                                                                     |
-| Sign-in client    | A public client using the authorization code flow with PKCE, whose access tokens carry the Arranger application's id in `aud`                                                                         |
-| Controller        | One instance or more, with the Management API                                                                                                                                                         |
-| Arranger          | The search server image with `ENABLE_ACCESS_ENFORCEMENT=true`, its `USHER_*` settings, and an `auth.json` beside each catalogue's `base.json`                                                         |
-| Directory         | Keycloak's admin API, read by the Controller through a confidential client whose service account holds `realm-management`'s `query-users` and `view-users` alone, on the instances whose cases use it |
-| Search engine     | The catalogues' indices on synthetic data, the role holding the privileges Arranger's feature-flags reference lists for enforcement                                                                   |
+| Part              | As deployed                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity provider | Keycloak, with self-registration and email verification, and a mail catcher for the verification and reset emails                                                                                                                                                                                                                     |
+| Sign-in client    | A public client using the authorization code flow with PKCE, whose access tokens carry the Arranger application's id in `aud`                                                                                                                                                                                                         |
+| Controller        | One instance or more, with the Management API                                                                                                                                                                                                                                                                                         |
+| Arranger          | The search server image with its `USHER_*` settings, an `auth.json` beside each catalogue's `base.json`, and the protected engine account's `SEARCH_ENGINE_PROTECTED_USER` and `SEARCH_ENGINE_PROTECTED_PASSWORD`                                                                                                                     |
+| Directory         | Keycloak's admin API, read by the Controller through a confidential client whose service account holds `realm-management`'s `query-users` and `view-users` alone, on the instances whose cases use it                                                                                                                                 |
+| Search engine     | The catalogues' indices on synthetic data, read through the two accounts whose roles Arranger's feature-flags reference (`docs/reference/07-feature-flags.md`) gives: `ES_USER`, holding nothing on an enforced catalogue's index or saved-sets index, and the protected account, holding the enforced catalogues' privileges on them |
 
 ---
 
@@ -61,13 +61,14 @@ The data is synthetic throughout, so reading records in full is fine.
 | Test administrator   | A test user nominated as platform administrator for setup and teardown, kept for later runs and removed through `DELETE /admin/administrators/{subject}` once no longer needed                                                                                  |
 | Test owner           | `usher-test-owner`, an ordinary account, named owner of the resource by the test administrator and accepting. It makes the grants, since a platform administrator can't, owner or not: 403 `administratorGrantsNoConsumerAccess`                                |
 
-Each holder accepts their grant with the capabilities shown. `grantAutoAccept` stays `false`, so the
-answer step runs as real users meet it.
+Each holder but pending accepts their grant with the capabilities shown. `grantAutoAccept` stays
+`false`, so the answer step runs as real users meet it.
 
 | Test user | Grants, made by the test owner                                                                                                                       |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | full      | `viewer` on `global.unmarked` and on `global.controlled`, by email, so the directory's resolution of an address is exercised: `202` `grantByAddress` |
 | partial   | `viewer` on `global.controlled`, by subject: `201`                                                                                                   |
+| pending   | `viewer` on `global.unmarked` and on `global.controlled`, by subject: `201`, and never answered                                                      |
 | no-grants | none                                                                                                                                                 |
 
 ---
@@ -89,6 +90,7 @@ answer step runs as real users meet it.
 | Case                                                                         | Expected                                                                                                                                                |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A set reaching records its creator may read but not save from                | Covered by Arranger's GraphQL router suite: no test user reads a record of the resource they can't save from                                            |
+| pending searches the catalogue, signed in                                    | The same records and counts as no-grants: an unanswered grant confers nothing, and it stays `pending` rather than lapsing                               |
 | no-grants saves any set                                                      | Refused, naming `artifact.create`                                                                                                                       |
 | A selection matching no records, by a user holding `artifact.create` nowhere | Refused                                                                                                                                                 |
 | A token from a client whose tokens lack the application's audience           | Refused, 401, with the Bridge's refused text; nothing beyond the open tier                                                                              |
@@ -121,8 +123,8 @@ own cases, the first on an instance with no directory configured.
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The test administrator nominates a realm account Usher has never met                                                         | 201, the nomination `pending`                                                                                                                         |
 | A grant whose holder is named by address, and a resource registered with an owner by address, both by the test administrator | Each names the subject of the account holding that address, as the resource's grant listing shows                                                     |
-| A resource's grants listed by the test owner                                                                                 | Each holder by subject, with the address the directory holds; each granter by given and family names                                                  |
-| The same listing by the test administrator                                                                                   | Each holder by subject, with the address the directory holds; each granter by subject                                                                 |
+| A resource's grants listed by the test owner                                                                                 | Each holder by subject, with the address held in the directory; each granter by given and family names                                                |
+| The same listing by the test administrator                                                                                   | Each holder by subject, with the address held in the directory; each granter by subject                                                               |
 | Keycloak's admin API unreachable: a grant naming its holder by address, and a listing naming people by name                  | 503 `directoryUnavailable`, with no `Retry-After`; the instance writes `directory.unavailable` at error, naming its cause and no URL, token or secret |
 
 ---
@@ -135,7 +137,7 @@ Setup runs in this order, each step skipped where it already holds:
 2. the test client and `usher-tests`;
 3. the category, then the resource with its serving application;
 4. the test owner, named and accepted;
-5. the grants, made and accepted;
+5. the grants, made, and accepted by every holder but pending;
 6. the search engine privileges.
 
 Arranger's `auth.json` files and settings are the deployment's configuration, set before a run.

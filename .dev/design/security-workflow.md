@@ -55,8 +55,8 @@ used here. See [security-threat-model.md](security-threat-model.md) for the full
                     "exp": 1718611500,
                     "generatedAt": 1718611200,
                     "permissions": {
-                      "COHORT_A": {"global.unmarked":{"record":["view"]}, "global.indigenous":{"record":["view"]}},
-                      "COHORT_B": {"global.unmarked":{"record":["view","update"]}}
+                      "COHORT_A": {"global.anyone":{"record":["view"]}, "global.indigenous":{"record":["view"]}},
+                      "COHORT_B": {"global.anyone":{"record":["view","update"]}}
                     }
                   }
                             |
@@ -267,19 +267,28 @@ hold within it.
 
 **1. Baseline grants, from instance configuration (computed for every principal, authenticated or not)**
 
-An instance configures a **baseline** whose grants are the floor for every principal: the
-`unmarked` grant on each resource whose unmarked records are set to open. No IdP token is required,
-so an unauthenticated request produces a token carrying exactly the baseline's grants.
+An instance configures a **baseline** whose grants are the floor for every principal: the anyone
+category, which the instance registered, on each resource whose base tier is open. No IdP token is
+required, so an unauthenticated request produces a token carrying exactly the baseline's grants.
 
-**An instance may set the baseline to grant nothing**, in which case a resource set to open is
-reached by nobody through it, signed in or not. Registration gating is the registered setting below,
-not an empty baseline. Every authenticated principal's grants are this baseline together with their
-own, since the baseline is a floor rather than an alternative.
+**The baseline grants nothing by default**, in which case a resource at base tier open is reached by
+nobody through it, signed in or not. Registration gating is the signed-in rule below, not an empty
+baseline. Every authenticated principal's grants are this baseline together with their own, since the
+baseline is a floor rather than an alternative.
 
-**A second rule gives every signed-in principal the `unmarked` grant** on each resource whose
-unmarked records are set to registered, which is the Registered tier: data reachable by anyone signed in without an approval. Like
-the baseline it emits ordinary grants, and the Controller evaluates it here rather than any Bridge.
-See "Who holds a grant can follow a rule" in [decisions.md](decisions.md).
+**A second rule, the signed-in rule, gives every signed-in principal both level categories**, the
+anyone category and the signed-in category, on each resource whose base tier is open or registered,
+which is the Registered tier: data reachable by anyone signed in without an approval. Like the
+baseline it emits ordinary grants, and the Controller evaluates it here rather than any Bridge. See
+"Who holds a grant can follow a rule" in [decisions.md](decisions.md), and
+[Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
+**No rule may name `global.unmarked`**, because staged records, those placed at no level, are shared
+with nobody by rule. A rule naming a category the instance has not registered is refused, so a seed
+file's rules name no category, and an instance writes its rules through
+`PUT /admin/settings/grant-rules` after registering its categories. A resource's owners reach its
+staged records through their accepted owner grant, and its curators through a grant naming
+`global.unmarked` where the resource's `curatorsReachStagedRecords` setting is on.
 
 **2. The principal's own grants (computed if an authenticated IdP token is present)**
 
@@ -317,7 +326,7 @@ The `permissions` object in the token payload is a map keyed by resource ID. Eac
 from category to the entities reached under it, and from each entity to the actions held**:
 
 ```json
-"RESOURCE_ID": { "global.unmarked":       { "record": ["view", "update"] },
+"RESOURCE_ID": { "global.anyone":       { "record": ["view", "update"] },
                  "global.controlled": { "record": ["view"] } }
 ```
 
@@ -345,7 +354,7 @@ resource-wide default is what the superseded subtractive model needed and additi
 not. Every record reached by a principal is reached through a grant that names why.
 
 This is also what makes tier differences expressible: an anonymous principal may hold
-`{ "global.unmarked": { "record": ["view"] } }` where a registered one holds `{ "global.unmarked": { "record": ["view", "update"] } }`, on the same
+`{ "global.anyone": { "record": ["view"] } }` where a registered one holds `{ "global.anyone": { "record": ["view", "update"] } }`, on the same
 resource and the same category.
 
 **A resource absent from the map is unreachable, and there is no empty-list case.** Any access to a
@@ -386,7 +395,7 @@ withheld. See the export decision in [decisions.md](decisions.md).
   "exp": 1718611500,
   "generatedAt": 1718611200,
   "permissions": {
-    "OPEN_COHORT": { "global.unmarked": { "record": ["view"] } }
+    "OPEN_COHORT": { "global.anyone": { "record": ["view"] } }
   }
 }
 ```
@@ -406,9 +415,9 @@ still validates the `iss` claim. Only `sub` is null; no other standard claims ar
   "exp": 1718611500,
   "generatedAt": 1718611200,
   "permissions": {
-    "COHORT_A": { "global.unmarked": { "record": ["view", "update"] },
+    "COHORT_A": { "global.anyone": { "record": ["view", "update"] },
                   "global.indigenous": { "record": ["view"] } },
-    "COHORT_B": { "global.unmarked": { "record": ["view", "update"] } }
+    "COHORT_B": { "global.anyone": { "record": ["view", "update"] } }
   }
 }
 ```
@@ -777,12 +786,11 @@ In revocation-uncertain mode:
 **The open tier during an outage is the last anonymous payload, rendered by the Bridge.** The
 Bridge fetches the anonymous payload at startup and keeps it fresh, so it holds one whenever the
 Controller has answered at least once, and keeps honouring it past its own `exp` until the stream
-returns. It is never `unmarked` computed from an adapter's configuration: a resource whose unmarked
-records are open only to signed-in principals, or only by grant, would then be served to everyone.
-The known hazard of rendering `unmarked` by complement, a category unmapped by the adapter falling
-outside the set being subtracted, is present under normal operation too and is addressed by the
-Bridge comparing each resource's offered categories, carried in the payload, with the catalogue's
-mapping. The anonymous payload carries them for the open tier. A category added to a resource during
+returns. It is never rendered from an adapter's configuration alone: a resource whose base tier is
+registered or by grant would then be served to everyone. A record carrying a category unmapped by
+the adapter is served at whatever level it holds, without that category's restriction, as under
+normal operation. The Bridge compares each resource's offered categories, carried in the payload,
+with the catalogue's mapping. The anonymous payload carries them for the open tier. A category added to a resource during
 an outage is not learned until the stream returns, and the trade accepted below covers it, as it
 covers any narrowing an outage hides: data moves from closed to open far more often than the reverse.
 Mapping a category before any record carrying it is indexed keeps those records out of `unmarked`

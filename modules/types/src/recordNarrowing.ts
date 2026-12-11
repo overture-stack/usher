@@ -306,11 +306,17 @@ const or = (members: readonly SqonNode[]): SqonNode => ({
 const missingClauses = (conditions: readonly CategoryCondition[]): readonly SqonNode[] =>
 	sortedDistinct(conditions.flatMap(fieldNamesReadBy)).map((fieldName) => inClause(fieldName, [MISSING_MARKER]));
 
-/** A category's test: its condition, or a record lacking any field read by the condition. */
-const categoryTest = (conditions: readonly CategoryCondition[]): SqonNode[] => [
+/**
+ * The members of a category test's `or`: each condition, then a missing clause for each field read
+ * by any of them.
+ */
+const categoryTestMembers = (conditions: readonly CategoryCondition[]): SqonNode[] => [
 	...conditions,
 	...missingClauses(conditions),
 ];
+
+/** The `or` testing one normalized condition, as narrowing renders it inside each exclusion. */
+const categoryTestOf = (condition: CategoryCondition): SqonNode => or(categoryTestMembers([condition]));
 
 const byNameThenResource = (left: Exclusion, right: Exclusion): number =>
 	compareCodeUnits(left.name, right.name) || compareCodeUnits(left.resource, right.resource);
@@ -353,7 +359,7 @@ const unmarkedClause = (
 						...defining.map(({ categories, resource }) =>
 							or([
 								not(onResourceField([resource])),
-								...categoryTest(categories.map(({ condition }) => condition)),
+								...categoryTestMembers(categories.map(({ condition }) => condition)),
 							]),
 						),
 					]),
@@ -363,7 +369,7 @@ const unmarkedClause = (
 	return not(
 		and([
 			onResourceField(lacking.map(({ resource }) => resource)),
-			not(or([...categoryTest(globals.map(({ condition }) => condition)), ...categorized])),
+			not(or([...categoryTestMembers(globals.map(({ condition }) => condition)), ...categorized])),
 		]),
 	);
 };
@@ -388,7 +394,7 @@ const rendered = ({
 		onResourceField(Array.from(heldNames)),
 		...(complement.length > 0 ? [not(onResourceField(complement))] : []),
 		...exclusionsOf(globals, entries).map(({ condition, lacking }) =>
-			not(and([onResourceField(lacking), or(categoryTest([condition]))])),
+			not(and([onResourceField(lacking), categoryTestOf(condition)])),
 		),
 		...(lackingUnmarked.length > 0 ? [unmarkedClause(lackingUnmarked, globals, onResourceField)] : []),
 	]);
@@ -466,4 +472,29 @@ export const canonicalRecordNarrowing = (description: RecordNarrowingDescription
 	}
 
 	throw new UsherContractError(brokenRule);
+};
+
+/**
+ * One category's test, exactly as narrowing renders it inside each exclusion: an `or` of the
+ * category's condition and a missing clause for each field the condition reads, so a record lacking
+ * such a field counts as in the category. The condition is normalized first, by
+ * {@link normalizedCondition}, so the result is the same whatever order its keys were written in,
+ * and it shares no object with `condition`. Given no resource field name, it cannot apply
+ * narrowing's rule that a condition never reads the resource field; the caller applies that rule.
+ *
+ * @throws {UsherContractError} carrying none of the condition's content:
+ *
+ *   - naming the read rule when the condition cannot be read as plain data;
+ *   - naming the first rule in `CONDITION_RULES` the condition breaks.
+ */
+export const categoryTest = (condition: CategoryCondition): SqonNode => {
+	const snapshot = snapshotOf(condition);
+	const problems = categoryConditionProblems(snapshot, 'condition');
+	const [firstProblem] = problems;
+
+	if (firstProblem) {
+		throw new UsherContractError(firstProblem.rule, problems);
+	}
+
+	return categoryTestOf(normalizedCondition(snapshot as CategoryCondition));
 };

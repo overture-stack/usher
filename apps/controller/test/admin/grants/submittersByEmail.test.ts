@@ -25,6 +25,7 @@ import {
 	directoryClientOf,
 	grantFor,
 	OPEN_STUDY,
+	type RowCounts,
 	rowCounts,
 	sharedAddressRealm,
 	SHOWN,
@@ -87,9 +88,20 @@ const assertNamesNoInternalIdentifier = async (
 	assert.deepEqual(internalDetailIn(response.text, identifiers), [], `${what} carries nothing internal`);
 };
 
-const assertNoAccount = (answered: readonly { address: string; answer: AdminResponse }[]): void => {
+// An address no single account holds is answered 202 and kept as an invitation, one for each address
+// here, each promising the one category of a submitter's grant, and no grant is written.
+const assertInvited = (
+	answered: readonly { address: string; answer: AdminResponse }[],
+	before: RowCounts,
+	after: RowCounts,
+): void => {
 	answered.forEach(({ address, answer }) => {
-		assertRefused(answer, PROBLEMS.holderNotFound, JSON.stringify(address));
+		assert.equal(answer.status, 202, JSON.stringify(address));
+	});
+	assert.deepEqual(after, {
+		...before,
+		invitationCategories: before.invitationCategories + answered.length,
+		invitations: before.invitations + answered.length,
 	});
 };
 
@@ -135,8 +147,7 @@ suite('adding and removing a submitter by email', () => {
 			const after = await rowCounts(session.harness);
 			const exact = await addSubmitter(session.caller(administrator), STUDY_A1, ADDRESSES.submitter);
 
-			assertNoAccount(nearMisses);
-			assert.deepEqual(after, before);
+			assertInvited(nearMisses, before, after);
 			assertSucceeded(exact, 'the exact address');
 			const submitters = await storedGrants(session.harness, {
 				resource: STUDY_A1,
@@ -176,8 +187,7 @@ suite('adding and removing a submitter by email', () => {
 			const after = await rowCounts(session.harness);
 			const literal = await addSubmitter(session.caller(administrator), STUDY_A1, ADDRESSES.submitter);
 
-			assertNoAccount(wildcards);
-			assert.deepEqual(after, before);
+			assertInvited(wildcards, before, after);
 			assertSucceeded(literal, 'the address itself');
 			assert.equal((await liveSubmitterGrants(session, submitter)).length, 1);
 		});
@@ -200,8 +210,7 @@ suite('adding and removing a submitter by email', () => {
 				accounts.map(({ address }) => address),
 			);
 
-			assertNoAccount(unheld);
-			assert.deepEqual(after, before);
+			assertInvited(unheld, before, after);
 			found.forEach(({ address, answer }) => {
 				assertSucceeded(answer, `adding ${address}`);
 			});
@@ -222,8 +231,7 @@ suite('adding and removing a submitter by email', () => {
 			const after = await rowCounts(session.harness);
 			const verified = await addSubmitter(session.caller(administrator), STUDY_A1, ADDRESSES.submitter);
 
-			assertNoAccount(unverified);
-			assert.deepEqual(after, before);
+			assertInvited(unverified, before, after);
 			assertSucceeded(verified, 'a verified address');
 		});
 	});
@@ -241,7 +249,7 @@ suite('adding and removing a submitter by email', () => {
 		});
 	});
 
-	test('answers an address no account holds with the no-account error', async () => {
+	test('answers an address no account holds 202, as it answers an address one holds, writing an invitation in place of a grant', async () => {
 		await withAddressHarness(realm, async (session) => {
 			const administrator = await signedInAdministrator(session);
 			const before = await rowCounts(session.harness);
@@ -250,8 +258,7 @@ suite('adding and removing a submitter by email', () => {
 			const after = await rowCounts(session.harness);
 			const held = await addSubmitter(session.caller(administrator), STUDY_A1, ADDRESSES.submitter);
 
-			assertNoAccount(unheld);
-			assert.deepEqual(after, before);
+			assertInvited(unheld, before, after);
 			assertSucceeded(held, 'an address an account holds');
 		});
 	});
@@ -268,7 +275,11 @@ suite('adding and removing a submitter by email', () => {
 
 			assertSucceeded(held, 'an address an account holds');
 			assert.deepEqual(comparableSuccess(unheld), comparableSuccess(held));
-			assert.deepEqual(after, before);
+			assert.deepEqual(after, {
+				...before,
+				invitationCategories: before.invitationCategories + 1,
+				invitations: before.invitations + 1,
+			});
 			assert.equal((await liveSubmitterGrants(session, submitter)).length, 1);
 		});
 	});
@@ -282,8 +293,7 @@ suite('adding and removing a submitter by email', () => {
 			const after = await rowCounts(session.harness);
 			const single = await addSubmitter(session.caller(administrator), STUDY_A1, ADDRESSES.submitter);
 
-			assertNoAccount(shared);
-			assert.deepEqual(after, before);
+			assertInvited(shared, before, after);
 			assertSucceeded(single, 'an address one account holds');
 		});
 	});

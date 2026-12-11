@@ -247,6 +247,11 @@ CHECKS = [
     # reports a clean corpus. A project adopting the pattern supplies its own
     # head nouns; the verb list, verbs that double as nouns, is English and
     # carries over. Singular heads count as well as plural ones.
+    # A free relative headed by "whatever" is a shape neither pattern covers, on
+    # purpose. "whatever its record carries" reads fine, as an indirect question
+    # does, and a pattern keyed on "whatever" and a determiner fires on it and on
+    # a defective one alike. The defect is a long subject between "whatever" and
+    # its verb, such as a participle phrase, which only a reread catches.
     # "no longer" and "no more" are adverbs, not a determiner and its noun:
     # without the exclusion every "grants that no longer hold" fires. The
     # determiner stays required: relaxing it floods the output with a
@@ -262,11 +267,11 @@ CHECKS = [
      # data already carries" is the same shape. "how many values the field
      # holds" is an indirect question as well.
      r"(?<!which )(?<!many )\b(records?|grants?|categor(y|ies)|resources?|datasets?|fields?|principals?"
-     r"|permissions?|roles?|columns?|capabilit(y|ies)|descriptions?|values?)"
+     r"|permissions?|roles?|columns?|capabilit(y|ies)|descriptions?|values?|accounts?|address(es)?|invitations?|rules?)"
      r" (that )?(no(?! longer| more)|a|an|the|its|their|every|each|this|one|any) ([a-z][a-z'-]* ){1,2}"
      r"((already|actually|still|also|never|no longer) )?"
      r"(hold|holds|reach|reaches|name|names|cover|covers|mark|marks|carry|carries|select|selects"
-     r"|grant|grants|confer|confers|list|lists|serve|serves|require|requires)\b",
+     r"|grant|grants|confer|confers|list|lists|serve|serves|require|requires|depend on|depends on)\b",
      "put the noun's own verb next to it: 'records marked by a category', 'grants held by the user'",
      ("terminology-usage", "doc-review-patterns", "prose-check: allow backwards-syntax")),
     # The same shape with a quantifier pronoun as the subject, which the check
@@ -275,11 +280,11 @@ CHECKS = [
     # stay unmatched on purpose, under the middle rule.
     ("backwards-syntax clause with a quantifier pronoun as its subject",
      r"\b(records?|grants?|categor(y|ies)|resources?|datasets?|fields?|principals?|permissions?"
-     r"|roles?|columns?|capabilit(y|ies)|descriptions?|values?)"
+     r"|roles?|columns?|capabilit(y|ies)|descriptions?|values?|accounts?|address(es)?|invitations?|rules?)"
      r" (that )?(nothing|nobody|no one|none|everyone|everybody|everything|anyone|anybody|anything"
      r"|someone|somebody|something) ((already|actually|still|also|never) )?"
      r"(hold|holds|reach|reaches|name|names|cover|covers|mark|marks|carry|carries|select|selects"
-     r"|grant|grants|confer|confers|list|lists|serve|serves|require|requires)\b",
+     r"|grant|grants|confer|confers|list|lists|serve|serves|require|requires|depend on|depends on)\b",
      "put the noun's own verb next to it: 'records not marked by any category'",
      ("terminology-usage", "doc-review-patterns", "prose-check: allow backwards-syntax")),
     # "Option 1 of 4.1" matches and is the known false positive.

@@ -8,6 +8,18 @@ Open design questions are tracked in `.dev/design/` and the OWASP gap analysis i
 
 ---
 
+The Management API's outcome helpers are kept twice: `RefusedWithin`, `refuseWithin`, `refused`,
+`answered`, `changeOutcome`, `actorOf` and `steppedUpWithin` in both
+`apps/controller/src/grants/operationOutcome.ts` and `apps/controller/src/resources/operationOutcomes.ts`,
+and `STORED_ID_FORM` in `grants/operationOutcome.ts` and
+`apps/controller/src/resources/wideningRequestOperations.ts`. Each
+module's `changeOutcome` catches only its own `RefusedWithin` by `instanceof`, so a helper imported
+from the other module answers its refusal as a 500. The two `RefusedWithin` constructors already take
+their arguments differently.
+fix: one copy of the family in `apps/controller/src/managementApi/`, beside `judgeStepUp` and
+`OperationOutcome`, imported by every operation module.
+standalone: yes
+
 With a custom `extract`, a host reading credentials from cookies or service headers still answers
 with Bearer challenges: the 400 says `Bearer error="invalid_request"`, and its fixed text asks for a
 Bearer token in the Authorization header.
@@ -86,7 +98,12 @@ six CPUs for Docker and two on CI's pod, and the harness runs each Controller in
 process, so a starved event loop fires the Controller's own timers late, its exchange deadline among
 them. The exchange's deadline does bound its wait for a pooled connection, since
 `withinStoreTimeout` arms it before asking the pool, so admission's 42 s is that starvation, not an
-unbounded wait. It must pass deterministically.
+unbounded wait. Since every instance in the storeTimeout file was bounded to start within four times
+the compressed store timeout, its "answers 503 while the store is paused and 200 once it answers
+again, liveness 200 throughout, with no body, writing one line as it becomes unready and one as it
+is ready again" failed once in a full run, its harness's start refused for not answering within the
+store timeout, and passed alone, all 10 of its file's cases passing, and on a clean rerun, so that
+bound does not cover every start in the file. It must pass deterministically.
 fix: every instance in the storeTimeout file now starts within four times the compressed store
 timeout, since an instance's whole start runs within its store timeout; bound the database suites'
 file concurrency in the chain to what the machine carries, give every other harness start a store
@@ -182,4 +199,30 @@ in the instance's configuration. A client cannot tell the two apart by code.
 fix: each operation declares its problem codes next to its handler, its tests check the declaration,
 and the contract lists each operation's codes from it; the missing submitter category gets a code
 of its own.
+standalone: yes
+
+A holder's acceptance and a grant on the same terms, arriving together at the instant the first grant
+lapses, can fail the new grant with a store error, not 409 `grantLapsed` or `alreadyHolds`. The
+acceptance, judged just before the lapse, commits its decision while `endReplaceableGrant`
+(`apps/controller/src/grants/sqlGrantStore.ts`) waits on the grant's row. The waiting `UPDATE`
+rechecks the row but reads `grant_decisions` from its earlier snapshot, so it ends the now-answered
+grant, and the `keep_answered_grant_until_expiry` trigger refuses that with a check violation.
+Nothing is written, so it fails closed.
+fix: have `endReplaceableGrant` lock the live grant on its terms in a statement of its own before the
+`UPDATE`, so the `UPDATE` reads the acceptance it waited on, ends nothing, and the creation answers
+409 `alreadyHolds`.
+standalone: yes
+
+No stored externalId may exceed the instance's `externalIdMaximumLength`, but a lowering of that
+setting and a write of a resource can each pass the other's check. A registration reads the maximum
+when its body is checked, and the EGO import once per run, each before the transaction inserting its
+resources, while a change of the setting checks the longest externalId stored inside its own
+transaction. A write that read the old maximum and commits after the change's check stores an
+externalId longer than the new maximum, and the change, which did not see that row, commits. Every
+other Controller instance also keeps the old maximum until it next rereads the settings, within
+`noticeRereadMilliseconds`, so the window spans instances.
+fix: a registration and an import run read the maximum inside the transaction inserting their
+resources, from the settings row `FOR SHARE`, which waits on a change holding that row `FOR UPDATE`,
+and judge each externalId against it there. A change then either sees the rows of a write that
+committed first, or the write waits for it and reads the new maximum.
 standalone: yes

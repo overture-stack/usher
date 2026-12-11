@@ -112,7 +112,10 @@ const BY_ANA = {
 
 const WORLD: World = {
 	accounts: {
-		'subject-dee': { account: { email: 'dee@example.org', familyName: null, givenName: null }, kind: 'held' },
+		'subject-dee': {
+			account: { email: 'dee@example.org', emailVerified: true, familyName: null, givenName: null },
+			kind: 'held',
+		},
 	},
 	administrators: {},
 	directory: 'answering',

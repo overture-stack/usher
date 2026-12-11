@@ -1,5 +1,6 @@
 import pg from 'pg';
 
+import { PENDING_GRANT_LAPSE_DAYS, pendingGrantLapseCutoff } from './grantLapse.js';
 import { standingColumns } from './standingColumns.js';
 import type { ResourceStanding, StandingLock, StandingQuestion, StatementRunner } from './types.js';
 
@@ -38,13 +39,14 @@ export const readResourceStanding = async (
             resource.retired_at IS NOT NULL AS retired,
             resource.suppressed,
             ${standingColumns(schema, {
+				cutoff: '$5::timestamptz',
 				issuer: '$2::text',
 				now: '$3::timestamptz',
 				subject: '$4::text',
 			})}
        FROM ${resources} resource
       WHERE resource.external_id = $1`,
-		[externalId, issuer, now, subject],
+		[externalId, issuer, now, subject, pendingGrantLapseCutoff(now, PENDING_GRANT_LAPSE_DAYS)],
 	);
 	return rows[0];
 };

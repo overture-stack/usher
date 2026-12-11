@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
-import { grantStateOf, grantView } from './grantView.js';
+import { PENDING_GRANT_LAPSE_DAYS } from '../resourceStanding/index.js';
+import { type GrantState, grantStateOf, grantView } from './grantView.js';
 import type { ViewedGrant } from './types.js';
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
+
+const DAY_MS = 86_400_000;
 
 const at = (offsetMilliseconds: number): Date => new Date(NOW + offsetMilliseconds);
 
@@ -171,6 +174,91 @@ suite("a grant's state", () => {
 				grantStateOf({ ...PENDING, decision: { ...ACCEPTED, decision: 'declined' } }, NOW),
 			],
 			['pending', 'accepted', 'declined'],
+		);
+	});
+});
+
+suite("a grant's state once it lapses", () => {
+	const LAPSE_MS = PENDING_GRANT_LAPSE_DAYS * DAY_MS;
+	const givenAt = (age: number): Date => new Date(NOW - age);
+
+	test('is pending a millisecond before the lapse, and lapsed at it and after, while its holder has not answered', () => {
+		assert.deepEqual(
+			[LAPSE_MS - 1, LAPSE_MS, LAPSE_MS + 1].map((age) =>
+				grantStateOf({ ...PENDING, grantedAt: givenAt(age) }, NOW),
+			),
+			['pending', 'lapsed', 'lapsed'],
+		);
+	});
+
+	test('is never lapsed once its holder answered, at any age: accepted stays accepted, declined stays declined', () => {
+		const age = 400 * DAY_MS;
+
+		assert.deepEqual(
+			[
+				grantStateOf({ ...PENDING, decision: ACCEPTED, grantedAt: givenAt(age) }, NOW),
+				grantStateOf(
+					{ ...PENDING, decision: { ...ACCEPTED, decision: 'declined' }, grantedAt: givenAt(age) },
+					NOW,
+				),
+			],
+			['accepted', 'declined'],
+		);
+	});
+
+	// Each combination of revoked, expired, answered and past the lapse, against the state the precedence gives it:
+	// revoked, then expired, then the holder's answer, then lapsed, then pending.
+	const answers = [
+		{ decision: null, name: 'unanswered' },
+		{ decision: ACCEPTED, name: 'accepted' },
+		{ decision: { ...ACCEPTED, decision: 'declined' as const }, name: 'declined' },
+	] as const;
+	const precedence = (combination: {
+		answer: (typeof answers)[number];
+		expired: boolean;
+		pastLapse: boolean;
+		revoked: boolean;
+	}): GrantState => {
+		if (combination.revoked) {
+			return 'revoked';
+		}
+		if (combination.expired) {
+			return 'expired';
+		}
+		if (combination.answer.decision !== null) {
+			return combination.answer.decision.decision;
+		}
+		return combination.pastLapse ? 'lapsed' : 'pending';
+	};
+	const booleans = [false, true] as const;
+	const combinations = booleans.flatMap((revoked) =>
+		booleans.flatMap((expired) =>
+			booleans.flatMap((pastLapse) => answers.map((answer) => ({ answer, expired, pastLapse, revoked }))),
+		),
+	);
+
+	for (const combination of combinations) {
+		const { answer, expired, pastLapse, revoked } = combination;
+		test(`is ${precedence(combination)} for a grant ${revoked ? 'revoked' : 'not revoked'}, ${expired ? 'expired' : 'unexpired'}, ${answer.name}, ${pastLapse ? 'past' : 'within'} its lapse`, () => {
+			const state = grantStateOf(
+				{
+					...PENDING,
+					decision: answer.decision,
+					expiresAt: expired ? at(-1000) : null,
+					grantedAt: givenAt(pastLapse ? LAPSE_MS + DAY_MS : DAY_MS),
+					revokedAt: revoked ? at(-500) : null,
+				},
+				NOW,
+			);
+
+			assert.equal(state, precedence(combination));
+		});
+	}
+
+	test('is expired, not lapsed, for an unanswered grant a grant on its terms replaced past its lapse', () => {
+		assert.equal(
+			grantStateOf({ ...PENDING, endedAt: at(-1000), grantedAt: givenAt(LAPSE_MS + DAY_MS) }, NOW),
+			'expired',
 		);
 	});
 });

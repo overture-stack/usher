@@ -11,6 +11,7 @@ const SETTING_NAMES = Object.keys(SETTING_DEFINITIONS) as readonly SettingName[]
 const DEFAULT_VALUES: Readonly<Record<string, unknown>> = {
 	backChannelLogout: true,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },
@@ -28,7 +29,7 @@ const DEFAULT_VALUES: Readonly<Record<string, unknown>> = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 };
 
@@ -44,6 +45,7 @@ const rowsWith = (
 const settingsOfDefaults = (): Settings => ({
 	backChannelLogout: true,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },
@@ -61,7 +63,7 @@ const settingsOfDefaults = (): Settings => ({
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 });
 

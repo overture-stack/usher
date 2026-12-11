@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { ControllerConfiguration } from './controller.js';
-import { mergedHeaders, PEOPLE, type Person } from './exchange.js';
+import { mergedHeaders, PEOPLE, PER_ANSWER_HEADERS, type Person } from './exchange.js';
 import type { Harness } from './harness.js';
 import type { IdentityProvider, MintOptions } from '../peripherals/identityProvider.js';
 import { startRecordingServer } from '../peripherals/recordingServer.js';
@@ -46,6 +46,8 @@ export interface ProblemDetails {
 
 	code: string;
 	detail?: string;
+	/** On a registration refused `alreadyExists`, the externalId as stored of the resource holding the one sent. */
+	existingExternalId?: string;
 	instance?: string;
 	status?: number;
 	title?: string;
@@ -111,32 +113,39 @@ export interface ResourceRegistration {
 	/** The applications serving it from registration on, by id. */
 	applications?: readonly string[];
 
+	/** Whether its curators reach its staged records: off when left out. */
+	curatorsReachStagedRecords?: boolean;
+
 	description?: string;
 	displayName: string;
 	externalId: string;
 
-	/** Values of the instance's resource fields, by field name. */
-	fields?: Readonly<Record<string, string>>;
+	/** Values of the instance's resource details, by detail name. */
+	details?: Readonly<Record<string, string>>;
 
 	/** Its first owners, written as owner grants in the registration's transaction. */
 	owners?: readonly Holder[];
 }
 
 /**
- * The longest a resource's externalId may be, in characters after NFC (`docs/deployment.md`
- * § Registering resources): a registration with a longer one is refused, and the EGO import reports
- * a study whose id is longer as `tooLong`.
+ * The platform's maximum length of a resource's externalId, in characters after NFC
+ * (`docs/deployment.md` § Registering resources): the default of an instance's
+ * `externalIdMaximumLength`, and the most that setting may be.
  */
 export const EXTERNAL_ID_MAXIMUM_LENGTH = 128;
 
 /** What updating a resource sends, as a JSON Merge Patch: an absent member is left as it is, and `null` clears. */
 export interface ResourceUpdate {
 	accessLevel?: AccessLevel;
+
+	/** Whether its curators reach its staged records: turning it off is a narrowing, turning it on is refused. */
+	curatorsReachStagedRecords?: boolean;
+
 	description?: string | null;
 	displayName?: string;
 
-	/** Field values set, or cleared with `null`, by field name. */
-	fields?: Readonly<Record<string, string | null>>;
+	/** Detail values set, or cleared with `null`, by detail name. */
+	details?: Readonly<Record<string, string | null>>;
 }
 
 /** What registering a global category sends. */
@@ -152,8 +161,8 @@ export interface CategoryUpdate {
 	description?: string | null;
 }
 
-/** What defining a resource field sends. */
-export interface ResourceFieldDefinition {
+/** What defining a resource detail sends. */
+export interface ResourceDetailDefinition {
 	description?: string;
 	name: string;
 }
@@ -281,13 +290,20 @@ const PATHS = {
 		`admin/grant-requests/${segment(grantRequestId)}/decisions`,
 	grantRequests: 'admin/grant-requests',
 	grants: 'admin/grants',
+	invitation: (invitationId: string): string => `admin/invitations/${segment(invitationId)}`,
+	invitationClaims: (invitationId: string): string => `admin/invitations/${segment(invitationId)}/claims`,
 	liveness: 'health/live',
+	wideningRequest: (wideningRequestId: string): string => `admin/widening-requests/${segment(wideningRequestId)}`,
+	wideningRequestDecisions: (wideningRequestId: string): string =>
+		`admin/widening-requests/${segment(wideningRequestId)}/decisions`,
+	wideningRequests: 'admin/widening-requests',
 	nomination: (nominationId: string): string => `admin/nominations/${segment(nominationId)}`,
 	nominationDecisions: (nominationId: string): string => `admin/nominations/${segment(nominationId)}/decisions`,
 	nominations: 'admin/nominations',
 	identityRevocationLifts: 'admin/people/revocations/lifts',
 	identityRevocations: 'admin/people/revocations',
 	ownGrants: 'admin/me/grants',
+	ownInvitations: 'admin/me/invitations',
 	ownNominations: 'admin/me/nominations',
 	personGrants: 'admin/people/grants',
 	readiness: 'health/ready',
@@ -295,7 +311,8 @@ const PATHS = {
 	resourceAction: (externalId: string, action: string): string => `admin/resources/${segment(externalId)}/${action}`,
 	resourceApplication: (externalId: string, application: string): string =>
 		`admin/resources/${segment(externalId)}/applications/${segment(application)}`,
-	resourceFields: 'admin/resource-fields',
+	resourceDetails: 'admin/resource-details',
+	resourceValueRules: 'admin/resource-value-rules',
 	resources: 'admin/resources',
 	settings: 'admin/settings',
 	grantRules: 'admin/settings/grant-rules',
@@ -338,17 +355,22 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/me/grants', ['GET']),
 	...routes('/admin/me/nominations', ['GET']),
 	...routes('/admin/imports/ego', ['POST']),
+	...routes('/admin/invitations/{invitationId}', ['DELETE']),
+	...routes('/admin/invitations/{invitationId}/claims', ['POST']),
+	...routes('/admin/me/invitations', ['GET']),
 	...routes('/admin/nominations', ['GET', 'POST']),
 	...routes('/admin/nominations/{nominationId}', ['DELETE']),
 	...routes('/admin/nominations/{nominationId}/decisions', ['POST']),
 	...routes('/admin/people/grants', ['POST']),
 	...routes('/admin/people/revocations', ['POST']),
 	...routes('/admin/people/revocations/lifts', ['POST']),
-	...routes('/admin/resource-fields', ['GET', 'POST']),
+	...routes('/admin/resource-details', ['GET', 'POST']),
+	...routes('/admin/resource-value-rules', ['GET']),
 	...routes('/admin/resources', ['GET', 'POST']),
 	...routes('/admin/resources/{externalId}', ['DELETE', 'GET', 'PATCH']),
 	...routes('/admin/resources/{externalId}/applications/{applicationId}', ['DELETE', 'PUT']),
 	...routes('/admin/resources/{externalId}/grants', ['GET']),
+	...routes('/admin/resources/{externalId}/invitations', ['GET']),
 	...routes('/admin/resources/{externalId}/restoration', ['POST']),
 	...routes('/admin/resources/{externalId}/retirement', ['POST']),
 	...routes('/admin/resources/{externalId}/revocations', ['POST']),
@@ -358,6 +380,9 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/roles/{roleName}/capabilities', ['PUT']),
 	...routes('/admin/settings', ['GET', 'PATCH']),
 	...routes('/admin/settings/grant-rules', ['GET', 'PUT']),
+	...routes('/admin/widening-requests', ['GET']),
+	...routes('/admin/widening-requests/{wideningRequestId}', ['DELETE']),
+	...routes('/admin/widening-requests/{wideningRequestId}/decisions', ['POST']),
 ]);
 
 const isParameter = (segment: string): boolean => segment.startsWith('{') && segment.endsWith('}');
@@ -634,7 +659,7 @@ export const readResource = (
 ): Promise<AdminResponse> => send(caller, { method: 'GET', path: PATHS.resource(externalId) }, overrides);
 
 /**
- * Updates a resource's details, access level and field values: `PATCH /admin/resources/{externalId}`
+ * Updates a resource's details, access level and detail values: `PATCH /admin/resources/{externalId}`
  * as a JSON Merge Patch.
  *
  * @param caller the Controller and the caller's token.
@@ -844,29 +869,38 @@ export const listCategories = (caller: AdminCaller, overrides?: AdminOverrides):
 	send(caller, { method: 'GET', path: PATHS.categories }, overrides);
 
 /**
- * Defines a resource field, instance-wide (the contract's `defineResourceField`):
- * `POST /admin/resource-fields`. A resource's values are set and cleared through
- * {@link updateResource}.
+ * Defines a resource detail, instance-wide (the contract's `defineResourceDetail`):
+ * `POST /admin/resource-details`. A resource's values are given at registration, and set and
+ * cleared through {@link updateResource}.
  *
  * @param caller the Controller and the caller's token.
- * @param definition the field.
+ * @param definition the detail.
  * @param overrides departures from the request.
  */
-export const defineResourceField = (
+export const defineResourceDetail = (
 	caller: AdminCaller,
-	definition: ResourceFieldDefinition,
+	definition: ResourceDetailDefinition,
 	overrides?: AdminOverrides,
 ): Promise<AdminResponse> =>
-	send(caller, { json: { ...definition }, method: 'POST', path: PATHS.resourceFields }, overrides);
+	send(caller, { json: { ...definition }, method: 'POST', path: PATHS.resourceDetails }, overrides);
 
 /**
- * Lists the resource fields: `GET /admin/resource-fields`.
+ * Lists the resource details: `GET /admin/resource-details`.
  *
  * @param caller the Controller and the caller's token.
  * @param overrides departures from the request.
  */
-export const listResourceFields = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
-	send(caller, { method: 'GET', path: PATHS.resourceFields }, overrides);
+export const listResourceDetails = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.resourceDetails }, overrides);
+
+/**
+ * Reads the rules a resource's externalId, display name and description keep: `GET /admin/resource-value-rules`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request.
+ */
+export const readResourceValueRules = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.resourceValueRules }, overrides);
 
 /**
  * Creates a grant, its holder by subject or by address (the contract's `createGrant`):
@@ -982,6 +1016,54 @@ export const listGrantRequests = (caller: AdminCaller, overrides?: AdminOverride
 	send(caller, { method: 'GET', path: PATHS.grantRequests }, overrides);
 
 /**
+ * Lists the widening requests the caller may confirm or decline, and the caller's own in any state:
+ * `GET /admin/widening-requests`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request, its paging parameters included.
+ */
+export const listWideningRequests = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.wideningRequests }, overrides);
+
+/**
+ * Confirms or declines a widening request: `POST /admin/widening-requests/{wideningRequestId}/decisions`,
+ * its body `{ decision }`.
+ *
+ * @param caller the Controller and the decider's token.
+ * @param requestId the request's id.
+ * @param decision `confirm` or `decline`.
+ * @param overrides departures from the request.
+ */
+export const decideWideningRequest = (
+	caller: AdminCaller,
+	requestId: string,
+	decision: 'confirm' | 'decline',
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> =>
+	send(
+		caller,
+		{
+			json: { decision },
+			method: 'POST',
+			path: PATHS.wideningRequestDecisions(requestId),
+		},
+		overrides,
+	);
+
+/**
+ * Withdraws a widening request, by the person who asked for it: `DELETE /admin/widening-requests/{wideningRequestId}`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param requestId the request's id.
+ * @param overrides departures from the request.
+ */
+export const withdrawWideningRequest = (
+	caller: AdminCaller,
+	requestId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'DELETE', path: PATHS.wideningRequest(requestId) }, overrides);
+
+/**
  * Revokes a grant: `DELETE /admin/grants/{grantId}`, carrying a body only when a reason is given.
  *
  * @param caller the Controller and the caller's token.
@@ -1094,6 +1176,59 @@ export const listResourceGrants = (
 	overrides?: AdminOverrides,
 ): Promise<AdminResponse> =>
 	send(caller, { method: 'GET', path: PATHS.resourceAction(externalId, 'grants') }, overrides);
+
+/**
+ * Lists the pending invitations to a resource (the contract's `listResourceInvitations`):
+ * `GET /admin/resources/{externalId}/invitations`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param externalId the resource.
+ * @param overrides departures from the request, its paging parameters included.
+ */
+export const listResourceInvitations = (
+	caller: AdminCaller,
+	externalId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.resourceAction(externalId, 'invitations') }, overrides);
+
+/**
+ * Lists the pending invitations to the caller's own address (the contract's `listOwnInvitations`):
+ * `GET /admin/me/invitations`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request, its paging parameters included.
+ */
+export const listOwnInvitations = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.ownInvitations }, overrides);
+
+/**
+ * Claims an invitation as an account holding its address, verified (the contract's
+ * `claimInvitation`): `POST /admin/invitations/{invitationId}/claims`, which sends no body.
+ *
+ * @param caller the Controller and the claimant's token.
+ * @param invitationId the invitation's id.
+ * @param overrides departures from the request.
+ */
+export const claimInvitation = (
+	caller: AdminCaller,
+	invitationId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'POST', path: PATHS.invitationClaims(invitationId) }, overrides);
+
+/**
+ * Withdraws an invitation (the contract's `withdrawInvitation`): `DELETE
+ * /admin/invitations/{invitationId}`, which sends no body.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param invitationId the invitation's id.
+ * @param overrides departures from the request.
+ */
+export const withdrawInvitation = (
+	caller: AdminCaller,
+	invitationId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'DELETE', path: PATHS.invitation(invitationId) }, overrides);
 
 /**
  * Lists a person's grants by exact address, the address in the body (the contract's
@@ -1610,7 +1745,7 @@ const problem = <Code extends string, Status extends number>(
  * Every problem code a refusal of the Policy Management API carries, with the status it comes with:
  * the contract's mapping (`info.description` and `ProblemDetails`) as the rulings amend it. Every
  * refusal is RFC 9457 problem details carrying a `code` and no internal detail, and never repeats a
- * value the caller sent.
+ * value the caller sent, apart from `existingExternalId`, which names what the store holds.
  *
  * - 400, no code ruled: a body or query unreadable by its shape (not JSON, not an object, a
  *   required member missing, a member of the wrong type, or a member the operation does not take,
@@ -1631,7 +1766,9 @@ const problem = <Code extends string, Status extends number>(
  *   a caller who may see the resource and holds no authority for the operation on it.
  * - 404: `resourceNotFound`, a resource the caller may not see or that does not exist;
  *   `holderNotFound`, no account, only once the caller's authority on the resource is established;
- *   `grantNotFound`, any grant id the caller may not act on; `applicationNotFound`, an unregistered
+ *   `grantNotFound`, any grant id the caller may not act on; `invitationNotFound`, any invitation id the
+ *   caller may not claim or withdraw, one answer for an id that is malformed, unknown, to another
+ *   address, lapsed, withdrawn, claimed already or on a retired resource; `applicationNotFound`, an unregistered
  *   application in a path, its id unknown or malformed, after the 403 for a non-administrator;
  *   `applicationKeyNotFound`, a key id in a revocation's path that is unknown, malformed or names
  *   another application's key, one answer for all three; `nomineeNotFound`, a nominee who is
@@ -1640,6 +1777,7 @@ const problem = <Code extends string, Status extends number>(
  *   caller, one answer for all three; `unknownDecision`, a nominee's decision other than `accept` or
  *   `decline`.
  * - 409: `alreadyExists`; `alreadyHolds`; `doesNotHold`, a key revoked already among them;
+ *   `grantLapsed`, answering or changing a grant its holder never answered within its lapse;
  *   `grantsOrInvitationsRemain`, retiring while a non-owner live grant or a pending invitation
  *   remains, its text saying to revoke them first; `resourceNeedsAnOwner`, revoking or declining a
  *   resource's last owner grant; `importInProgress`, a run of the EGO import while another holds
@@ -1662,8 +1800,14 @@ const problem = <Code extends string, Status extends number>(
  *   revocation's reason outside the identity revocation reasons; `invalidResourceRevocationReason`,
  *   a reason for revoking a resource's access outside the resource revocation reasons;
  *   `invalidSignOutReason`, a sign-out of everyone's reason outside the sign-out reasons;
- *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`. Other 422s carry
- *   no code the rulings name.
+ *   `notConfirmed`, a sign-out of everyone whose `confirm` is other than `true`;
+ *   `memberNotSettable`, a resource update naming a member it does not take, `externalId` among
+ *   them; `displayNameBlank`, `displayNameTooLong`, `descriptionTooLong` and `unknownAccessLevel`,
+ *   a registration's or an update's details breaking a rule; `unknownResourceDetail`, a detail value
+ *   for a detail the instance does not define, in a registration or an update;
+ *   `resourceDetailNameCharacters` and `resourceDetailNameLength`, a resource detail's name breaking
+ *   its form, which is the contract's `ResourceDetailDefinition`. Other 422s carry no code the
+ *   rulings name.
  * - 503: `directoryNotConfigured`, an address operation on an instance with no directory, with no
  *   `Retry-After`; `directoryUnavailable`, an address operation the directory cannot answer;
  *   `storeUnavailable`, an operation that would write on a Controller whose
@@ -1683,9 +1827,13 @@ export const PROBLEMS = Object.freeze({
 	applicationKeyNotFound: problem('applicationKeyNotFound', 404),
 	applicationNotFound: problem('applicationNotFound', 404),
 	bodyTooLarge: problem('bodyTooLarge', 413),
+	descriptionTooLong: problem('descriptionTooLong', 422),
 	directoryNotConfigured: problem('directoryNotConfigured', 503),
 	directoryUnavailable: problem('directoryUnavailable', 503),
+	displayNameBlank: problem('displayNameBlank', 422),
+	displayNameTooLong: problem('displayNameTooLong', 422),
 	doesNotHold: problem('doesNotHold', 409),
+	grantLapsed: problem('grantLapsed', 409),
 	grantNotFound: problem('grantNotFound', 404),
 	grantReplaced: problem('grantReplaced', 409),
 	grantsOrInvitationsRemain: problem('grantsOrInvitationsRemain', 409),
@@ -1695,9 +1843,11 @@ export const PROBLEMS = Object.freeze({
 	invalidResourceRevocationReason: problem('invalidResourceRevocationReason', 422),
 	invalidRevocationReason: problem('invalidRevocationReason', 422),
 	invalidSignOutReason: problem('invalidSignOutReason', 422),
+	invitationNotFound: problem('invitationNotFound', 404),
 	noAdministratorYet: problem('noAdministratorYet', 403),
 	noAuthorityOnResource: problem('noAuthorityOnResource', 403),
 	lastAdministrator: problem('lastAdministrator', 409),
+	memberNotSettable: problem('memberNotSettable', 422),
 	nominationAlreadyDecided: problem('nominationAlreadyDecided', 409),
 	nominationNotFound: problem('nominationNotFound', 404),
 	nominationReplaced: problem('nominationReplaced', 409),
@@ -1717,6 +1867,8 @@ export const PROBLEMS = Object.freeze({
 	requestDecided: problem('requestDecided', 409),
 	requestLapsed: problem('requestLapsed', 409),
 	requestNotFound: problem('requestNotFound', 404),
+	resourceDetailNameCharacters: problem('resourceDetailNameCharacters', 422),
+	resourceDetailNameLength: problem('resourceDetailNameLength', 422),
 	resourceNeedsAnOwner: problem('resourceNeedsAnOwner', 409),
 	resourceNotFound: problem('resourceNotFound', 404),
 	selfGrantExpiryRequired: problem('selfGrantExpiryRequired', 422),
@@ -1724,9 +1876,22 @@ export const PROBLEMS = Object.freeze({
 	selfWideningNotPermitted: problem('selfWideningNotPermitted', 403),
 	serviceAccountNotPermitted: problem('serviceAccountNotPermitted', 403),
 	storeUnavailable: problem('storeUnavailable', 503),
+	unknownAccessLevel: problem('unknownAccessLevel', 422),
 	unknownApplication: problem('unknownApplication', 422),
 	unknownDecision: problem('unknownDecision', 422),
+	unknownResourceDetail: problem('unknownResourceDetail', 422),
 	unsupportedMediaType: problem('unsupportedMediaType', 415),
+	ownWideningRequest: problem('ownWideningRequest', 403),
+	stepUpRequired: problem('stepUpRequired', 401),
+	wideningAskerLostStanding: problem('wideningAskerLostStanding', 409),
+	wideningDecided: problem('wideningDecided', 409),
+	wideningLapsed: problem('wideningLapsed', 409),
+	wideningNotAlone: problem('wideningNotAlone', 422),
+	wideningOfRetiredResource: problem('wideningOfRetiredResource', 409),
+	wideningPending: problem('wideningPending', 409),
+	wideningRequestNotFound: problem('wideningRequestNotFound', 404),
+	wideningSuperseded: problem('wideningSuperseded', 409),
+	wideningWithdrawn: problem('wideningWithdrawn', 409),
 });
 
 type Problems = typeof PROBLEMS;
@@ -1890,6 +2055,7 @@ export const GRANT_STATES = Object.freeze({
 	accepted: 'accepted',
 	declined: 'declined',
 	expired: 'expired',
+	lapsed: 'lapsed',
 	pending: 'pending',
 	revoked: 'revoked',
 } as const);
@@ -1968,7 +2134,7 @@ export interface GrantView {
 /**
  * A resource as a registration's answer, a read's and a listing's entry show it, each member as the
  * answer holds it: the registration's members (`externalId`, `displayName`, `description`,
- * `accessLevel`, `applications` by id, `fields` as values by field name), `categories` (the
+ * `accessLevel`, `applications` by id, `curatorsReachStagedRecords`, `details` as values by detail name), `categories` (the
  * resource's own, scoped), `registeredAt` and `updatedAt` (instants), `registeredBy`
  * (`{ subject }`), `suppressed`, `retired` (`true` for a retired resource, listed only to an
  * administrator asking, the contract's `listResources`), `grants` (its grants, holders included)
@@ -1985,6 +2151,8 @@ export interface ResourceView {
 	/** Sorted, when the member is a list. */
 	categories: unknown;
 
+	curatorsReachStagedRecords: unknown;
+
 	/** `null` whether the member is `null` or absent, as a cleared description reads either way. */
 	description: unknown;
 
@@ -1992,7 +2160,7 @@ export interface ResourceView {
 	externalId: unknown;
 
 	/** `{}` when the member is no object; a cleared value is absent. */
-	fields: Readonly<Record<string, unknown>>;
+	details: Readonly<Record<string, unknown>>;
 
 	grants: readonly GrantView[] | undefined;
 	grantSummary: unknown;
@@ -2002,6 +2170,14 @@ export interface ResourceView {
 	registrantSubject: unknown;
 
 	retired: unknown;
+
+	/**
+	 * The reports of the applications that cannot serve the resource, as the member holds them: to
+	 * administrators and owners alone (the contract's `Resource.servingReports`), so absent from anyone
+	 * else's read.
+	 */
+	servingReports: unknown;
+
 	suppressed: unknown;
 	updatedAt: unknown;
 }
@@ -2059,20 +2235,22 @@ export const grantView = (value: unknown): GrantView => ({
  * @param value the entry.
  */
 export const resourceView = (value: unknown): ResourceView => {
-	const fields = member(value, 'fields');
+	const details = member(value, 'details');
 	return {
 		accessLevel: member(value, 'accessLevel'),
 		applications: sortedIfList(member(value, 'applications')),
 		categories: sortedIfList(member(value, 'categories')),
+		curatorsReachStagedRecords: member(value, 'curatorsReachStagedRecords'),
 		description: member(value, 'description') ?? null,
 		displayName: member(value, 'displayName'),
 		externalId: member(value, 'externalId'),
-		fields: isRecord(fields) ? fields : {},
+		details: isRecord(details) ? details : {},
 		grants: recordsIn(member(value, 'grants'))?.map(grantView),
 		grantSummary: member(value, 'grantSummary'),
 		registeredAt: member(value, 'registeredAt'),
 		registrantSubject: member(member(value, 'registeredBy'), 'subject'),
 		retired: member(value, 'retired'),
+		servingReports: member(value, 'servingReports'),
 		suppressed: member(value, 'suppressed'),
 		updatedAt: member(value, 'updatedAt'),
 	};
@@ -2480,19 +2658,19 @@ const namedEntries = (response: AdminResponse, list: string): readonly { descrip
  */
 export const categoriesOf = (response: AdminResponse): readonly CategoryView[] => namedEntries(response, 'categories');
 
-/** A resource field as the field listing shows it: its name and its description. */
-export interface ResourceFieldView {
+/** A resource detail as the detail listing shows it: its name and its description. */
+export interface ResourceDetailView {
 	description: unknown;
 	name: unknown;
 }
 
 /**
- * The resource fields a field listing answers, `{ fields: [{ name, description }] }`, sorted by name.
+ * The resource details a detail listing answers, `{ details: [{ name, description }] }`, sorted by name.
  *
  * @param response the listing's answer.
  */
-export const resourceFieldsOf = (response: AdminResponse): readonly ResourceFieldView[] =>
-	namedEntries(response, 'fields');
+export const resourceDetailsOf = (response: AdminResponse): readonly ResourceDetailView[] =>
+	namedEntries(response, 'details');
 
 /** One page of `GET /admin/audit`. */
 export interface AuditPage {
@@ -2536,7 +2714,8 @@ export interface ComparableRefusal {
 /**
  * A refusal as two are compared for being identical (ruled): the same status, media type,
  * `WWW-Authenticate` and body, only RFC 9457's `instance` left out, since it names one occurrence. No
- * value is masked: a refusal never repeats a value the caller sent, so one that does differs.
+ * value is masked: a refusal never repeats a value the caller sent, apart from
+ * `existingExternalId`, which names what the store holds, so one that does differs.
  *
  * @param response the answer.
  */
@@ -2551,6 +2730,39 @@ export const comparableRefusal = (response: AdminResponse): ComparableRefusal =>
 		status: response.status,
 	};
 };
+
+/** An answer as two that must be identical on the wire are compared. */
+export interface ComparableAnswer {
+	/** The body's text exactly as received, but for the values masked. */
+	body: string;
+
+	/** Every header by lower-case name, sorted, its value left out for those that differ by their nature. */
+	headers: readonly (readonly [string, string | null])[];
+
+	status: number;
+}
+
+/**
+ * An answer as two are compared for being identical on the wire: the same status, the same body text and the
+ * same headers, every name compared and every value but those of the headers differing by their nature, the
+ * `date`, the correlation ids and `content-length`, whose names alone are compared. The values an answer
+ * echoes from its request are masked in the body, and RFC 9457's `instance`, which names one occurrence.
+ *
+ * @param response the answer.
+ * @param echoed the values the answer repeats from its request, such as an address, which may differ.
+ */
+export const comparableAnswer = (response: AdminResponse, echoed: readonly string[] = []): ComparableAnswer => ({
+	body: echoed
+		.reduce((text, value) => text.replaceAll(value, '<echoed>'), response.text)
+		.replaceAll(/"instance":"[^"]*"/gu, '"instance":"<occurrence>"'),
+	headers: [...response.headers]
+		.map(([name, value]): readonly [string, string | null] => [
+			name.toLowerCase(),
+			PER_ANSWER_HEADERS.has(name.toLowerCase()) || name.toLowerCase() === 'content-length' ? null : value,
+		])
+		.toSorted(([first], [second]) => first.localeCompare(second)),
+	status: response.status,
+});
 
 /** The shape of a JSON value: each member's name and the shape of its value, and each value's JSON type. */
 export type Shape = readonly Shape[] | string | { readonly [member: string]: Shape };

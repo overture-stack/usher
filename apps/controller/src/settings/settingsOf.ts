@@ -11,6 +11,7 @@ export const heldOf = (readings: HeldReadings): Omit<Settings, 'grantRules'> | u
 	const {
 		backChannelLogout,
 		eventSource,
+		externalIdMaximumLength,
 		firstUser,
 		grantAutoAccept,
 		grantRateThreshold,
@@ -32,6 +33,7 @@ export const heldOf = (readings: HeldReadings): Omit<Settings, 'grantRules'> | u
 	} = readings;
 	return backChannelLogout.kind === 'read' &&
 		eventSource.kind === 'read' &&
+		externalIdMaximumLength.kind === 'read' &&
 		firstUser.kind === 'read' &&
 		grantAutoAccept.kind === 'read' &&
 		grantRateThreshold.kind === 'read' &&
@@ -53,6 +55,7 @@ export const heldOf = (readings: HeldReadings): Omit<Settings, 'grantRules'> | u
 		? {
 				backChannelLogout: backChannelLogout.value,
 				eventSource: eventSource.value,
+				externalIdMaximumLength: externalIdMaximumLength.value,
 				firstUser: firstUser.value,
 				grantAutoAccept: grantAutoAccept.value,
 				grantRateThreshold: grantRateThreshold.value,

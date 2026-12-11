@@ -1,9 +1,16 @@
+import {
+	descriptionRuleBroken,
+	type DescriptionRule,
+	displayNameRuleBroken,
+	type DisplayNameRule,
+} from '../resources/index.js';
 import { holdingsOf, indexOf, type Member, membersOf, reasonBeforeSeeking } from './members.js';
 import { readPolicies, sortedText } from './readPolicies.js';
 import { resolveMember } from './resolveMember.js';
 import { ALLOWED_SET_RULES, type ReadStudy, readStudies } from './studies.js';
 import type {
 	AllStudyHolding,
+	EgoStudyDetails,
 	ImportInput,
 	ImportPlan,
 	ReportedMember,
@@ -29,6 +36,27 @@ const storeJudgement = (
 		: { outcome: 'registered', reasons: [] };
 };
 
+// The import's reason for each rule a display name breaks.
+const DISPLAY_NAME_REASONS: Readonly<Record<DisplayNameRule, StudyReason>> = Object.freeze({
+	blank: 'displayNameBlank',
+	tooLong: 'displayNameTooLong',
+});
+
+// The import's reason for each rule a description breaks.
+const DESCRIPTION_REASONS: Readonly<Record<DescriptionRule, StudyReason>> = Object.freeze({
+	tooLong: 'descriptionTooLong',
+});
+
+// The reasons a study's details break registration's rules with: the name's, then the description's.
+const detailReasonsOf = (details: EgoStudyDetails | undefined): readonly StudyReason[] => {
+	const nameRule = details?.displayName === undefined ? undefined : displayNameRuleBroken(details.displayName);
+	const descriptionRule = details?.description === undefined ? undefined : descriptionRuleBroken(details.description);
+	return [
+		...(nameRule === undefined ? [] : [DISPLAY_NAME_REASONS[nameRule]]),
+		...(descriptionRule === undefined ? [] : [DESCRIPTION_REASONS[descriptionRule]]),
+	];
+};
+
 const policyNamesOf = (member: Member): readonly string[] =>
 	sortedText(new Set(member.holdings.map(({ policy }) => policy.name)));
 
@@ -51,7 +79,9 @@ const unwritten = (member: Member, reason: ReportedMember['reason']): ReportedMe
  * set's rules is reported when it holds data and skipped when it holds none; one breaking any other
  * rule, the import's own (a filter marker, `__proto__` or an empty id) included, or whose id differs
  * only in letter case from another study's or a resource's, or whose resource is retired, is always
- * reported. Details never change an existing resource.
+ * reported. A study whose display name or description breaks registration's rules is reported too,
+ * unless its resource exists already or it is skipped: details never change an existing resource. The
+ * cap judges a study whose resource does not exist yet, so an existing one over the cap is not `tooLong`.
  *
  * Each member of an imported study gets one submitter grant only when:
  * - EGO holds them as approved;
@@ -69,18 +99,25 @@ export const planImport = (input: ImportInput): ImportPlan => {
 	const { administratorSubject, configuration, directory, export: exported, store } = input;
 	const index = indexOf(exported);
 	const holdingData: ReadonlySet<string> = new Set(exported.studiesHoldingData);
-	const definedFields: ReadonlySet<string> = new Set(store.definedFieldNames);
+	const definedDetails: ReadonlySet<string> = new Set(store.definedDetailNames);
 	const detailsOf = (studyId: string) => exported.studyDetails?.find((details) => details.studyId === studyId);
 
-	const planned = readStudies(exported, configuration).map((study) => {
+	const planned = readStudies(exported, configuration, store.externalIdMaximumLength).map((study) => {
 		const judged = storeJudgement(study, store.resources);
-		const reasons = [...study.reasons, ...judged.reasons];
+		const studyDetails = detailsOf(study.studyId);
+		// The cap judges only a study the run would register: a resource held already keeps its id, so it is not
+		// reported tooLong, and any other id rule it breaks still counts.
+		const idReasons =
+			judged.outcome === 'existing' ? study.reasons.filter((reason) => reason !== 'tooLong') : study.reasons;
+		const baseReasons = [...idReasons, ...judged.reasons];
+		const skipped =
+			baseReasons.length > 0 &&
+			!holdingData.has(study.studyId) &&
+			baseReasons.every((reason) => ALLOWED_SET_RULES.has(reason));
+		const detailReasons = judged.outcome === 'existing' || skipped ? [] : detailReasonsOf(studyDetails);
+		const reasons = [...baseReasons, ...detailReasons];
 		const imported = reasons.length === 0;
-		const outcome: ReportedStudy['outcome'] = imported
-			? judged.outcome
-			: holdingData.has(study.studyId) || reasons.some((reason) => !ALLOWED_SET_RULES.has(reason))
-				? 'reported'
-				: 'skipped';
+		const outcome: ReportedStudy['outcome'] = imported ? judged.outcome : skipped ? 'skipped' : 'reported';
 		const members = membersOf(holdingsOf(study.policies, index));
 		const held = (subject: string) =>
 			store.submitterGrants.find((grant) => grant.externalId === study.studyId && grant.subject === subject);
@@ -139,8 +176,9 @@ export const planImport = (input: ImportInput): ImportPlan => {
 			})
 			.map(({ user }) => ({ address: user.email, egoId: user.id }));
 
-		const details = detailsOf(study.studyId);
-		const fields = Object.entries(details?.fields ?? {}).toSorted(([first], [second]) => (first < second ? -1 : 1));
+		const detailValues = Object.entries(studyDetails?.details ?? {}).toSorted(([first], [second]) =>
+			first < second ? -1 : 1,
+		);
 		const report: ReportedStudy = {
 			members: reported.listed,
 			missingFromSomeGroups,
@@ -149,8 +187,8 @@ export const planImport = (input: ImportInput): ImportPlan => {
 			policies: study.policies.map(({ name }) => name),
 			reasons,
 			studyId: study.studyId,
-			undefinedFields: fields
-				.filter(([name]) => !definedFields.has(name))
+			undefinedDetails: detailValues
+				.filter(([name]) => !definedDetails.has(name))
 				.map(([name, value]) => ({ name, value })),
 		};
 		const resource: readonly ResourceToRegister[] =
@@ -158,10 +196,10 @@ export const planImport = (input: ImportInput): ImportPlan => {
 				? [
 						{
 							accessLevel: configuration.accessLevel,
-							description: details?.description ?? null,
+							description: studyDetails?.description ?? null,
+							detailValues: Object.fromEntries(detailValues.filter(([name]) => definedDetails.has(name))),
 							externalId: study.studyId,
-							fieldValues: Object.fromEntries(fields.filter(([name]) => definedFields.has(name))),
-							name: details?.displayName ?? study.studyId,
+							name: studyDetails?.displayName ?? study.studyId,
 						},
 					]
 				: [];

@@ -78,7 +78,8 @@ might be a dataset, a project, or any other logical unit defined by the instance
 
 Resources have categories assigned to them, and every live resource carries at least one: see
 the category invariant under the entity schema below. A resource whose only category is its
-unrestricted portion is fully reachable by everyone holding the open grant.
+unrestricted portion, with every record placed at the anyone level, is fully reachable by everyone
+its base tier allows.
 
 ### How a role reaches a person
 
@@ -501,14 +502,14 @@ to the actions held. `field` is the exception at the third level, mapping to its
 first, because a field is the one entity further partitioned by a record category.
 
     "HEART_STUDY": {
-      "global.unmarked":       { "record":   ["view"],
+      "global.anyone":     { "record":   ["view"],
                       "revision": ["view"],
                       "field":    { "global.basic": ["view"], "global.clinician": ["view", "count"] } },
       "global.controlled": { "record":   ["view", "delete"],
                       "field":    { "global.basic": ["view"] } }
     }
 
-No flatter shape could say this: clinician fields are readable in open records and not in
+No flatter shape could say this: clinician fields are readable in public records and not in
 controlled ones. The field categories sit inside the record category that bounds them, so the two
 scopes compose instead of applying independently.
 
@@ -521,8 +522,9 @@ says whether it is `record.view` or `field.view`. The entity level resolves it b
 than by parsing a prefix, so an adapter that has never heard of `revision` skips one key instead of
 failing to recognize a string.
 
-**`field` appears only where a category is partitioned, and `basic` behaves exactly as `unmarked`
-does.** The two levels answer different questions, which is why their absences differ.
+**`field` appears only where a category is partitioned, and `basic` is the field axis's residual, as
+`unmarked` is the record axis's.** The two levels answer different questions, which is why their
+absences differ.
 
 **A missing `field` key means the category is not partitioned by field at all**, so the record
 capabilities carry every column. That is not the payload's usual absence-means-nothing rule getting
@@ -532,7 +534,7 @@ configure no field categories, and nothing is being withheld when there is nothi
 **A present `field` key means only the field categories named inside it are reached**, and that is
 the same rule as the row axis one level down. `field: {"global.clinician": ["view"]}` reaches the
 clinician columns and not the basic ones, precisely as a grant naming `controlled` and not
-`unmarked` reaches the controlled records and not the unmarked ones. `basic` is the residual, it is
+`public` reaches the controlled records and not the public ones. `basic` is the residual, it is
 granted rather than assumed, and leaving it out hides it. Showing the clinical values of a record
 while withholding its identifying columns is that case, and it is a real one.
 
@@ -566,7 +568,7 @@ and every other part of this model exists to avoid that collapse. `role_permissi
 change.
 
 **Where artifact capabilities live.** Under the categories they draw from:
-`{"global.unmarked": {"artifact": ["create"]}}` means artifacts may be assembled from open records,
+`{"global.anyone": {"artifact": ["create"]}}` means artifacts may be assembled from public records,
 and one spanning two resources needs the capability under both. That is the provenance rule already
 recorded, which asks for authority over every one of an artifact's sources rather than any of them.
 
@@ -725,8 +727,8 @@ for review.
         users                  (id, created_at)
         user_identities        (id, user_id, idp_issuer, idp_subject_id, added_at, added_by)
     groups                 (id, name, description)
-            resources              (id, name, description, base_tier, suppressed, registered_by,
-                            registered_at, updated_at)
+            resources              (id, name, description, base_tier, suppressed,
+                            curators_reach_staged_records, registered_by, registered_at, updated_at)
     categories             (id, resource_id, name, description)
     capabilities           (id, entity, action, display_name, description)
         roles                  (id, name, plane, description)
@@ -985,15 +987,20 @@ resource.** A resource's unrestricted portion is a category like any other, whic
 the need for a resource-wide default outside the category system. The consequence is that a resource
 with no categories is ungrantable, since a grant would have nothing to name.
 
-**`base_tier` and `suppressed` on `resources`.** The base tier is the least access to a resource's
-records, and never a description of the whole resource. Its unmarked records sit at that tier, open,
-registered or by grant, and each of the resource's categories adds a restriction on top of it: a
-resource with base tier open can hold controlled records that need a grant of their own. Each
-registration names it; the platform holds no default. What the open and registered tiers grant is
-set by the instance's grant rules, count, view and export by default, held in its store and changed
-through the Controller.
+**`base_tier` and `suppressed` on `resources`.** The base tier caps what a resource's records'
+levels reach, and never describes the whole resource. Open lets the anyone level reach everyone and
+the signed-in level reach anyone signed in. Registered lets both reach anyone signed in, and by grant
+lets both reach only the holders of a grant. No tier reaches staged records. Each of the resource's
+categories adds a restriction on top of the tier: a resource with base tier open can hold controlled
+records that need a grant of their own. Each registration names the tier; the platform holds no
+default. The instance's grant rules carry the cap out. They are written per tier, grant nothing by
+default, never name `global.unmarked`, and are refused if they name a category the instance has not
+registered. They are held in its store and changed through the Controller.
 `suppressed` hides the resource from results without touching any grant, set by `resource.suppress`
 and cleared by `resource.restore`.
+`curatorsReachStagedRecords` (column `curators_reach_staged_records`) is a setting on the resource, off by default and set at registration. It
+lets the resource's curators reach its staged records through a grant naming `global.unmarked` with
+the curator role.
 
 **User identifier discipline.** `users.id` is Usher's own identifier, used by `grants`,
 `grant_decisions` and every other reference inside Usher, and it never leaves Usher. Outside Usher a
@@ -1024,17 +1031,19 @@ That is also what frees `pending` to name one thing. It is a grant state, meanin
 grantee has not yet accepted, and it never means an address with no account behind it. An invitation
 waits until an account holding the invited address, verified, claims it.
 
-The grant attaches only to **an account that holds the invited address, verified**. Three paths:
+The grant attaches only to **an account that holds the invited address, verified**, and only when
+that account's signed-in person claims it: the claim is an explicit act, through the portal, never
+automatic when an account is registered. Three paths:
 
-1. The recipient registers using the invited address. Once they verify it, a lookup by that address
-   finds the invitation.
-2. The recipient already has an account holding the invited address, verified. The claim happens
-   after they sign in through the invitation's link.
+1. The recipient registers using the invited address. Once they verify it and sign in, they claim
+   the invitation, which they find by their own address.
+2. The recipient already has an account holding the invited address, verified. They claim the
+   invitation after they sign in.
 3. The recipient's account holds a different address. Nothing binds, and the steward invites them
-   again at the address their account holds.
+   again at their account's address.
 
-Matching rows are claimed into `grants`, with no decision row until the recipient answers, under the
-account's Keycloak subject, and the `invitations` row is deleted after claiming. A lookup by address
+Once claimed, the invitation's grants are written into `grants`, with no decision row until the recipient answers, under the
+account's Keycloak subject, and the `invitations` row is deleted after claiming. A claim
 matches any of the account's verified addresses, and only a verified address may bind a grant:
 otherwise claiming an address would be enough to collect grants intended for whoever holds it.
 
@@ -1049,10 +1058,10 @@ as:
 
 ```json
 "permissions": {
-  "HEART_STUDY": { "global.unmarked":       { "record": ["view", "update"] },
+  "HEART_STUDY": { "global.anyone":       { "record": ["view", "update"] },
                    "global.controlled": { "record": ["view"] } },
 
-  "LUNG_COHORT": { "global.unmarked":       { "record": ["view"] } }
+  "LUNG_COHORT": { "global.anyone":       { "record": ["view"] } }
 }
 ```
 
@@ -1314,25 +1323,28 @@ resource values through a documented feature working exactly as designed.
 
 Resources and their category assignments:
 
-- `RESOURCE_X` carries `indigenous_data`, and its other records are `unmarked`
-- `RESOURCE_Y` carries `indigenous_data`, and its other records are `unmarked`
+- `RESOURCE_X` carries `indigenous_data`, and its other records are placed at the anyone level,
+  as `public`
+- `RESOURCE_Y` carries `indigenous_data`, and its other records are placed at the anyone level,
+  as `public`
 
 Users and their grants:
 
-- User A: one grant, on `RESOURCE_X`'s `unmarked` records
-- User B: grants on `RESOURCE_X`'s `unmarked` records and its `indigenous_data`, and one on
-  `RESOURCE_Y`'s `unmarked` records
+- User A: one grant, on `RESOURCE_X`'s `public` records
+- User B: grants on `RESOURCE_X`'s `public` records and its `indigenous_data`, and one on
+  `RESOURCE_Y`'s `public` records
 
 Adapter config (Arranger-side; maps concrete category names to Elasticsearch field predicates):
 
     indigenous_data → { fieldName: "isIndigenous", value: true }
+    public          → { fieldName: "isPublic",     value: true }
 
 **Only concrete categories are mapped.** `unmarked` has no field value of its own: it stands for
 whatever the concrete categories on that resource do not cover, so the adapter renders it as the
 negation of them rather than reading a predicate from configuration. Here that is
-`NOT(isIndigenous = true)`. Giving `unmarked` its own predicate would make it concrete, and records
-matching neither it nor any other category would then be reachable by nobody, which is not what a
-residual means.
+`NOT(isIndigenous = true) AND NOT(isPublic = true)`, and these staged records are reached by neither
+user. Giving `unmarked` its own predicate would make it concrete, and records matching neither it nor
+any other category would then be reachable by nobody, which is not what a residual means.
 
 **Usher token for User A:**
 
@@ -1346,9 +1358,9 @@ residual means.
 	"exp": 1720000300,
 	"generatedAt": 1720000000,
 	"permissions": {
-		"RESOURCE_X": { "global.unmarked": { "record": ["view"] } }
+		"RESOURCE_X": { "global.anyone": { "record": ["view"] } }
 	},
-	"globalCategories": ["global.indigenous_data"],
+	"globalCategories": ["global.indigenous_data", "global.anyone"],
 	"resourceCategories": { "RESOURCE_X": [] },
 	"servedResources": ["RESOURCE_X", "RESOURCE_Y"]
 }
@@ -1356,8 +1368,8 @@ residual means.
 
 `RESOURCE_Y` is absent, so User A reaches nothing in it.
 
-For `RESOURCE_X`, one grant is held and it names `unmarked`, so one positive clause is emitted, the
-complement of that resource's concrete categories: `NOT(isIndigenous = true)`. Records carrying
+For `RESOURCE_X`, one grant is held and it names `public`, so one positive clause is emitted:
+`isPublic = true`. Records carrying
 `indigenous_data` match no clause and are therefore never selected. Nothing is subtracted and no
 exclusion is computed: User A's unreachable records are simply those named by none of their grants.
 Their queries never reveal that indigenous records exist, since those records are absent from
@@ -1375,21 +1387,21 @@ results, counts and aggregations rather than filtered out of them.
 	"exp": 1720000300,
 	"generatedAt": 1720000000,
 	"permissions": {
-		"RESOURCE_X": { "global.unmarked": { "record": ["view"] },
+		"RESOURCE_X": { "global.anyone": { "record": ["view"] },
 		                "global.indigenous_data": { "record": ["view"] } },
-		"RESOURCE_Y": { "global.unmarked": { "record": ["view"] } }
+		"RESOURCE_Y": { "global.anyone": { "record": ["view"] } }
 	},
-	"globalCategories": ["global.indigenous_data"],
+	"globalCategories": ["global.indigenous_data", "global.anyone"],
 	"resourceCategories": { "RESOURCE_X": [], "RESOURCE_Y": [] },
 	"servedResources": ["RESOURCE_X", "RESOURCE_Y"]
 }
 ```
 
 For `RESOURCE_X`, two grants are held, so two positive clauses are emitted and composed with `or`:
-`NOT(isIndigenous = true)` or `isIndigenous = true`. User B reaches both portions and their overlap,
+`isPublic = true` or `isIndigenous = true`. User B reaches both portions and their overlap,
 which is what holding both grants means.
 
-For `RESOURCE_Y`, one grant is held, so one clause is emitted: `NOT(isIndigenous = true)`. The
+For `RESOURCE_Y`, one grant is held, so one clause is emitted: `isPublic = true`. The
 indigenous records in `RESOURCE_Y` are unreachable, for the same reason as User A's in `RESOURCE_X`
 and by the same mechanism.
 
@@ -1407,15 +1419,16 @@ anonymous token form, see
 With two independent categories `controlled` and `indigenous` mapped to fields `isControlled`
 and `isIndigenous`:
 
-Both resources have base tier open, so every principal holds the baseline's `unmarked` grant, it is
-present in every row below, and the token is never empty.
+Both resources have base tier open and `isPublic` maps the anyone category `public`, so every
+principal holds the baseline's `public` grant, it is present in every row below, and the token is
+never empty. Staged records are reached by no row.
 
-| User's grants        | Categories in the token                | Records reached                                           |
-| -------------------- | -------------------------------------- | --------------------------------------------------------- |
-| unmarked only        | `unmarked`                             | the residual: `isControlled=false AND isIndigenous=false` |
-| unmarked, controlled | `unmarked`, `controlled`               | the residual, plus records carrying `controlled`          |
-| unmarked, indigenous | `unmarked`, `indigenous`               | the residual, plus records carrying `indigenous`          |
-| unmarked, both       | `unmarked`, `controlled`, `indigenous` | every record                                              |
+| User's grants      | Categories in the token              | Records reached                                                      |
+| ------------------ | ------------------------------------ | -------------------------------------------------------------------- |
+| public only        | `public`                             | `isPublic=true AND isControlled=false AND isIndigenous=false`        |
+| public, controlled | `public`, `controlled`               | public records, plus records carrying `controlled`                   |
+| public, indigenous | `public`, `indigenous`               | public records, plus records carrying `indigenous`                   |
+| public, both       | `public`, `controlled`, `indigenous` | every record placed at a level, which leaves out only staged records |
 
 **The last two rows depend on the every-category rule.** A record carrying `controlled` _and_
 `indigenous` needs a grant for both, so holding `controlled` alone does not reach the records that
@@ -1453,8 +1466,9 @@ requires SQON evaluation permission in the Bridge and is deferred to post-MVP.
 
 > **Scope: this is in the first release.** The enforcement clause pairs the resource's field value
 > with the category's, so an adapter that cannot map a category name to a field predicate cannot render
-> a clause. `unmarked` is the complement of the mapped concrete values, which is why an unmapped category
-> exposes records rather than hiding them, and why the reconciliation check in
+> a clause. `unmarked` is the complement of the mapped concrete values, so a record carrying an unmapped
+> category is served at whatever level it holds, without that category's restriction, and the
+> reconciliation check in
 > [adapter-integration.md](adapter-integration.md) withholds the resources carrying an unmapped
 > category and logs an error rather than warning. See "A category
 > selects records within a resource" in [decisions.md](decisions.md).
@@ -1553,24 +1567,21 @@ roles.
 
 **The residual works in both directions, and what makes it safe is the reconciliation check rather
 than the default.** The rule is the same on each axis: whatever the concrete categories do not cover
-is the residual, so an untagged record is open and an untagged column is basic. A resource with no
+is the residual, so an untagged record is staged and an untagged column is basic. A resource with no
 column categories configured shows every column, which is no restriction configured meaning no
-restriction, exactly as a resource with no row categories is open in full.
+restriction.
 
-**The obvious objection is that a new column is more dangerous than a new record, and it is the
-other way round.** Add `hiv_status` to the index and the residual rule exposes it until somebody
-tags it, which looks worse than a new record inheriting its neighbours' treatment. But a record
-carrying an unmapped category value is already served as open at runtime, between one boot and
-the next, and nothing announces it. A column cannot appear without an index mapping change, which is
-a discrete, deployed event. So the column case is the more detectable of the two, provided the
+**A new column is more dangerous than a new record.** A record carrying an unmapped category value
+is staged, so the row axis withholds what it does not recognize. Add `hiv_status` to the index and the
+column residual exposes it until somebody tags it. A column cannot appear without an index mapping
+change, which is a discrete, deployed event, so the exposure is detectable, provided the
 reconciliation check covers field mappings and runs when the index mapping changes rather than only
-at boot. **That condition is what this rests on**, and without it the residual on the column axis is
-the more dangerous of the two rather than the less.
+at boot. **That condition is what the column residual rests on.**
 
-**The column residual needs a name, because an instance has to be able to withhold it.** `unmarked`
-is a real grantable category on the row axis precisely so that a resource can be set to reach it
-only by grant, with nothing open unless deliberately made so. A dataset whose plain columns are
-themselves sensitive needs the same lever, so the column residual is `basic` rather than nameless.
+**The column residual needs a name, because an instance has to be able to withhold it.** On the row
+axis the residual is staged and no grant rule reaches it, so nothing is open unless a data manager
+places it at a level. A dataset whose plain columns are themselves sensitive needs the same lever, so
+the column residual is `basic` rather than nameless.
 
 **`unmarked` and `basic` stay two names rather than one name on two axes.** `categories.name` is
 unique within its scope, and both are global, so reusing `unmarked` for the field residual would
@@ -1646,18 +1657,22 @@ granting and revoking access for other users, setting its base tier, suppressing
 and transferring ownership, all scoped to that resource only. A custodian cannot suppress a
 resource, since a resource holds more than their category; their lever is revoking the grants on it.
 
-A resource's base tier is open, registered or by grant, and its categories only ever add to it.
+A resource's base tier is open, registered or by grant, and caps what its records' levels reach; its
+categories only ever add restrictions to it.
 **Embargo is not a fourth value here**, even though it reads like one: the recorded requirements put
 it below the resource, with several segments carrying separate deadlines, so a resource-level flag
 cannot express it. See the embargo item in [roadmap.md](../roadmap.md).
 
-**Owning a resource carries no access to its data.** Owner is a control-plane role, so it says who
-may reach the records and never that the owner may. An owner who reads them holds a data-plane role
+**Owning a resource carries no access to its data, except its staged records.** Owner is a
+control-plane role, so it says who may reach the records and never that the owner may. The exception
+is staging: reviewing records before they are released is the steward's work, so an owner reaches
+the resource's staged records, and no others, with count, view and export, through their accepted
+owner grant. An owner who reads any other record holds a data-plane role
 and a category grant for each category, the same as anyone else, and in practice usually does,
 because an owner is usually also the submitter. That is two roles held by one person rather than one
 role implying the other.
 
-Keeping it that way is what makes governing without holding a principle rather than an exception: a
+Keeping it that way, staged records apart, is what makes governing without holding a principle rather than an exception: a
 custodian needs that property to govern a community's data without reading it, and a
 model where one role skips the category check and another does not has no principle, only a list. An
 instance that wants owners to read what they own applies that when the owner role is assigned,
@@ -1892,9 +1907,9 @@ frameworks is a function of how the instance is configured, hosted and administe
 Whoever creates the resource makes that choice, and it holds until an owner changes it.
 
 **Base tier open is an ordinary choice, and often the right one.** A resource with no other category
-and base tier open is reachable by anybody, and that is a complete and normal answer rather than a
-forgotten restriction. Categories describe what the data is; they are not a scale of severity
-with `unmarked` at the bottom of it.
+and base tier open, its records placed at the anyone level, is reachable by anybody, and that is a
+complete and normal answer rather than a forgotten restriction. Categories describe what the data is;
+they are not a scale of severity with the anyone level at the bottom of it.
 
 **An instance can suggest, and the suggestion is shown rather than applied.** An administrator may
 configure a starting set for new resources, for example that new ones usually contain controlled

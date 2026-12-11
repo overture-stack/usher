@@ -47,7 +47,7 @@ overrides:
 packages:
   - apps/*
   - modules/*
-  - modules/management-ui/react18
+  - modules/management-ui/testing/react18
 
 strictDepBuilds: true
 

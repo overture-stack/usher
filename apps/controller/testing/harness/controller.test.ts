@@ -3,8 +3,6 @@ import { randomBytes } from 'node:crypto';
 import { Writable } from 'node:stream';
 import { suite, test } from 'node:test';
 
-import { DEFAULT_GRANT_RULES } from '../../src/settings/readGrantRules.js';
-
 import {
 	captureLog,
 	changedVariables,
@@ -80,7 +78,7 @@ const CONFIGURATION: ControllerConfiguration = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.anyone',
 	tokenLifetimeSeconds: 300,
 	trustedProxies: [],
 };
@@ -245,48 +243,42 @@ suite('the environment a configuration is expressed as', () => {
 });
 
 suite('the settings a configuration gives the store', () => {
-	test('gives the grant rules the product default when the baseline and the signed-in rule are the defaults', () => {
-		assert.deepEqual(
-			grantRulesOf({
-				baseline: CONFIGURATION.baseline,
-				signedInRule: CONFIGURATION.signedInRule,
-			}),
-			DEFAULT_GRANT_RULES,
-		);
-	});
+	test("gives everyone the baseline on open resources' anyone records, and signed-in principals the signed-in rule on both level categories of open and registered resources", () => {
+		const bothCategories = [
+			{ actions: ['count'], name: 'global.anyone' },
+			{ actions: ['count'], name: 'global.signed_in' },
+		];
 
-	test('gives the baseline to everyone and to signed-in principals on open resources, and the signed-in rule on registered ones', () => {
 		assert.deepEqual(grantRulesOf({ baseline: ['view'], signedInRule: ['count'] }), [
 			{
-				resources: [
-					{
-						accessLevel: 'open',
-						categories: [{ actions: ['view'], name: 'global.unmarked' }],
-					},
-				],
+				resources: [{ accessLevel: 'open', categories: [{ actions: ['view'], name: 'global.anyone' }] }],
 				to: 'everyone',
 			},
 			{
 				resources: [
-					{
-						accessLevel: 'open',
-						categories: [{ actions: ['view'], name: 'global.unmarked' }],
-					},
-					{
-						accessLevel: 'registered',
-						categories: [{ actions: ['count'], name: 'global.unmarked' }],
-					},
+					{ accessLevel: 'open', categories: bothCategories },
+					{ accessLevel: 'registered', categories: bothCategories },
 				],
 				to: 'signedIn',
 			},
 		]);
 	});
 
-	test('gives an empty baseline no category at all, so nothing is read on open resources', () => {
-		assert.deepEqual(grantRulesOf({ baseline: [], signedInRule: [] })[0], {
-			resources: [{ accessLevel: 'open', categories: [] }],
-			to: 'everyone',
-		});
+	test('names both level categories under empty actions, which confer nothing, so a harness registers both whatever its rules confer', () => {
+		const rules = grantRulesOf({ baseline: [], signedInRule: [] });
+
+		assert.deepEqual(
+			rules.flatMap(({ resources }) =>
+				resources.flatMap(({ categories }) => categories.map(({ actions, name }) => ({ actions, name }))),
+			),
+			[
+				{ actions: [], name: 'global.anyone' },
+				{ actions: [], name: 'global.anyone' },
+				{ actions: [], name: 'global.signed_in' },
+				{ actions: [], name: 'global.anyone' },
+				{ actions: [], name: 'global.signed_in' },
+			],
+		);
 	});
 
 	test('gives each stored field its setting, the first user as its realm role', () => {
@@ -295,7 +287,7 @@ suite('the settings a configuration gives the store', () => {
 			firstUser: { realmRole: CONFIGURATION.firstUserRole },
 			grantAutoAccept: CONFIGURATION.autoAccept,
 			grantRateThreshold: CONFIGURATION.grantRateThreshold,
-			grantRules: DEFAULT_GRANT_RULES,
+			grantRules: grantRulesOf({ baseline: CONFIGURATION.baseline, signedInRule: CONFIGURATION.signedInRule }),
 			heartbeatMilliseconds: CONFIGURATION.heartbeatMilliseconds,
 			issuer: CONFIGURATION.issuer,
 			noticePageLimit: CONFIGURATION.noticePageLimit,

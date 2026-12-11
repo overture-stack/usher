@@ -25,14 +25,10 @@ export interface PlannedOperation {
 
 /**
  * The operations the contract lists and marks planned, ordered by route then method: the audit log's
- * read, the resource fields, a resource's update, restoration and suppression, and a role's
- * capabilities.
+ * read, a resource's restoration and suppression, and a role's capabilities.
  */
 export const PLANNED_OPERATIONS: readonly PlannedOperation[] = Object.freeze([
 	{ administratorOnly: true, body: false, method: 'GET', route: '/admin/audit' },
-	{ administratorOnly: false, body: false, method: 'GET', route: '/admin/resource-fields' },
-	{ administratorOnly: true, body: true, method: 'POST', route: '/admin/resource-fields' },
-	{ administratorOnly: false, body: true, method: 'PATCH', route: '/admin/resources/{externalId}' },
 	{ administratorOnly: false, body: true, method: 'POST', route: '/admin/resources/{externalId}/restoration' },
 	{ administratorOnly: false, body: true, method: 'POST', route: '/admin/resources/{externalId}/suppression' },
 	{ administratorOnly: true, body: true, method: 'PUT', route: '/admin/roles/{roleName}/capabilities' },

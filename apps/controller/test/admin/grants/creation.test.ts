@@ -26,6 +26,7 @@ import {
 	answeredInFixture,
 	answerNames,
 	answerNamesInstant,
+	ANYONE,
 	atOffset,
 	B2_OWN_CATEGORY,
 	CAST,
@@ -197,8 +198,8 @@ suite('creating a grant', () => {
 				[CONTROLLED]: {
 					creation: grantFor(CAST.recipient, { category: CONTROLLED }),
 				},
-				[UNMARKED]: {
-					creation: grantFor(CAST.recipient, { category: UNMARKED }),
+				[ANYONE]: {
+					creation: grantFor(CAST.recipient, { category: ANYONE }),
 				},
 			});
 
@@ -208,7 +209,7 @@ suite('creating a grant', () => {
 				accepted,
 				async ({ answer, name }) => (await storedGrant(harness, createdId(answer, name))).category,
 			);
-			assert.deepEqual(categories, [CONTROLLED, UNMARKED]);
+			assert.deepEqual(categories, [CONTROLLED, ANYONE]);
 		});
 	});
 
@@ -579,7 +580,7 @@ suite('creating a grant', () => {
 					],
 					grants: {
 						acceptedUnmarked: fixtureGrant('recipient', 'viewer', {
-							category: 'unmarked',
+							category: 'anyone',
 						}),
 						declinedCurator: fixtureGrant('recipient', 'curator'),
 						pendingViewer: fixtureGrant('recipient', 'viewer'),
@@ -596,7 +597,7 @@ suite('creating a grant', () => {
 					},
 					'a pending grant': { creation: grantFor(CAST.recipient) },
 					'an accepted grant': {
-						creation: grantFor(CAST.recipient, { category: UNMARKED }),
+						creation: grantFor(CAST.recipient, { category: ANYONE }),
 					},
 				});
 				const afterRefusals = await recipientsGrants(harness);
@@ -618,7 +619,7 @@ suite('creating a grant', () => {
 					decisions: [answeredInFixture('expired', 'accepted', new Date(now - 2 * HOUR_MS))],
 					grants: {
 						expired: fixtureGrant('recipient', 'viewer', {
-							category: 'unmarked',
+							category: 'anyone',
 							expiresAt: new Date(now - HOUR_MS),
 							grantedAt: new Date(now - 3 * HOUR_MS),
 						}),
@@ -635,7 +636,7 @@ suite('creating a grant', () => {
 				const again = await creationsBy(await ownerOf(harness), {
 					'after a revoked grant': { creation: grantFor(CAST.recipient) },
 					'after an expired grant': {
-						creation: grantFor(CAST.recipient, { category: UNMARKED }),
+						creation: grantFor(CAST.recipient, { category: ANYONE }),
 					},
 				});
 

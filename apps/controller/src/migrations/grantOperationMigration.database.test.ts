@@ -18,7 +18,7 @@ const GRANT_RATE_SETTING = 'grantRateThreshold';
 const GRANT_RATE_DEFAULT = { operationCount: 10, windowSeconds: 60 };
 
 // The settings the step-up settings migration adds after this one, which no store held before it.
-const LATER_SETTINGS: ReadonlySet<string> = new Set(['stepUpLevel', 'stepUpWindowSeconds']);
+const LATER_SETTINGS: ReadonlySet<string> = new Set(['externalIdMaximumLength', 'stepUpLevel', 'stepUpWindowSeconds']);
 
 // What a store seeded by the release before this one holds: every setting but the grant rate's threshold
 // and the later ones, with the values the harness gives them.

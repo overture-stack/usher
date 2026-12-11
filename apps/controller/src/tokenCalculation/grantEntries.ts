@@ -6,7 +6,7 @@ import type {
 	RevisionAction,
 } from '@overture-stack/usher-types';
 
-import { type HeldEntry, nonEmpty, reachableOf } from './heldEntries.js';
+import { type HeldEntry, nonEmpty, reachableOf, UNMARKED_CATEGORY } from './heldEntries.js';
 import type { ReachingGrant, ServedResource } from './types.js';
 
 /** What the recorded grants reaching a principal confer on a payload, and what they bound. */
@@ -31,6 +31,12 @@ const ARTIFACT_ACTIONS: readonly ArtifactAction[] = ['count', 'view', 'export', 
 const RECORD_ACTIONS: readonly RecordAction[] = ['count', 'view', 'export', 'create', 'update', 'delete'];
 
 const REVISION_ACTIONS: readonly RevisionAction[] = ['view', 'export'];
+
+// The control-plane role whose holder owns a resource.
+const OWNER_ROLE = 'owner';
+
+// The data-plane role whose grant reaches a resource's staged records, where the resource allows it.
+const CURATOR_ROLE = 'curator';
 
 /** A grant drawn on, its entry beside its expiry. */
 interface DrawnOn {
@@ -85,11 +91,31 @@ const conferredPermissions = ({
 	return undefined;
 };
 
-// A grant is drawn on where it is kept, names a record category and confers an action on it, and is on
-// a resource an entry may be conferred on.
-const drawnOn = (grant: ReachingGrant, reachable: ReadonlySet<string>, issuedAt: number): readonly DrawnOn[] => {
+// Whether a grant names the staged records, the global category `unmarked`, as its record category.
+const namesStagedRecords = ({ recordCategory }: ReachingGrant): boolean =>
+	recordCategory !== null && `${recordCategory.scope}.${recordCategory.name}` === UNMARKED_CATEGORY;
+
+// A grant naming the staged records is reached through only where its role is `curator` and its resource
+// lets its curators reach them; any other grant is not held to that.
+const mayReach = (grant: ReachingGrant, curatorsReaching: ReadonlySet<string>): boolean =>
+	!namesStagedRecords(grant) || (grant.roleName === CURATOR_ROLE && curatorsReaching.has(grant.externalId));
+
+// A grant is drawn on where it is kept, names a record category and confers an action on it, is on a
+// resource an entry may be conferred on, and, naming the staged records, is a curator's on a resource
+// letting its curators reach them.
+const drawnOn = (
+	grant: ReachingGrant,
+	reachable: ReadonlySet<string>,
+	curatorsReaching: ReadonlySet<string>,
+	issuedAt: number,
+): readonly DrawnOn[] => {
 	const { expiresAt, externalId, recordCategory } = grant;
-	if (recordCategory !== null && reachable.has(externalId) && isKept(grant, issuedAt)) {
+	if (
+		recordCategory !== null &&
+		reachable.has(externalId) &&
+		mayReach(grant, curatorsReaching) &&
+		isKept(grant, issuedAt)
+	) {
 		const permissions = conferredPermissions(grant);
 		return permissions === undefined
 			? []
@@ -107,13 +133,33 @@ const drawnOn = (grant: ReachingGrant, reachable: ReadonlySet<string>, issuedAt:
 	return [];
 };
 
+// What owning a resource gives on its staged records: reading them, and no other record. Reviewing records
+// before they are placed at a level is the steward's work, so an owner reads them by owning the resource.
+const STAGED_READ: CategoryPermissions = { record: ['count', 'view', 'export'] };
+
+// An owner grant is drawn on where the person holds it themselves, since a group's grant makes nobody an
+// owner, where it is kept, and where it is on a resource an entry may be conferred on.
+const ownerDrawnOn = (grant: ReachingGrant, reachable: ReadonlySet<string>, issuedAt: number): readonly DrawnOn[] =>
+	grant.heldDirectly && reachable.has(grant.externalId) && isKept(grant, issuedAt)
+		? [
+				{
+					entry: { category: UNMARKED_CATEGORY, externalId: grant.externalId, permissions: STAGED_READ },
+					expiresAt: grant.expiresAt,
+				},
+			]
+		: [];
+
 /**
  * The entries the recorded grants reaching a signed-in principal confer, at the instant a token is
  * issued. A grant is kept where the principal's latest decision on it accepts it and it expires after
  * the second the token is issued in, or never. A kept grant confers, under its record category, the
  * capabilities its role carries as read that the decision accepted, of the actions payload version 1
  * defines for artifacts, records and revisions, each under its entity; a control-plane role confers
- * none, nor does a grant naming no record category. A grant on a resource the audience does not serve,
+ * none, nor does a grant naming no record category, but for the `owner` role's: a person's kept owner
+ * grant, held by them rather than through a group, confers count, view and export on `global.unmarked`
+ * of its resource, the staged records. A grant naming `global.unmarked`, the staged records, confers
+ * nothing and is not drawn on unless its role is `curator` and its resource lets its curators reach them,
+ * where it confers what any grant of its role does. A grant on a resource the audience does not serve,
  * has retired or has suppressed confers nothing, and one conferring no action is not drawn on. A grant
  * naming a field category confers nothing, and counts in neither `grantCount` nor `earliestExpiry`.
  * Every grant drawn on is counted in `grantCount`, and the earliest of their expiries, rounded down to
@@ -129,7 +175,17 @@ export const grantEntries = (
 	issuedAt: number,
 ): GrantEntries => {
 	const reachable = new Set(reachableOf(served).map(({ externalId }) => externalId));
-	const drawn = grants.flatMap((grant) => (namesFieldCategory(grant) ? [] : drawnOn(grant, reachable, issuedAt)));
+	const curatorsReaching = new Set(
+		served
+			.filter(({ curatorsReachStagedRecords }) => curatorsReachStagedRecords)
+			.map(({ externalId }) => externalId),
+	);
+	const drawn = grants.flatMap((grant) => {
+		if (grant.roleName === OWNER_ROLE) {
+			return ownerDrawnOn(grant, reachable, issuedAt);
+		}
+		return namesFieldCategory(grant) ? [] : drawnOn(grant, reachable, curatorsReaching, issuedAt);
+	});
 	const expiries = drawn.flatMap(({ expiresAt }) => (expiresAt === null ? [] : [secondOf(expiresAt)]));
 	return {
 		...(expiries.length === 0

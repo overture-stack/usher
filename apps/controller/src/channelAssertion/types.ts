@@ -25,19 +25,35 @@ export type VerifiedRejectionReason =
 	| 'reusedAssertion'
 	| 'unrepresentableJti';
 
-/** Why a channel assertion was refused, whether or not it verified. */
+/**
+ * Which kind of assertion a refusal was of: a Bridge's `channel` assertion, presented to the exchange
+ * and the revocation channel, or a `servingReport` assertion, presented to the serving report routes.
+ * The recording and the tally of a refusal name it, so an operator can tell the two apart.
+ */
+export type AssertionKind = 'channel' | 'servingReport';
+
+/** Why an assertion was refused, whether or not it verified. */
 export type RejectionReason = UnverifiedRejectionReason | VerifiedRejectionReason;
 
-/** A live key as the verifier reads it: its application, and the subkey assertions are signed under. */
-export interface AssertionKey {
+/** A live key as the verifier reads it, whatever the assertion: the application it belongs to. */
+export interface ApplicationKey {
 	applicationId: string;
+}
 
+/** A live key as the channel assertion's verifier reads it: its application, and the subkey assertions are signed under. */
+export interface AssertionKey extends ApplicationKey {
 	/** Verifies the channel assertion: HMAC-SHA256. */
 	channelAssertion: KeyObject;
 }
 
+/** A live key as the serving report assertion's verifier reads it: its application, and the subkey reports are signed under. */
+export interface ServingReportKey extends ApplicationKey {
+	/** Verifies the serving report assertion: HMAC-SHA256. */
+	servingReport: KeyObject;
+}
+
 /** Where the verifier finds an application's live keys, in memory. */
-export interface LiveKeys<Key extends AssertionKey> {
+export interface LiveKeys<Key extends ApplicationKey> {
 	/**
 	 * An application's live keys: `undefined` when no application is registered under the id, and none
 	 * for one holding no live key.
@@ -116,8 +132,9 @@ export interface RefusalCounter {
 	 *
 	 * @param reason why it was refused.
 	 * @param applicationId the application whose key the assertion verified under.
+	 * @param assertion the kind of assertion it was.
 	 */
-	count(reason: VerifiedRejectionReason, applicationId: string): void;
+	count(reason: VerifiedRejectionReason, applicationId: string, assertion: AssertionKind): void;
 }
 
 /** Where the refusals whose recording failed are written, as lines at warning. */
@@ -160,6 +177,9 @@ export type RecordingAdmission = (applicationId: string, recording: () => Promis
 
 /** What one route's recorder of refused assertions writes through, and how many recordings it may hold waiting. */
 export interface RefusalRoute {
+	/** The kind of assertion the route reads, named in each refusal it records: `channel` when omitted. */
+	assertion?: AssertionKind;
+
 	/**
 	 * The most recordings the route may hold waiting on the store at once, as
 	 * {@link pendingRecordingLimit} gives it from the size of the pool its trail uses.

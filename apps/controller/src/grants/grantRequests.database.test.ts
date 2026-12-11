@@ -173,6 +173,33 @@ suite('grant requests through the store', () => {
 		});
 	});
 
+	test('refuses granting a request naming global.unmarked at a role other than curator 422 stagedRecordsCuratorOnly, writing no grant', async () => {
+		await withHarness({ fixture: twoOwners() }, async (harness) => {
+			const requestId = requestIdOf(
+				await createSelfGrant(await administratorCaller(harness), selfGrantUntil(inTwoHours())),
+			);
+			// A request recorded before a grant naming the staged records was refused at its creation.
+			const { schema } = harness.database;
+			await harness.clients.migration.query('BEGIN');
+			await harness.clients.migration.query("SELECT set_config('usher.actor_type', 'system', true)");
+			await harness.clients.migration.query(
+				`UPDATE ${schema}.grant_requests
+            SET record_category_id = (SELECT id FROM ${schema}.categories WHERE scope = 'global' AND name = 'unmarked')
+          WHERE id = $1`,
+				[requestId],
+			);
+			await harness.clients.migration.query('COMMIT');
+			const grantsBefore = await storedGrants(harness);
+
+			const answer = await decideGrantRequest(await personCaller(harness, CAST.ownerOfA1), requestId, 'grant');
+
+			assert.equal(answer.status, 422);
+			assert.equal(answer.problem?.code, 'stagedRecordsCuratorOnly');
+			assert.deepEqual(await storedGrants(harness), grantsBefore);
+			assert.equal((await storedGrantRequest(harness, requestId)).decision, null);
+		});
+	});
+
 	test('keeps a decision once made, refuses one by the principal who asked, and lets a request lapse at its expiry', async () => {
 		const clock = adjustableClock();
 		await withHarness({ configuration: { clock: clock.clock }, fixture: twoOwners() }, async (harness) => {
@@ -183,7 +210,7 @@ suite('grant requests through the store', () => {
 				await createSelfGrant(
 					administrator,
 					selfGrantUntil(new Date(clock.clock.now() + MINUTE_MS).toISOString(), {
-						category: 'global.unmarked',
+						category: 'global.anyone',
 					}),
 				),
 			);

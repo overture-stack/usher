@@ -1,4 +1,5 @@
 import type {
+	GlobalCategoryName,
 	GrantRuleRecipient,
 	GrantRule,
 	GrantRuleAction,
@@ -14,29 +15,19 @@ const read = <Value>(value: Value): SettingReading<Value> => ({ kind: 'read', va
 
 const refuse = (rule: string): Refused => ({ kind: 'refused', rule });
 
+// The category of the staged records, which no rule names, in any letter case.
 const UNMARKED = 'global.unmarked';
+
+// A global category as a payload names it: `global.` and a name holding no dot.
+const GLOBAL_CATEGORY = /^global\.[^.]+$/u;
 
 const ACTIONS: readonly GrantRuleAction[] = ['count', 'view', 'export'];
 
-const READ_EVERYWHERE: readonly GrantRuleCategory[] = [{ actions: ACTIONS, name: UNMARKED }];
-
 /**
- * The grant rules an instance holds before an admin changes them: everyone reads open resources, and
- * everyone signed in reads open and registered ones, each in count, view and export.
+ * The grant rules an instance holds before an admin changes them: none, so it shares nothing until it
+ * registers the categories its rules name and writes them.
  */
-export const DEFAULT_GRANT_RULES: GrantRules = [
-	{
-		resources: [{ accessLevel: 'open', categories: READ_EVERYWHERE }],
-		to: 'everyone',
-	},
-	{
-		resources: [
-			{ accessLevel: 'open', categories: READ_EVERYWHERE },
-			{ accessLevel: 'registered', categories: READ_EVERYWHERE },
-		],
-		to: 'signedIn',
-	},
-];
+export const DEFAULT_GRANT_RULES: GrantRules = [];
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -50,6 +41,9 @@ const isRecipient = (value: unknown): value is GrantRuleRecipient =>
 
 const isAccessLevel = (value: unknown): value is GrantRuleResource['accessLevel'] =>
 	typeof value === 'string' && ACCESS_LEVELS.includes(value);
+
+const isGlobalCategory = (value: unknown): value is GlobalCategoryName =>
+	typeof value === 'string' && GLOBAL_CATEGORY.test(value);
 
 const isAction = (value: unknown): value is GrantRuleAction =>
 	typeof value === 'string' && ACTION_NAMES.includes(value);
@@ -100,11 +94,14 @@ const readCategory = (value: unknown): SettingReading<GrantRuleCategory> => {
 		return members;
 	}
 	const { actions, name } = members.value;
-	if (name !== UNMARKED) {
-		return refuse('name is not global.unmarked, the only category accepted for now');
+	if (!isGlobalCategory(name)) {
+		return refuse('holds a category whose name is not global. followed by a name holding no dot');
+	}
+	if (name.toLowerCase() === UNMARKED) {
+		return refuse('names global.unmarked, the staged records, which no rule names');
 	}
 	const readActionList = readActions(actions);
-	return readActionList.kind === 'read' ? read({ actions: readActionList.value, name: UNMARKED }) : readActionList;
+	return readActionList.kind === 'read' ? read({ actions: readActionList.value, name }) : readActionList;
 };
 
 const readCategories = (value: unknown): SettingReading<readonly GrantRuleCategory[]> => {
@@ -112,7 +109,9 @@ const readCategories = (value: unknown): SettingReading<readonly GrantRuleCatego
 	if (categories.kind === 'refused') {
 		return categories;
 	}
-	return duplicated(categories.value, (category) => category.name) ? refuse('names a category twice') : categories;
+	return duplicated(categories.value, (category) => category.name.toLowerCase())
+		? refuse('names a category twice')
+		: categories;
 };
 
 const readResource = (value: unknown): SettingReading<GrantRuleResource> => {
@@ -157,9 +156,11 @@ const readEntry = (value: unknown): SettingReading<GrantRule> => {
  * Reads the grant rules a seed file, the Management API or the store gives: a list of entries, each
  * for one recipient, every member required and no other taken. A recipient is named by at most one
  * entry, an access level by at most one resource, a category by at most one category and an action by
- * at most one place in its category, and every plural member is a list, empty included. Only
- * `global.unmarked` is accepted as a category, and its actions are drawn from count, view and export, never
- * more. The order of members is not judged.
+ * at most one place in its category, and every plural member is a list, empty included. A category is
+ * `global.` and a name holding no dot, never `global.unmarked` in any letter case, and two names differing
+ * only in letter case are the same category. Its actions are drawn from count, view and export, never
+ * more. Whether the instance has registered a category is judged where the store is read, not here. The
+ * order of members is not judged.
  *
  * @param value the value as the source gives it, before any reading.
  */

@@ -25,7 +25,15 @@ const CONFIGURATION = {
 	policyPrefixes: ['WW-', 'WW-STUDY-'],
 } as const;
 
-const EMPTY_STORE: ImportStore = { definedFieldNames: [], resources: [], submitterGrants: [] };
+// The platform's maximum length of an externalId, as a store holding no instance setting would judge it.
+const PLATFORM_MAXIMUM = 128;
+
+const EMPTY_STORE: ImportStore = {
+	definedDetailNames: [],
+	externalIdMaximumLength: PLATFORM_MAXIMUM,
+	resources: [],
+	submitterGrants: [],
+};
 
 // A Keycloak user approved in EGO, whose subject the directory holds under the same address.
 const keycloakUser = (name: string, overrides: Partial<EgoUser> = {}): EgoUser => ({
@@ -259,7 +267,7 @@ suite('planning an EGO import: studies', () => {
 		assert.deepEqual(plan.report.resourcesWithoutOwner, []);
 	});
 
-	test("registers a new study with the configured access level, its details' name and description, reporting every field value the instance does not define", () => {
+	test("registers a new study with the configured access level, its details' name and description, reporting every detail value the instance does not define", () => {
 		const plan = planImport(
 			inputOf({
 				policies: [policyOf('WW-STUDY-A1', []), policyOf('WW-STUDY-B2', [])],
@@ -267,7 +275,7 @@ suite('planning an EGO import: studies', () => {
 					{
 						description: 'Cardiac outcomes',
 						displayName: 'Cardiac',
-						fields: { organ: 'heart' },
+						details: { organ: 'heart' },
 						studyId: 'A1',
 					},
 				],
@@ -279,21 +287,126 @@ suite('planning an EGO import: studies', () => {
 				accessLevel: 'grant',
 				description: 'Cardiac outcomes',
 				externalId: 'A1',
-				fieldValues: {},
+				detailValues: {},
 				name: 'Cardiac',
 			},
-			{ accessLevel: 'grant', description: null, externalId: 'B2', fieldValues: {}, name: 'B2' },
+			{ accessLevel: 'grant', description: null, externalId: 'B2', detailValues: {}, name: 'B2' },
 		]);
-		assert.deepEqual(plan.report.studies[0]?.undefinedFields, [{ name: 'organ', value: 'heart' }]);
+		assert.deepEqual(plan.report.studies[0]?.undefinedDetails, [{ name: 'organ', value: 'heart' }]);
 		assert.deepEqual(plan.report.resourcesWithoutOwner, ['A1', 'B2']);
 	});
 
-	test('writes the values of the fields the instance defines, and never changes an existing resource', () => {
-		const details = [{ displayName: 'Renamed', fields: { organ: 'heart', site: 'Toronto' }, studyId: 'A1' }];
+	test('reports a study whose display name is blank, or whose display name or description is too long once normalized to NFC, registering none of them', () => {
+		const ana = keycloakUser('ana');
+		const world: World = {
+			groups: [groupOf('b1-submitters', ['ana'])],
+			policies: [
+				policyOf('WW-STUDY-B1', [['b1-submitters', 'WRITE']]),
+				policyOf('WW-STUDY-B1x', []),
+				policyOf('WW-STUDY-C1', []),
+				policyOf('WW-STUDY-D1', []),
+				policyOf('WW-STUDY-F1', []),
+			],
+			studyDetails: [
+				{ displayName: '', studyId: 'B1' },
+				{ displayName: '   ', studyId: 'B1x' },
+				{ displayName: 'a'.repeat(257), studyId: 'C1' },
+				{ description: 'a'.repeat(4097), studyId: 'D1' },
+				{ description: 'a'.repeat(4097), displayName: 'a'.repeat(257), studyId: 'F1' },
+			],
+			users: [ana],
+		};
+		const plan = planImport(inputOf(world));
+
+		assert.deepEqual(
+			plan.report.studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+			[
+				{ outcome: 'reported', reasons: ['displayNameBlank'], studyId: 'B1' },
+				{ outcome: 'reported', reasons: ['displayNameBlank'], studyId: 'B1x' },
+				{ outcome: 'reported', reasons: ['displayNameTooLong'], studyId: 'C1' },
+				{ outcome: 'reported', reasons: ['descriptionTooLong'], studyId: 'D1' },
+				{ outcome: 'reported', reasons: ['displayNameTooLong', 'descriptionTooLong'], studyId: 'F1' },
+			],
+		);
+		assert.deepEqual(plan.writes.resources, []);
+		assert.deepEqual(memberOf(studyNamed(world, 'B1'), 'ana'), {
+			address: 'ana@example.org',
+			addressDiffers: false,
+			egoId: 'ego-ana',
+			policies: ['WW-STUDY-B1'],
+			reason: 'studyNotImported',
+			resolution: null,
+			subject: null,
+		});
+		assert.deepEqual(plan.writes.grants, []);
+	});
+
+	test('registers a study whose display name and description sit exactly at their limits once normalized to NFC', () => {
+		const displayName = `e\u0301${'a'.repeat(255)}`;
+		const description = 'a'.repeat(4096);
+		const plan = planImport(
+			inputOf({
+				policies: [policyOf('WW-STUDY-E1', [])],
+				studyDetails: [{ description, displayName, studyId: 'E1' }],
+			}),
+		);
+
+		assert.deepEqual(
+			plan.report.studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+			[{ outcome: 'registered', reasons: [], studyId: 'E1' }],
+		);
+		assert.equal(plan.writes.resources[0]?.name, displayName);
+		assert.equal(plan.writes.resources[0]?.description, description);
+	});
+
+	test('judges the details of no existing resource and no skipped study, adding them to a study reported for any other reason', () => {
+		const plan = planImport(
+			inputOf({
+				holdingData: ['-A1', '-D4'],
+				policies: [
+					policyOf('WW-STUDY-B2', []),
+					policyOf('WW-STUDY-C3', []),
+					policyOf('WW-STUDY--A1', []),
+					policyOf('WW-STUDY--D4', []),
+					policyOf('WW-STUDY-a b', []),
+				],
+				store: {
+					...EMPTY_STORE,
+					resources: [
+						{ externalId: 'B2', retired: true },
+						{ externalId: 'C3', retired: false },
+						{ externalId: '-D4', retired: false },
+					],
+				},
+				studyDetails: [
+					{ displayName: '', studyId: 'B2' },
+					{ displayName: '', studyId: 'C3' },
+					{ displayName: '', studyId: '-A1' },
+					{ displayName: '', studyId: '-D4' },
+					{ displayName: '', studyId: 'a b' },
+				],
+			}),
+		);
+
+		assert.deepEqual(
+			plan.report.studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+			[
+				{ outcome: 'reported', reasons: ['badFirstCharacter', 'displayNameBlank'], studyId: '-A1' },
+				{ outcome: 'reported', reasons: ['badFirstCharacter'], studyId: '-D4' },
+				{ outcome: 'reported', reasons: ['retiredResource', 'displayNameBlank'], studyId: 'B2' },
+				{ outcome: 'existing', reasons: [], studyId: 'C3' },
+				{ outcome: 'skipped', reasons: ['outsideCharacterSet'], studyId: 'a b' },
+			],
+		);
+		assert.deepEqual(plan.writes.resources, []);
+	});
+
+	test('writes the values of the details the instance defines, and never changes an existing resource', () => {
+		const details = [{ displayName: 'Renamed', details: { organ: 'heart', site: 'Toronto' }, studyId: 'A1' }];
 		const fresh = planImport(
 			inputOf({
 				policies: [policyOf('WW-STUDY-A1', [])],
-				store: { ...EMPTY_STORE, definedFieldNames: ['site'] },
+				store: { ...EMPTY_STORE, definedDetailNames: ['site'] },
 				studyDetails: details,
 			}),
 		);
@@ -302,15 +415,15 @@ suite('planning an EGO import: studies', () => {
 				policies: [policyOf('WW-STUDY-A1', [])],
 				store: {
 					...EMPTY_STORE,
-					definedFieldNames: ['site'],
+					definedDetailNames: ['site'],
 					resources: [{ externalId: 'A1', retired: false }],
 				},
 				studyDetails: details,
 			}),
 		);
 
-		assert.deepEqual(fresh.writes.resources[0]?.fieldValues, { site: 'Toronto' });
-		assert.deepEqual(fresh.report.studies[0]?.undefinedFields, [{ name: 'organ', value: 'heart' }]);
+		assert.deepEqual(fresh.writes.resources[0]?.detailValues, { site: 'Toronto' });
+		assert.deepEqual(fresh.report.studies[0]?.undefinedDetails, [{ name: 'organ', value: 'heart' }]);
 		assert.deepEqual(existing.writes.resources, []);
 	});
 
@@ -604,9 +717,85 @@ suite('the lookups an EGO import needs', () => {
 			users,
 		});
 
-		assert.deepEqual(importLookups(exported, configuration), {
+		assert.deepEqual(importLookups(exported, configuration, PLATFORM_MAXIMUM), {
 			addresses: ['ana@example.org', 'cy@example.org', 'dee@example.org', 'eve@example.org'],
 			subjects: ['subject-ana', 'subject-eve'],
 		});
+	});
+});
+
+suite("an instance's cap on an externalId's length, as the plan judges it", () => {
+	const CAP = 36;
+	const LONG_ID = 'A'.repeat(37);
+	const FITTING_ID = 'A'.repeat(CAP);
+
+	// One study named by `studyId`, holding one approved member, with data or without, under a cap of 36.
+	const studyNamedBy = (studyId: string, holdingData: boolean): World => ({
+		groups: [groupOf('submitters', ['ana'])],
+		holdingData: holdingData ? [studyId] : [],
+		policies: [policyOf(`WW-STUDY-${studyId}`, [['submitters', 'WRITE']])],
+		store: { ...EMPTY_STORE, externalIdMaximumLength: CAP },
+		users: [keycloakUser('ana')],
+	});
+
+	test('reports a study holding data whose id is longer than the cap as tooLong', () => {
+		const study = studyNamed(studyNamedBy(LONG_ID, true), LONG_ID);
+
+		assert.deepEqual(study.reasons, ['tooLong']);
+		assert.equal(study.outcome, 'reported');
+	});
+
+	test('skips a study holding no data whose id is longer than the cap, as the allowed set does', () => {
+		const study = studyNamed(studyNamedBy(LONG_ID, false), LONG_ID);
+
+		assert.deepEqual(study.reasons, ['tooLong']);
+		assert.equal(study.outcome, 'skipped');
+	});
+
+	test('seeks no member of a study whose id is longer than the cap, and seeks the same members at the platform maximum', () => {
+		const LONG_STUDY = 'A'.repeat(37);
+		const { configuration, export: exported } = inputOf(studyNamedBy(LONG_STUDY, true));
+
+		assert.deepEqual(importLookups(exported, configuration, CAP), { addresses: [], subjects: [] });
+		assert.deepEqual(importLookups(exported, configuration, PLATFORM_MAXIMUM), {
+			addresses: ['ana@example.org'],
+			subjects: ['subject-ana'],
+		});
+	});
+
+	test('does not report a study whose resource exists already as tooLong, judging its members as for any existing study', () => {
+		const LONG_RESOURCE = 'A'.repeat(40);
+		const world: World = {
+			...studyNamedBy(LONG_RESOURCE, true),
+			store: {
+				...EMPTY_STORE,
+				externalIdMaximumLength: CAP,
+				resources: [{ externalId: LONG_RESOURCE, retired: false }],
+			},
+		};
+		const uncapped = studyNamed(
+			{
+				...world,
+				store: {
+					...EMPTY_STORE,
+					externalIdMaximumLength: PLATFORM_MAXIMUM,
+					resources: world.store?.resources ?? [],
+				},
+			},
+			LONG_RESOURCE,
+		);
+
+		const study = studyNamed(world, LONG_RESOURCE);
+
+		assert.equal(study.outcome, 'existing');
+		assert.deepEqual(study.reasons, []);
+		assert.deepEqual(study.members, uncapped.members);
+	});
+
+	test('registers a study whose id is exactly the cap long', () => {
+		const study = studyNamed(studyNamedBy(FITTING_ID, true), FITTING_ID);
+
+		assert.deepEqual(study.reasons, []);
+		assert.equal(study.outcome, 'registered');
 	});
 });

@@ -9,6 +9,7 @@ import type {
 	Principal,
 } from '../managementApi/index.js';
 import { countedWithRefusal } from './countedWithRefusal.js';
+import { judgeStagedRecords } from './grantCategory.js';
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import { readGrantRequestPage } from './grantRequestPage.js';
 import { grantRequestView } from './grantRequestView.js';
@@ -69,6 +70,12 @@ const grant = async (
 	{ autoAccept, decidedBy, now, record, request, sourceIp }: Deciding,
 ): Promise<OperationOutcome> => {
 	const role = (await grants.findRole(request.role)) ?? roleMissing();
+	await judgeStagedRecords(grants, {
+		category: request.category === null ? null : { scopedName: request.category },
+		naming: { kind: 'wholeResource' },
+		resourceId: request.resourceId,
+		role,
+	});
 	const placed =
 		(await placeGrant(grants, {
 			acceptance: ACCEPTANCE_OF[request.kind](request, role, autoAccept),
@@ -99,6 +106,7 @@ const grant = async (
 			expiresAt: eventInstant(request.expiresAt.getTime()),
 			grantId: placed.id,
 			granteeSubject: request.holderSubject,
+			...(placed.replacedGrantId === undefined ? {} : { replacedGrantId: placed.replacedGrantId }),
 			requestId: request.id,
 			requestedBySubject: request.requestedBySubject,
 			resourceId: request.resource,

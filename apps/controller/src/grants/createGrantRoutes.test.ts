@@ -8,15 +8,19 @@ import type { AccountReading, AddressResolution } from '../directory/index.js';
 import type { AuditEvent } from '../eventLog/index.js';
 import { createServer } from '../http/index.js';
 import type { ResourceStanding } from '../resourceStanding/index.js';
+import type { GlobalCategoryName } from '../settings/index.js';
 import { createGrantRoutes } from './createGrantRoutes.js';
 import { cursorAfterId } from './idCursor.js';
 import type {
 	GrantStore,
+	InvitationStore,
 	NewDecision,
 	NewGrant,
 	NewGrantRequest,
+	NewInvitation,
 	StoredGrant,
 	StoredGrantRequest,
+	StoredInvitation,
 	StoredRole,
 } from './types.js';
 
@@ -27,6 +31,8 @@ const SECONDS = Math.floor(NOW / 1000);
 const ISSUER = 'https://auth.example.org/realms/usher';
 
 const GRANT_ID = '6b1f3c2e-8a4d-4f7b-9c1e-2d3a4b5c6d7e';
+
+const INVITATION_ID = '9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
 const UNKNOWN_GRANT_ID = '0c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f';
 
@@ -42,6 +48,33 @@ const VIEWER: StoredRole = {
 };
 
 const ROLES: Readonly<Record<string, StoredRole>> = {
+	curator: {
+		capabilities: [
+			'artifact.create',
+			'record.count',
+			'record.create',
+			'record.delete',
+			'record.export',
+			'record.update',
+			'record.view',
+		],
+		id: 'role-curator',
+		name: 'curator',
+		plane: 'data',
+	},
+	editor: {
+		capabilities: [
+			'artifact.create',
+			'record.count',
+			'record.create',
+			'record.export',
+			'record.update',
+			'record.view',
+		],
+		id: 'role-editor',
+		name: 'editor',
+		plane: 'data',
+	},
 	owner: {
 		capabilities: ['grant.create', 'grant.revoke', 'resource.view'],
 		id: 'role-owner',
@@ -148,6 +181,9 @@ interface World {
 	/** What failure the transaction's COMMIT meets, where one does. */
 	commitFailure?: unknown;
 
+	/** Whether STUDY-A1 lets its curators reach its staged records, `global.unmarked`. */
+	curatorsReachStagedRecords: boolean;
+
 	/** How many counted owners a resource has besides a grant's holder. */
 	countedOwnersBesides: number;
 
@@ -178,6 +214,15 @@ interface World {
 	/** Whether a request finds its holder holding a live grant on its terms. */
 	holdsLive: boolean;
 
+	/** Whether an invitation is found pending already on the terms of one to write. */
+	invitationPending: boolean;
+
+	/** The invitation the store holds, claimable by the address given in lower case, or none. */
+	invitation: { claimableBy: string; stored: StoredInvitation } | undefined;
+
+	/** The account the directory holds for each subject: its address, and whether it is verified. */
+	accountsBySubject: Readonly<Record<string, { email: string | null; emailVerified: boolean }>>;
+
 	/** Whether a request finds one by the same person on its terms already, pending and unlapsed. */
 	pendingRequest: boolean;
 
@@ -186,6 +231,9 @@ interface World {
 
 	/** Where each subject stands on STUDY-A1. */
 	standings: Readonly<Record<string, Partial<ResourceStanding>>>;
+
+	/** The category a submitter's grant naming none takes, or `null` while the instance sets none. */
+	submitterCategory: GlobalCategoryName | null;
 
 	/** The live submitter grants the store holds, each in a category of its own. */
 	submitterGrants: readonly StoredGrant[];
@@ -203,6 +251,12 @@ interface Read {
 
 interface Stand {
 	calls: Call[];
+
+	/** Each call of the invitation store but writing one, as made. */
+	invitationCalls: { method: keyof InvitationStore; values: readonly unknown[] }[];
+
+	/** Each invitation to write the store was asked for, as asked. */
+	invitations: NewInvitation[];
 
 	/** The subject of each grant write counted against the grant rate, once it committed. */
 	counted: string[];
@@ -232,6 +286,7 @@ const WORLD: World = {
 		'global.unmarked': 'category-unmarked',
 	},
 	countedOwners: ['person-ana', 'person-dana'],
+	curatorsReachStagedRecords: false,
 	liveAdministrators: 2,
 	countedOwnersBesides: 1,
 	directory: 'answering',
@@ -240,6 +295,9 @@ const WORLD: World = {
 	held: false,
 	registered: [STUDY_A1.externalId],
 	holdsLive: false,
+	invitation: undefined,
+	invitationPending: false,
+	accountsBySubject: {},
 	pendingRequest: false,
 	requestRows: [],
 	standings: {
@@ -248,6 +306,7 @@ const WORLD: World = {
 		'subject-bo': { holder: true },
 		'subject-cy': { holder: true },
 	},
+	submitterCategory: 'global.controlled',
 	submitterGrants: [],
 };
 
@@ -272,18 +331,24 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 			called('countLiveAdministrators');
 			return world.liveAdministrators;
 		},
+		curatorsReachStagedRecords: async (resourceId) => {
+			called('curatorsReachStagedRecords', resourceId);
+			return world.curatorsReachStagedRecords;
+		},
 		countedOwnersOf: async (question) => {
 			called('countedOwnersOf', question);
 			return world.countedOwners;
 		},
-		endExpiredGrant: async (terms, now) => {
-			called('endExpiredGrant', terms, now);
-			return true;
+		endReplaceableGrant: async (terms, now) => {
+			called('endReplaceableGrant', terms, now);
+			return undefined;
 		},
 		findOfferedCategory: async (scopedName, resourceId) => {
 			called('findOfferedCategory', scopedName, resourceId);
-			const id = world.categories[scopedName];
-			return id === undefined ? undefined : { id, scopedName };
+			const registered = Object.entries(world.categories).find(
+				([name]) => name.toLowerCase() === scopedName.toLowerCase(),
+			);
+			return registered === undefined ? undefined : { id: registered[1], scopedName: registered[0] };
 		},
 		findOrRecordPerson: async (subject, now) => {
 			called('findOrRecordPerson', subject, now);
@@ -296,6 +361,10 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 		findRole: async (name) => {
 			called('findRole', name);
 			return ROLES[name];
+		},
+		isLiveAdministrator: async (subject) => {
+			called('isLiveAdministrator', subject);
+			return ADMINISTRATOR_SUBJECTS.includes(subject);
 		},
 		holdsLiveGrant: async (terms, now) => {
 			called('holdsLiveGrant', terms, now);
@@ -363,11 +432,55 @@ const fakeStore = (world: World, calls: Call[]): GrantStore => {
 	};
 };
 
+// An invitation store answering from the world given, keeping each invitation it is asked to write and
+// each call of the others.
+const fakeInvitationStore = (world: World, stand: Pick<Stand, 'invitationCalls' | 'invitations'>): InvitationStore => {
+	const called = (method: keyof InvitationStore, ...values: unknown[]): void => {
+		stand.invitationCalls.push({ method, values });
+	};
+	return {
+		deleteInvitation: async (invitationId) => {
+			called('deleteInvitation', invitationId);
+		},
+		insertInvitation: async (invitation) => {
+			stand.invitations.push(invitation);
+			return world.invitationPending ? undefined : INVITATION_ID;
+		},
+		locateInvitation: async (invitationId) => {
+			called('locateInvitation', invitationId);
+			return world.invitation?.stored.id === invitationId
+				? { externalId: world.invitation.stored.resource, resourceId: world.invitation.stored.resourceId }
+				: undefined;
+		},
+		readClaimableInvitation: async ({ address, invitationId }) => {
+			called('readClaimableInvitation', address, invitationId);
+			return world.invitation?.stored.id === invitationId &&
+				world.invitation.claimableBy === address.toLowerCase()
+				? world.invitation.stored
+				: undefined;
+		},
+		readPendingInvitation: async ({ invitationId }) => {
+			called('readPendingInvitation', invitationId);
+			return world.invitation?.stored.id === invitationId ? world.invitation.stored : undefined;
+		},
+		withdrawInvitation: async (withdrawal) => {
+			called('withdrawInvitation', withdrawal);
+		},
+	};
+};
+
 // A directory answering from the world given, keeping each address it is asked to resolve, and
 // holding no account by subject.
 const fakeDirectory = (world: World, lookups: string[]) => ({
-	accountOf: async (): Promise<AccountReading> =>
-		world.directory === 'answering' ? { kind: 'absent' } : { kind: world.directory },
+	accountOf: async (subject: string): Promise<AccountReading> => {
+		if (world.directory !== 'answering') {
+			return { kind: world.directory };
+		}
+		const account = world.accountsBySubject[subject];
+		return account === undefined
+			? { kind: 'absent' }
+			: { account: { ...account, familyName: null, givenName: null }, kind: 'held' };
+	},
 	resolveAddress: async (address: string): Promise<AddressResolution> => {
 		lookups.push(address);
 		if (world.directory !== 'answering') {
@@ -420,6 +533,8 @@ const standUp = (context: TestContext, world: Partial<World> = {}, autoAccept = 
 	const stand = {
 		calls: [] as Call[],
 		counted: [] as string[],
+		invitationCalls: [] as { method: keyof InvitationStore; values: readonly unknown[] }[],
+		invitations: [] as NewInvitation[],
 		lookups: [] as string[],
 		reads: [] as Read[],
 		recorded: [] as AuditEvent[],
@@ -456,6 +571,7 @@ const standUp = (context: TestContext, world: Partial<World> = {}, autoAccept = 
 				},
 			},
 			grantStoreOf: () => fakeStore(known, stand.calls),
+			invitationStoreOf: () => fakeInvitationStore(known, stand),
 			settings: {
 				clock: { now: () => NOW },
 				grantAutoAccept: autoAccept,
@@ -464,7 +580,7 @@ const standUp = (context: TestContext, world: Partial<World> = {}, autoAccept = 
 				selfGrantMaximumLifetimeSeconds: 86_400,
 				stepUpLevel: 'confirmation',
 				stepUpWindowSeconds: 300,
-				submitterCategory: 'global.unmarked',
+				submitterCategory: known.submitterCategory,
 			},
 			store: {
 				// Whether the store holds the resource a refused request's body names by its externalId, for a question
@@ -647,7 +763,7 @@ suite('creating a grant', () => {
 			'findOfferedCategory',
 			'findOrRecordPerson',
 			'findOrRecordPerson',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 		]);
 		const terms = {
@@ -657,7 +773,7 @@ suite('creating a grant', () => {
 			roleId: 'role-viewer',
 		};
 		assert.deepEqual(
-			stand.calls.filter(({ method }) => ['endExpiredGrant', 'insertGrant', 'readStanding'].includes(method)),
+			stand.calls.filter(({ method }) => ['endReplaceableGrant', 'insertGrant', 'readStanding'].includes(method)),
 			[
 				{
 					method: 'readStanding',
@@ -670,7 +786,7 @@ suite('creating a grant', () => {
 						},
 					],
 				},
-				{ method: 'endExpiredGrant', values: [terms, new Date(NOW)] },
+				{ method: 'endReplaceableGrant', values: [terms, new Date(NOW)] },
 				{
 					method: 'insertGrant',
 					values: [
@@ -735,9 +851,9 @@ suite('creating a grant', () => {
 		});
 
 		assert.equal(created.statusCode, 201);
-		assert.equal(firstWritten(created)['category'], 'global.unmarked');
+		assert.equal(firstWritten(created)['category'], 'global.controlled');
 		assert.deepEqual(stand.calls.find(({ method }) => method === 'findOfferedCategory')?.values, [
-			'global.unmarked',
+			'global.controlled',
 			'resource-a1',
 		]);
 	});
@@ -890,6 +1006,78 @@ suite('creating a grant', () => {
 		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
 	});
 
+	test('refuses a grant naming global.unmarked, the staged records, 422 stagedRecordsCuratorOnly naming its place in categories, for a viewer, an editor and a submitter, in any letter case, writing nothing', async (context) => {
+		const stand = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await ['viewer', 'editor', 'submitter'].reduce<Promise<readonly unknown[]>>(
+			async (earlier, role) => [
+				...(await earlier),
+				await create(stand, 'ana', {
+					...VIEWER_CREATION,
+					categories: ['global.controlled', 'GLOBAL.Unmarked'],
+					role,
+				}).then((answered) => [...outcomeOf(answered), parsed(answered)['categoryIndex']]),
+			],
+			Promise.resolve([]),
+		);
+
+		assert.deepEqual(refused, [
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+		]);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+		assert.deepEqual(
+			stand.recorded.map(({ data, type }) => [type, data['result']]),
+			[
+				['grant.creation', 'denied'],
+				['grant.creation', 'denied'],
+				['grant.creation', 'denied'],
+			],
+		);
+	});
+
+	test("refuses a curator's grant naming global.unmarked 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and writes it on one that does", async (context) => {
+		const body = { ...VIEWER_CREATION, categories: ['global.unmarked'], role: 'curator' };
+		const notAllowing = standUp(context);
+		const allowing = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await create(notAllowing, 'ana', body);
+		const created = await create(allowing, 'ana', body);
+
+		assert.deepEqual(
+			[...outcomeOf(refused), parsed(refused)['categoryIndex']],
+			[422, 'stagedRecordsCuratorOnly', 0],
+		);
+		assert.equal(methodsCalled(notAllowing).includes('insertGrant'), false);
+		assert.equal(created.statusCode, 201);
+		assert.deepEqual(
+			[firstWritten(created)['category'], firstWritten(created)['role']],
+			['global.unmarked', 'curator'],
+		);
+		assert.deepEqual(valuesOf(allowing, 'curatorsReachStagedRecords'), ['resource-a1']);
+	});
+
+	test('refuses a submitter grant naming no category 422 submitterCategoryUnset while the instance sets no submitter category, writing nothing', async (context) => {
+		const stand = standUp(context, { submitterCategory: null });
+
+		const refused = await create(stand, 'administrator', {
+			holder: { subject: 'subject-cy' },
+			resource: 'STUDY-A1',
+			role: 'submitter',
+		});
+		const named = await create(stand, 'administrator', {
+			categories: ['global.controlled'],
+			holder: { subject: 'subject-cy' },
+			resource: 'STUDY-A1',
+			role: 'submitter',
+		});
+
+		assert.deepEqual(outcomeOf(refused), [422, 'submitterCategoryUnset']);
+		assert.equal(named.statusCode, 201);
+		assert.equal(stand.calls.filter(({ method }) => method === 'insertGrant').length, 1);
+	});
+
 	test('answers a retirement committed first 404 resourceNotFound, as for a retired resource', async (context) => {
 		const stand = standUp(context, {
 			commitFailure: Object.assign(new Error('a retired resource'), {
@@ -937,7 +1125,7 @@ suite('creating a grant whose holder is named by address', () => {
 		);
 		assert.deepEqual(eventData(stand), [
 			{
-				category: 'global.unmarked',
+				category: 'global.controlled',
 				grantId: GRANT_ID,
 				granteeSubject: 'subject-bo',
 				resourceId: 'STUDY-A1',
@@ -985,26 +1173,47 @@ suite('creating a grant whose holder is named by address', () => {
 		assert.equal(methodsCalled(stand).includes('findOrRecordPerson'), false);
 	});
 
-	test('answers a platform administrator 404 holderNotFound for an address held by no single account, recording it denied and writing nothing', async (context) => {
+	test('answers a platform administrator 202 for an address held by no single account as it answers a counted owner, writing an invitation in place of a grant and recording it created', async (context) => {
 		const stand = standUp(context);
 
-		const refused = await create(stand, 'administrator', submitterAt('nobody@example.org'));
+		const invited = await create(stand, 'administrator', submitterAt('Nobody@Example.org'));
 
-		assert.deepEqual(outcomeOf(refused), [404, 'holderNotFound']);
-		assert.equal(methodsCalled(stand).includes('findOrRecordPerson'), false);
-		assert.deepEqual(eventsOf(stand), [
+		assert.equal(invited.statusCode, 202);
+		assert.deepEqual(parsed(invited), {
+			categories: ['global.controlled'],
+			email: 'Nobody@Example.org',
+			kind: 'grantByAddress',
+			resource: 'STUDY-A1',
+			role: 'submitter',
+		});
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+		assert.deepEqual(stand.invitations, [
 			{
-				reason: 'holderNotFound',
-				resourceId: 'STUDY-A1',
-				result: 'denied',
-				severity: 'warning',
-				sourceIp: '127.0.0.1',
-				type: 'grant.creation',
+				categoryIds: ['category-controlled'],
+				email: 'Nobody@Example.org',
+				expiresAt: null,
+				invitedAt: new Date(NOW),
+				invitedBy: 'person-administrator',
+				resourceId: 'resource-a1',
+				roleId: 'role-submitter',
 			},
 		]);
+		assert.deepEqual(eventsOf(stand), [
+			{
+				categories: ['global.controlled'],
+				invitationId: INVITATION_ID,
+				resourceId: 'STUDY-A1',
+				result: 'succeeded',
+				role: 'submitter',
+				severity: 'info',
+				sourceIp: '127.0.0.1',
+				type: 'invitation.creation',
+			},
+		]);
+		assert.equal(invited.body.includes('nobody@example.org'), false);
 	});
 
-	test('answers a counted owner the same way, records the same event and writes nothing, whether no account holds the address or several do', async (context) => {
+	test('answers a counted owner the same way, records the same event, and writes an invitation, whether no account holds the address or several do', async (context) => {
 		const stand = standUp(context, { addressesOfSeveral: ['shared@example.org'] });
 		const viewerAt = (email: string) => ({
 			...VIEWER_CREATION,
@@ -1021,7 +1230,140 @@ suite('creating a grant whose holder is named by address', () => {
 		assert.deepEqual(parsed(several), { ...(parsed(none) as object), email: 'Shared@Example.org' });
 		assert.deepEqual(Object.keys(none.headers).toSorted(), Object.keys(several.headers).toSorted());
 		assert.equal(stand.calls.filter(({ method }) => method === 'insertGrant').length, 0);
+		assert.deepEqual(
+			stand.invitations.map(({ email }) => email),
+			['Nobody@Example.org', 'Shared@Example.org'],
+		);
 		assert.deepEqual(eventsAfterSeveral, eventsAfterNone);
+		assert.deepEqual(
+			eventsAfterNone.map(({ type }) => type),
+			['invitation.creation'],
+		);
+	});
+
+	test('answers a counted owner the identical 202 whether an account holding the address already holds the grant, holds it not, or no account holds the address, writing nothing for the first but its recorded refusal and its count', async (context) => {
+		const viewerAt = (email: string) => ({ ...VIEWER_CREATION, holder: { email } });
+		const holding = standUp(context, { held: true });
+		const free = standUp(context);
+
+		const alreadyHolds = await create(holding, 'ana', viewerAt('Cy@Example.org'));
+		const notHolding = await create(free, 'ana', viewerAt('Cy@Example.org'));
+		const noAccount = await create(free, 'ana', viewerAt('Nobody@Example.org'));
+
+		assert.deepEqual(parsed(alreadyHolds), parsed(notHolding));
+		assert.deepEqual(parsed(alreadyHolds), { ...parsed(noAccount), email: 'Cy@Example.org' });
+		assert.deepEqual(
+			[alreadyHolds, notHolding, noAccount].map(({ statusCode }) => statusCode),
+			[202, 202, 202],
+		);
+		assert.deepEqual(eventsOf(holding), [
+			{
+				reason: 'alreadyHolds',
+				resourceId: 'STUDY-A1',
+				result: 'denied',
+				severity: 'warning',
+				sourceIp: '127.0.0.1',
+				type: 'grant.creation',
+			},
+		]);
+		assert.deepEqual(holding.counted, ['subject-ana']);
+	});
+
+	test('answers a platform administrator 409 alreadyHolds for an address whose account already holds the grant', async (context) => {
+		const stand = standUp(context, { held: true });
+
+		const refused = await create(stand, 'administrator', submitterAt('Cy@Example.org'));
+
+		assert.deepEqual(outcomeOf(refused), [409, 'alreadyHolds']);
+	});
+
+	test('answers a repeat of an invitation pending on the same terms as the first, recording no second creation, and counts it as the first was counted', async (context) => {
+		const stand = standUp(context, { invitationPending: true });
+		const viewerAt = (email: string) => ({
+			...VIEWER_CREATION,
+			holder: { email },
+		});
+
+		const repeated = await create(stand, 'ana', viewerAt('Nobody@Example.org'));
+
+		assert.equal(repeated.statusCode, 202);
+		assert.deepEqual(eventsOf(stand), []);
+		assert.deepEqual(stand.counted, ['subject-ana']);
+	});
+
+	test('counts an invitation against the grant rate once for each category it promises, and once for the whole resource, as the grants themselves would be counted', async (context) => {
+		const stand = standUp(context, {
+			categories: { 'global.controlled': 'category-controlled', 'global.restricted': 'category-restricted' },
+		});
+
+		await create(stand, 'ana', {
+			...VIEWER_CREATION,
+			categories: ['global.controlled', 'global.restricted'],
+			holder: { email: 'nobody@example.org' },
+		});
+		const wholeResource = standUp(context);
+		await create(wholeResource, 'administrator', {
+			holder: { email: 'nobody@example.org' },
+			resource: 'STUDY-A1',
+			role: 'owner',
+		});
+
+		assert.deepEqual(stand.counted, ['subject-ana', 'subject-ana']);
+		assert.deepEqual(wholeResource.counted, ['subject-administrator']);
+		assert.deepEqual(wholeResource.invitations[0]?.categoryIds, []);
+		assert.deepEqual(stand.invitations[0]?.categoryIds, ['category-controlled', 'category-restricted']);
+	});
+
+	test('refuses a creation breaking a rule of any other kind before it writes an invitation, as it refuses a grant for an account holding the address', async (context) => {
+		const stand = standUp(context);
+
+		const answers = [
+			await create(stand, 'ana', { ...VIEWER_CREATION, holder: { email: 'nobody@example.org' }, role: 'admin' }),
+			await create(stand, 'cy', { ...VIEWER_CREATION, holder: { email: 'nobody@example.org' } }),
+			await create(stand, 'ana', {
+				...VIEWER_CREATION,
+				categories: ['global.unlisted'],
+				holder: { email: 'nobody@example.org' },
+			}),
+			await create(stand, 'ana', {
+				...VIEWER_CREATION,
+				expiresAt: new Date(NOW - 1000).toISOString(),
+				holder: { email: 'nobody@example.org' },
+			}),
+			await create(stand, 'ana', { ...VIEWER_CREATION, holder: { email: 'no body@example.org' } }),
+		];
+
+		assert.deepEqual(answers.map(outcomeOf), [
+			[422, 'administratorRoleNotGranted'],
+			[403, 'noAuthorityOnResource'],
+			[422, 'categoryNotOffered'],
+			[422, 'expiryPassed'],
+			[422, 'addressForm'],
+		]);
+		assert.deepEqual(stand.invitations, []);
+	});
+
+	test('answers a platform administrator 404 holderNotFound for an address no single account holds when the grant would be a request, writing no invitation', async (context) => {
+		const stand = standUp(context, UNOWNED);
+
+		const refused = await create(stand, 'administrator', {
+			...VIEWER_CREATION,
+			expiresAt: new Date(NOW + 2 * HOUR_MS).toISOString(),
+			holder: { email: 'nobody@example.org' },
+		});
+
+		assert.deepEqual(outcomeOf(refused), [404, 'holderNotFound']);
+		assert.deepEqual(stand.invitations, []);
+		assert.deepEqual(eventsOf(stand), [
+			{
+				reason: 'holderNotFound',
+				resourceId: 'STUDY-A1',
+				result: 'denied',
+				severity: 'warning',
+				sourceIp: '127.0.0.1',
+				type: 'grant.creation',
+			},
+		]);
 	});
 
 	test('answers a counted owner 202 alike whether or not an account holds the address, naming the terms and the address as given and neither the grant nor the holder', async (context) => {
@@ -1056,6 +1398,7 @@ suite('creating a grant whose holder is named by address', () => {
 		assert.equal(stand.calls.filter(({ method }) => method === 'insertGrant').length, 1);
 		[held, unheld].forEach(({ body }) => {
 			assert.equal(body.includes(GRANT_ID), false);
+			assert.equal(body.includes(INVITATION_ID), false);
 			assert.equal(body.includes('subject-'), false);
 		});
 		assert.deepEqual(eventsOf(stand), [
@@ -1071,12 +1414,14 @@ suite('creating a grant whose holder is named by address', () => {
 				type: 'grant.creation',
 			},
 			{
-				reason: 'holderNotFound',
+				categories: ['global.controlled'],
+				invitationId: INVITATION_ID,
 				resourceId: 'STUDY-A1',
-				result: 'denied',
-				severity: 'warning',
+				result: 'succeeded',
+				role: 'viewer',
+				severity: 'info',
 				sourceIp: '127.0.0.1',
-				type: 'grant.creation',
+				type: 'invitation.creation',
 			},
 		]);
 	});
@@ -1965,7 +2310,7 @@ suite('creating a self-grant', () => {
 			'readStanding',
 			'findOfferedCategory',
 			'findOrRecordPerson',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 			'appendDecision',
 			'countedOwnersOf',
@@ -2165,7 +2510,81 @@ suite('creating a self-grant', () => {
 		]);
 		assert.equal(methodsCalled(stand).includes('readStanding'), false);
 		assert.equal(submitter.statusCode, 201);
-		assert.equal(firstWritten(submitter)['category'], 'global.unmarked');
+		assert.equal(firstWritten(submitter)['category'], 'global.controlled');
+	});
+
+	test('refuses a self-grant naming global.unmarked, the staged records, 422 stagedRecordsCuratorOnly naming its place in categories, for a viewer, an editor and a submitter, writing nothing', async (context) => {
+		const stand = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await ['viewer', 'editor', 'submitter'].reduce<Promise<readonly unknown[]>>(
+			async (earlier, role) => [
+				...(await earlier),
+				await selfGrant(stand, 'ana', {
+					...SELF_VIEWER,
+					categories: ['global.controlled', 'GLOBAL.Unmarked'],
+					role,
+				}).then((answered) => [...outcomeOf(answered), parsed(answered)['categoryIndex']]),
+			],
+			Promise.resolve([]),
+		);
+
+		assert.deepEqual(refused, [
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+			[422, 'stagedRecordsCuratorOnly', 1],
+		]);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+		assert.equal(methodsCalled(stand).includes('insertGrantRequest'), false);
+		assert.deepEqual(
+			stand.recorded.map(({ data, type }) => [type, data['result']]),
+			[
+				['grant.selfCreation', 'denied'],
+				['grant.selfCreation', 'denied'],
+				['grant.selfCreation', 'denied'],
+			],
+		);
+	});
+
+	test("refuses a curator's self-grant naming global.unmarked 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and issues it on one that does", async (context) => {
+		const body = { ...SELF_VIEWER, categories: ['global.unmarked'], role: 'curator' };
+		const notAllowing = standUp(context);
+		const allowing = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await selfGrant(notAllowing, 'ana', body);
+		const issued = await selfGrant(allowing, 'ana', body);
+
+		assert.deepEqual(
+			[...outcomeOf(refused), parsed(refused)['categoryIndex']],
+			[422, 'stagedRecordsCuratorOnly', 0],
+		);
+		assert.equal(methodsCalled(notAllowing).includes('insertGrant'), false);
+		assert.equal(issued.statusCode, 201);
+		assert.deepEqual(
+			[firstWritten(issued)['category'], firstWritten(issued)['role']],
+			['global.unmarked', 'curator'],
+		);
+	});
+
+	test("refuses a platform administrator's self-grant naming global.unmarked as a viewer 422 stagedRecordsCuratorOnly rather than asking for it", async (context) => {
+		const stand = standUp(context, { curatorsReachStagedRecords: true });
+
+		const refused = await selfGrant(stand, 'administrator', {
+			...SELF_VIEWER,
+			categories: ['global.unmarked'],
+		});
+
+		assert.deepEqual(outcomeOf(refused), [422, 'stagedRecordsCuratorOnly']);
+		assert.equal(methodsCalled(stand).includes('insertGrantRequest'), false);
+	});
+
+	test('refuses a submitter self-grant naming no category 422 submitterCategoryUnset while the instance sets no submitter category', async (context) => {
+		const stand = standUp(context, { submitterCategory: null });
+		const { categories: _categories, ...uncategorized } = SELF_VIEWER;
+
+		const refused = await selfGrant(stand, 'ana', { ...uncategorized, role: 'submitter' });
+
+		assert.deepEqual(outcomeOf(refused), [422, 'submitterCategoryUnset']);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
 	});
 
 	test('answers a principal who may not see the resource as for one that does not exist, recording a refusal of authority, and one who may see it and owns it not 403 noAuthorityOnResource', async (context) => {
@@ -2254,7 +2673,7 @@ suite('deciding a grant request', () => {
 			'readStanding',
 			'findOrRecordPerson',
 			'findRole',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 			'appendDecision',
 			'recordDecision',
@@ -2406,7 +2825,7 @@ suite('deciding a grant request', () => {
 			'countedOwnersOf',
 			'findOrRecordPerson',
 			'findRole',
-			'endExpiredGrant',
+			'endReplaceableGrant',
 			'insertGrant',
 			'recordDecision',
 		]);
@@ -3018,6 +3437,56 @@ suite('changing a grant', () => {
 			/^Bearer error="insufficient_user_authentication"/u,
 		);
 	});
+
+	test('refuses moving a grant naming global.unmarked to any role but curator 422 stagedRecordsCuratorOnly, even where the resource lets its curators reach the staged records, changing nothing', async (context) => {
+		const stand = standUp(context, {
+			curatorsReachStagedRecords: true,
+			grant: { ...ENDING, category: 'global.unmarked', role: 'curator' },
+		});
+
+		const refused = await ['viewer', 'editor', 'submitter'].reduce<Promise<readonly unknown[]>>(
+			async (earlier, role) => [...(await earlier), outcomeOf(await change(stand, 'ana', { role }))],
+			Promise.resolve([]),
+		);
+
+		assert.deepEqual(refused, [
+			[422, 'stagedRecordsCuratorOnly'],
+			[422, 'stagedRecordsCuratorOnly'],
+			[422, 'stagedRecordsCuratorOnly'],
+		]);
+		assert.equal(methodsCalled(stand).includes('changeGrant'), false);
+		assert.deepEqual(
+			stand.recorded.map(({ data, type }) => [type, data['result']]),
+			[
+				['grant.roleChange', 'denied'],
+				['grant.roleChange', 'denied'],
+				['grant.roleChange', 'denied'],
+			],
+		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to curator 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and moves it on one that does', async (context) => {
+		const held: StoredGrant = { ...ENDING, category: 'global.unmarked' };
+		const notAllowing = standUp(context, { grant: held });
+		const allowing = standUp(context, { curatorsReachStagedRecords: true, grant: held });
+
+		const refused = await change(notAllowing, 'ana', { role: 'curator' });
+		const moved = await change(allowing, 'ana', { role: 'curator' });
+
+		assert.deepEqual(outcomeOf(refused), [422, 'stagedRecordsCuratorOnly']);
+		assert.equal(methodsCalled(notAllowing).includes('changeGrant'), false);
+		assert.equal(moved.statusCode, 200);
+		assert.equal(parsed(moved)['role'], 'curator');
+		assert.deepEqual(valuesOf(allowing, 'curatorsReachStagedRecords'), ['resource-a1']);
+	});
+
+	test("moves the end of a curator's grant naming global.unmarked on a resource no longer letting its curators reach the staged records, since its role is kept", async (context) => {
+		const stand = standUp(context, { grant: { ...ENDING, category: 'global.unmarked', role: 'curator' } });
+
+		const shortened = await change(stand, 'ana', { expiresAt: new Date(NOW + HOUR_MS).toISOString() });
+
+		assert.equal(shortened.statusCode, 200);
+	});
 });
 
 suite('counting grant writes against the grant rate', () => {
@@ -3103,5 +3572,347 @@ suite('counting grant writes against the grant rate', () => {
 		]);
 		assert.deepEqual(retiredFirst.counted, ['subject-ana']);
 		assert.deepEqual(unanswering.counted, ['subject-administrator']);
+	});
+});
+
+const CLAIMED_INVITATION: StoredInvitation = {
+	categories: [
+		{ id: 'category-controlled', scopedName: 'global.controlled' },
+		{ id: 'category-anyone', scopedName: 'global.anyone' },
+	],
+	expiresAt: null,
+	id: INVITATION_ID,
+	inviterSubject: 'subject-ana',
+	inviterUserId: 'person-ana',
+	resource: 'STUDY-A1',
+	resourceId: 'resource-a1',
+	role: 'viewer',
+};
+
+// An invitation Ana made to Cy's address, whose account holds it verified.
+const INVITED: Partial<World> = {
+	categories: { 'global.anyone': 'category-anyone', 'global.controlled': 'category-controlled' },
+	accountsBySubject: {
+		'subject-ana': { email: 'ana@example.org', emailVerified: true },
+		'subject-bo': { email: 'cy@example.org', emailVerified: false },
+		'subject-cy': { email: 'cy@example.org', emailVerified: true },
+	},
+	invitation: { claimableBy: 'cy@example.org', stored: CLAIMED_INVITATION },
+};
+
+const claim = (stand: Stand, caller: string, invitationId: string = INVITATION_ID) =>
+	send(stand, caller, {
+		method: 'POST',
+		url: `/admin/invitations/${encodeURIComponent(invitationId)}/claims`,
+	});
+
+const withdraw = (stand: Stand, caller: string, invitationId: string = INVITATION_ID) =>
+	send(stand, caller, {
+		method: 'DELETE',
+		url: `/admin/invitations/${encodeURIComponent(invitationId)}`,
+	});
+
+suite('claiming an invitation', () => {
+	test('writes a grant for each category in the order named, the holder the caller and the granter the inviter, deletes the invitation, records the claim without the address, counts nothing, and answers 201 with the grants', async (context) => {
+		const stand = standUp(context, INVITED);
+
+		const claimed = await claim(stand, 'cy');
+
+		assert.equal(claimed.statusCode, 201);
+		const { grants } = parsed(claimed) as { grants: readonly Readonly<Record<string, unknown>>[] };
+		assert.deepEqual(
+			grants.map(({ grantedBy, holder, state }) => ({ grantedBy, holder, state })),
+			[0, 1].map(() => ({
+				grantedBy: { subject: 'subject-ana' },
+				holder: { hasAccount: true, subject: 'subject-cy' },
+				state: 'pending',
+			})),
+		);
+		const written = stand.calls
+			.filter(({ method }) => method === 'insertGrant')
+			.map(({ values }) => values[0] as NewGrant);
+		assert.deepEqual(
+			written.map(({ expiresAt, grantedBy, holderUserId, recordCategoryId, resourceId, roleId }) => ({
+				expiresAt,
+				grantedBy,
+				holderUserId,
+				recordCategoryId,
+				resourceId,
+				roleId,
+			})),
+			['category-controlled', 'category-anyone'].map((recordCategoryId) => ({
+				expiresAt: null,
+				grantedBy: 'person-ana',
+				holderUserId: 'person-cy',
+				recordCategoryId,
+				resourceId: 'resource-a1',
+				roleId: 'role-viewer',
+			})),
+		);
+		assert.equal(new Set(written.map(({ creationId }) => creationId)).size, 1);
+		assert.deepEqual(
+			stand.invitationCalls.map(({ method }) => method),
+			['locateInvitation', 'readClaimableInvitation', 'deleteInvitation'],
+		);
+		assert.deepEqual(
+			eventsOf(stand).map(({ type, ...data }) => [
+				type,
+				data['invitationId'],
+				data['granteeSubject'],
+				data['grantIds'],
+			]),
+			[
+				['grant.creation', INVITATION_ID, 'subject-cy', undefined],
+				['grant.creation', INVITATION_ID, 'subject-cy', undefined],
+				['invitation.claim', INVITATION_ID, undefined, [GRANT_ID, GRANT_ID]],
+			],
+		);
+		assert.equal(JSON.stringify(eventsOf(stand)).toLowerCase().includes('cy@example.org'), false);
+		assert.deepEqual(stand.counted, []);
+	});
+
+	test('answers 404 invitationNotFound alike, writing nothing and recording the refusal denied, for an id naming none, an id in no form, an account holding no verified address, an address other than the invitation names, and an account the directory does not hold', async (context) => {
+		const stand = standUp(context, INVITED);
+
+		const answers = [
+			await claim(stand, 'cy', '0c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f'),
+			await claim(stand, 'cy', 'not-an-id'),
+			await claim(stand, 'bo'),
+			await claim(stand, 'eli'),
+			await claim(stand, 'ana'),
+		];
+
+		assert.deepEqual(
+			answers.map(outcomeOf),
+			answers.map(() => [404, 'invitationNotFound']),
+		);
+		assert.equal(new Set(answers.map(({ body }) => body)).size, 1);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+		assert.equal(
+			stand.invitationCalls.some(({ method }) => method === 'deleteInvitation'),
+			false,
+		);
+		assert.deepEqual(
+			eventsOf(stand).map(({ reason, result, severity, type }) => [type, result, reason, severity]),
+			answers.map(() => ['invitation.claim', 'denied', 'invitationNotFound', 'warning']),
+		);
+	});
+
+	test('answers the inviter 404 invitationNotFound for an invitation to an address their own account holds, since a grant to themself is refused by every route', async (context) => {
+		const stand = standUp(context, {
+			...INVITED,
+			invitation: { claimableBy: 'ana@example.org', stored: CLAIMED_INVITATION },
+		});
+
+		const claimed = await claim(stand, 'ana');
+
+		assert.deepEqual(outcomeOf(claimed), [404, 'invitationNotFound']);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+	});
+
+	test('refuses 409 alreadyHolds, naming the place of the first category, a caller holding a grant on its terms, deleting nothing', async (context) => {
+		const stand = standUp(context, { ...INVITED, held: true });
+
+		const claimed = await claim(stand, 'cy');
+
+		assert.deepEqual(outcomeOf(claimed), [409, 'alreadyHolds']);
+		assert.equal(parsed(claimed)['categoryIndex'], 0);
+		assert.equal(
+			stand.invitationCalls.some(({ method }) => method === 'deleteInvitation'),
+			false,
+		);
+	});
+
+	test('answers 503 for a directory that cannot answer, and for none configured, before the store is asked anything, recording each failed', async (context) => {
+		const unavailable = standUp(context, { ...INVITED, directory: 'unavailable' });
+		const unconfigured = standUp(context, { ...INVITED, directory: 'unconfigured' });
+
+		const answers = [await claim(unavailable, 'cy'), await claim(unconfigured, 'cy')];
+
+		assert.deepEqual(answers.map(outcomeOf), [
+			[503, 'directoryUnavailable'],
+			[503, 'directoryNotConfigured'],
+		]);
+		[unavailable, unconfigured].forEach((stand) => {
+			assert.deepEqual(stand.invitationCalls, []);
+			assert.deepEqual(
+				eventsOf(stand).map(({ result, severity, type }) => [type, result, severity]),
+				[['invitation.claim', 'failed', stand === unavailable ? 'error' : 'warning']],
+			);
+		});
+	});
+
+	test('refuses a service account 403 before anything is read', async (context) => {
+		const stand = standUp(context, INVITED);
+
+		const claimed = await claim(stand, 'serviceAccount');
+
+		assert.deepEqual(outcomeOf(claimed), [403, 'serviceAccountNotPermitted']);
+		assert.deepEqual(stand.invitationCalls, []);
+	});
+});
+
+suite('withdrawing an invitation', () => {
+	test('records the withdrawal by the caller, recorded on first meeting them, without the address, for a counted owner of its resource and for a platform administrator, answering 204', async (context) => {
+		const stand = standUp(context, INVITED);
+
+		const answers = [await withdraw(stand, 'ana'), await withdraw(stand, 'administrator')];
+
+		assert.deepEqual(
+			answers.map(({ statusCode }) => statusCode),
+			[204, 204],
+		);
+		assert.deepEqual(
+			stand.invitationCalls
+				.filter(({ method }) => method === 'withdrawInvitation')
+				.map(({ values }) => (values[0] as { withdrawnBy: string }).withdrawnBy),
+			['person-ana', 'person-administrator'],
+		);
+		assert.deepEqual(stand.counted, ['subject-ana', 'subject-administrator']);
+		assert.deepEqual(
+			eventsOf(stand).map(({ type, ...data }) => [
+				type,
+				data['invitationId'],
+				data['resourceId'],
+				data['role'],
+				data['result'],
+			]),
+			[
+				['invitation.withdrawal', INVITATION_ID, 'STUDY-A1', 'viewer', 'succeeded'],
+				['invitation.withdrawal', INVITATION_ID, 'STUDY-A1', 'viewer', 'succeeded'],
+			],
+		);
+	});
+
+	test('answers anyone without authority on its resource, an id naming none and an id in no form 404 invitationNotFound alike, recording the refusal of authority apart', async (context) => {
+		const stand = standUp(context, INVITED);
+
+		const answers = [
+			await withdraw(stand, 'cy'),
+			await withdraw(stand, 'ana', '0c2d4e6f-1a3b-4c5d-8e9f-0a1b2c3d4e5f'),
+			await withdraw(stand, 'ana', 'not-an-id'),
+		];
+
+		assert.deepEqual(
+			answers.map(outcomeOf),
+			answers.map(() => [404, 'invitationNotFound']),
+		);
+		assert.equal(
+			stand.invitationCalls.some(({ method }) => method === 'withdrawInvitation'),
+			false,
+		);
+		assert.deepEqual(
+			eventsOf(stand).map(({ reason }) => reason),
+			['noAuthorityOnResource', 'invitationNotFound', 'invitationNotFound'],
+		);
+		assert.deepEqual(stand.counted, ['subject-cy', 'subject-ana', 'subject-ana']);
+	});
+});
+
+suite("claiming an invitation judged again in the resource's current state", () => {
+	test('refuses 422 unknownRole a role the instance no longer defines, and 422 categoryNotOffered, naming its place, a category the resource no longer offers, writing nothing and keeping the invitation', async (context) => {
+		const undefinedRole = standUp(context, {
+			...INVITED,
+			invitation: { claimableBy: 'cy@example.org', stored: { ...CLAIMED_INVITATION, role: 'invented' } },
+		});
+		const notOffered = standUp(context, {
+			...INVITED,
+			categories: { 'global.controlled': 'category-controlled' },
+		});
+
+		const answers = [await claim(undefinedRole, 'cy'), await claim(notOffered, 'cy')];
+
+		assert.deepEqual(answers.map(outcomeOf), [
+			[422, 'unknownRole'],
+			[422, 'categoryNotOffered'],
+		]);
+		assert.equal(parsed(answers[1] ?? { body: '{}' })['categoryIndex'], 1);
+		[undefinedRole, notOffered].forEach((stand) => {
+			assert.equal(methodsCalled(stand).includes('insertGrant'), false);
+			assert.equal(
+				stand.invitationCalls.some(({ method }) => method === 'deleteInvitation'),
+				false,
+			);
+		});
+	});
+
+	test('refuses 422 stagedRecordsCuratorOnly, naming the place, for the staged records as any role but a curator, or a curator on a resource not letting its curators reach them, names them', async (context) => {
+		const staged = (role: string) => ({
+			...INVITED,
+			categories: { 'global.controlled': 'category-controlled', 'global.unmarked': 'category-unmarked' },
+			invitation: {
+				claimableBy: 'cy@example.org',
+				stored: {
+					...CLAIMED_INVITATION,
+					categories: [
+						{ id: 'category-controlled', scopedName: 'global.controlled' },
+						{ id: 'category-unmarked', scopedName: 'global.unmarked' },
+					],
+					role,
+				},
+			},
+		});
+		const viewer = standUp(context, staged('viewer'));
+		const curatorOnClosed = standUp(context, staged('curator'));
+		const curatorOnOpen = standUp(context, { ...staged('curator'), curatorsReachStagedRecords: true });
+
+		const answers = [
+			await claim(viewer, 'cy'),
+			await claim(curatorOnClosed, 'cy'),
+			await claim(curatorOnOpen, 'cy'),
+		];
+
+		assert.deepEqual(answers.map(outcomeOf), [
+			[422, 'stagedRecordsCuratorOnly'],
+			[422, 'stagedRecordsCuratorOnly'],
+			[201, undefined],
+		]);
+		assert.equal(parsed(answers[0] ?? { body: '{}' })['categoryIndex'], 1);
+	});
+
+	test('answers 404 invitationNotFound for an invitation whose inviter no longer owns the resource, nor is a live administrator for a role an administrator grants, and proceeds for an administrator inviting an owner', async (context) => {
+		const inviterIs = (subject: string, role: string) => ({
+			...INVITED,
+			invitation: {
+				claimableBy: 'cy@example.org',
+				stored: {
+					...CLAIMED_INVITATION,
+					categories: role === 'owner' ? [] : CLAIMED_INVITATION.categories,
+					inviterSubject: subject,
+					inviterUserId: `person-${subject}`,
+					role,
+				},
+			},
+		});
+		const lostOwnership = standUp(context, inviterIs('subject-bo', 'viewer'));
+		const administratorGrantingViewer = standUp(context, inviterIs('subject-administrator', 'viewer'));
+		const departedAdministrator = standUp(context, inviterIs('subject-departed', 'owner'));
+		const administratorGrantingOwner = standUp(context, inviterIs('subject-administrator', 'owner'));
+
+		const answers = [
+			await claim(lostOwnership, 'cy'),
+			await claim(administratorGrantingViewer, 'cy'),
+			await claim(departedAdministrator, 'cy'),
+			await claim(administratorGrantingOwner, 'cy'),
+		];
+
+		assert.deepEqual(answers.map(outcomeOf), [
+			[404, 'invitationNotFound'],
+			[404, 'invitationNotFound'],
+			[404, 'invitationNotFound'],
+			[201, undefined],
+		]);
+	});
+
+	test('answers 404 invitationNotFound for an invitation on a suppressed resource', async (context) => {
+		const stand = standUp(context, {
+			...INVITED,
+			standings: { ...WORLD.standings, 'subject-cy': { suppressed: true } },
+		});
+
+		const claimed = await claim(stand, 'cy');
+
+		assert.deepEqual(outcomeOf(claimed), [404, 'invitationNotFound']);
+		assert.equal(methodsCalled(stand).includes('insertGrant'), false);
 	});
 });

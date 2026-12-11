@@ -21,6 +21,7 @@ interface FakeStore {
 const HELD_ROWS: readonly StoredRow[] = [
 	{ name: 'backChannelLogout', value: true },
 	{ name: 'eventSource', value: 'usher' },
+	{ name: 'externalIdMaximumLength', value: 128 },
 	{ name: 'firstUser', value: { realmRole: 'usher-first-user' } },
 	{ name: 'grantAutoAccept', value: false },
 	{ name: 'grantRateThreshold', value: { operationCount: 10, windowSeconds: 60 } },
@@ -37,7 +38,7 @@ const HELD_ROWS: readonly StoredRow[] = [
 	{ name: 'streamLimitPerAudience', value: 64 },
 	{ name: 'streamMaximumLifetimeSeconds', value: 900 },
 	{ name: 'streamQueueLimit', value: 1000 },
-	{ name: 'submitterCategory', value: 'global.unmarked' },
+	{ name: 'submitterCategory', value: 'global.controlled' },
 	{ name: 'tokenLifetimeSeconds', value: 300 },
 ];
 
@@ -79,6 +80,7 @@ const readerOf = (store: FakeStore) => ({
 const HELD_SETTINGS: HeldSettings = {
 	backChannelLogout: true,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },
@@ -95,7 +97,7 @@ const HELD_SETTINGS: HeldSettings = {
 	streamLimitPerAudience: 64,
 	streamMaximumLifetimeSeconds: 900,
 	streamQueueLimit: 1000,
-	submitterCategory: 'global.unmarked',
+	submitterCategory: 'global.controlled',
 	tokenLifetimeSeconds: 300,
 };
 

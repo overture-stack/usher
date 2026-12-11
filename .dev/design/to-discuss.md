@@ -17,13 +17,15 @@ these is recorded as failing closed, and each is recorded as silent, with the st
 check as the thing that makes it loud:
 
 1. A category exists in Usher and the adapter has no mapping for it.
-2. A record carries a category value with no adapter mapping, which serves it as open.
+2. A record carries a category value with no adapter mapping, so that category's restriction cannot
+   apply to it; a value no level maps stages the record.
 3. A capability in Usher's vocabulary not implemented by the service.
 4. A field category with no column mapping, which is the cost accepted for dropping a kind property.
 5. A column appearing in an index mapping with no category, which is safe only if the check runs on
    a mapping change rather than at boot alone.
 6. A partitioning category configured as an overlay, which drops it from the complement that renders
-   `unmarked`, so every principal holding the open grant reaches the records it was meant to remove.
+   `unmarked`, so the records it was meant to remove stay staged, and reach the resource's owners and,
+   where allowed, curators.
    Unlike the five above this is not a mismatch between two declarations: the token is correct, the
    clause is well-formed, and the mistake exists only in the adapter's own configuration, so nothing
    downstream can notice it. The opposite error, an overlay marked partitioning, empties `unmarked`
@@ -49,7 +51,7 @@ Mode 6 no longer arises as written, since a category is a condition rather than 
 [decisions.md](decisions.md), "A category is a condition over records".
 
 **A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised
-2026-10-04).** Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
+2026-10-04).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
 catalogue does not exclude is served as unmarked. If each catalogue instead declared how its data marks
 an unmarked record, by a value or by the category field being absent, `unmarked` would be a positive
 test like every other category, and a record nobody recognizes would match no clause:
@@ -117,7 +119,8 @@ explicitly, and the check has to ask once per catalogue rather than once per app
 the enforcing side. A mapped test is checkable, and a missing mapping fails closed. A declared
 absence is a claim about data, and an indexing run can falsify it without anything noticing: a
 record carrying the category arrives, no clause tests for it, and since `unmarked` excludes only
-mapped values, the record is served as unmarked, to everyone where the base tier is open.
+mapped values, the record is staged, or, where it carries a level, served at that level without the
+category's restriction.
 
 **So a declared absence is the last resort.** Wherever the catalogue has a field that could carry
 the category, the category is mapped, even if the test matches nothing today: that costs nothing,
@@ -146,8 +149,7 @@ it, a grant naming a field or a capability missing from the audience is writable
 query time. What happens then depends on the shape of the clause built from it: a positive clause on
 a missing field matches nothing and denies, while a negated one matches nothing, negates to
 match-all, and permits. `unmarked` is rendered as exactly that negation. So non-retention does not
-defer the error, it converts an authoring mistake into a silent widening on the one category held by
-every principal. See the unimplemented-capability decision in [decisions.md](decisions.md).
+defer the error, it converts an authoring mistake into a silent widening on `unmarked`. See the unimplemented-capability decision in [decisions.md](decisions.md).
 
 **Why this is its own item.** The check was cited once as a mitigation and then
 cited again whenever a new silent failure was found, without anyone going back to ask whether the
@@ -267,10 +269,10 @@ a thing to settle before something is promised on it rather than after.
 | Recorded?                      | yes: dissolved, not deferred    | **nowhere**                                 |
 
 The dissolution in [phase-1.md](../docs/phase-1.md) and the superseded freshness question in
-[adapter-integration.md](adapter-integration.md) both argue that enforcement reads descriptive fields
-only, so a _grant_ change alters no indexed value. Both are sound and neither reaches the second
-column. A descriptive field is exactly the thing that does change when the data changes, and the
-index holds the old value until it is reindexed.
+[adapter-integration.md](adapter-integration.md) both argue that enforcement never reads a field
+holding a grant, so a _grant_ change alters no indexed value. Both are sound and neither reaches the
+second column. A field on the record, a classification included, is exactly the thing that does
+change when the data changes, and the index holds the old value until it is reindexed.
 
 **Only the narrowing direction matters**, which halves the problem before anything is designed. A
 record becoming more restricted while the index still carries the wider value is matched by a clause
@@ -279,15 +281,14 @@ withheld until the index catches up, and someone complains. Silent one way, loud
 
 **Consent withdrawal is the instance that makes this more than a data-correction concern**, and it
 has no representation anywhere in this corpus. Searched: every "withdrawn" here refers to a grant.
-The model offers it no home, and the reason is structural rather than an oversight:
+Where it could live:
 
-- **It cannot be an enforcement field.** A withdrawal marker states that a record may no longer be
-  reached, which is the definition of a prescriptive field in
-  [decisions.md](decisions.md), and enforcement reads descriptive fields only.
+- **It can be a field the instance keeps on its records.** Which field a category reads is the
+  instance's choice ([decisions.md](decisions.md), "Usher is data-agnostic"), so a withdrawal marker
+  read by a category granted to nobody withholds the record from everyone. It reaches the index only
+  when the record is reindexed, which is the second column.
 - **It cannot be a grant.** Grants are per `(resource, category)`. One participant withdrawing is per
   record, and no grant expresses that.
-- **Record-level narrowing, where it would live, is post-MVP** and further out than that in one
-  place.
 
 **So the question to settle is where consent withdrawal lives, not how to close the window.** If it
 belongs to the grant layer then the second column stops applying to it and what remains is ordinary
@@ -366,7 +367,7 @@ within phase 1, for the case below.
 **A catalogue where a principal reaches nothing renders nothing.** Where a principal holds no grant
 reaching any record of a catalogue, no component renders for it, rather than every component
 rendering empty for each resource in it. That is live in phase 1 wherever a catalogue's records all
-carry categories outside a principal's grants, or where the default open grant is off, and the first
+carry categories outside a principal's grants, or where the baseline grants nothing, which is its default, and the first
 integration serves several catalogues.
 
 **Knowing that a principal reaches nothing there has two halves, established on the enforcing
@@ -380,10 +381,10 @@ omit the configuration. Configuration that lists a resource whose records are ab
 catalogue makes the intersection non-empty and the page render empty, which is a stale-configuration
 flaw and fails toward showing an empty page rather than hiding a populated one.
 
-**Where every resource is open it never fires.** Every resource with base tier open is reached by
-everyone through its `unmarked` grant, so the intersection is empty only where a catalogue's
-resources are registered at another tier or the baseline is turned off. Intersecting per resource
-and category pair does not help: a principal holding `unmarked` on a resource whose records in this
+**Where the baseline grants the anyone category on every resource, it never fires.** Every resource
+with base tier open is then reached by everyone through that category, so the intersection is empty
+only where a catalogue's resources are registered at another tier. Intersecting per resource
+and category pair does not help: a principal holding the anyone category on a resource whose records in this
 catalogue are all `controlled` holds a pair and reaches nothing. So the existence check is
 load-bearing rather than a fallback.
 
@@ -562,20 +563,13 @@ is about:
 - **The subject is already a pseudonym.** `actorId` is the identity provider's `sub`, and Usher
   stores no name or email address for a principal. Erasing the account at the identity provider
   leaves Usher's trail naming a subject nothing in Usher can resolve to a person.
-- **The exception is the email address in three invitation events.** `invitation.creation`,
-  `invitation.claim` and `invitation.lapse` carry it in clear, and the claim event joins it to the
-  subject. The invitation row itself is deleted once claimed, so the audit log is the one place Usher
-  keeps an address, permanently, beside the subject it became.
+- **No invitation event carries an email address.** `invitation.creation`, `invitation.claim` and
+  `invitation.withdrawal` name the invitation, the resource and, for a claim, the grants. The address
+  is held on the invitation's row alone, which a claim deletes and the retention sweep erases from one
+  that has lapsed or been withdrawn, so the audit log keeps no address.
 
-| Option for the address in audit events                                                | What an investigator can still answer                                       | What an erasure request leaves                                           |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| keep it in clear, as today                                                            | everything                                                                  | the address, joined to the subject, for as long as the log is kept       |
-| **a keyed digest: HMAC-SHA-256 of the lower-cased address, key in the secrets store** | "was this address invited, by whom, and to what", by anyone holding the key | a digest, unreadable without the key and a guess at the address          |
-| per-invitation encryption, with a deletable key row                                   | everything, until a key is deleted                                          | nothing readable for that invitation, at the cost of a mutable key table |
-
-**Recommended: the keyed digest**, since it keeps the trail's purpose, answering who invited whom,
-without the log holding addresses. Whether a pseudonymous trail is then kept against an erasure request
-is a legal question rather than a design one: it is for the developer and the institution's privacy
+What remains is the pseudonymous trail itself. Whether it is kept against an erasure request is a
+legal question rather than a design one: it is for the developer and the institution's privacy
 office, per jurisdiction, and for any community whose data governance agreement asks for the trail as
 accountability. The schema does not depend on the answer, since `audit_log` keeps `data` as JSON.
 

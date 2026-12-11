@@ -3,17 +3,23 @@ import { createHash, webcrypto } from 'node:crypto';
 /** A Web Crypto key: the form of each subkey derived from the application key. */
 export type CryptoKey = webcrypto.CryptoKey;
 
-/** The HKDF label of each subkey derived from the application key. */
+/**
+ * The HKDF label of each subkey derived from the application key. `servingReport` is the one
+ * subkey the Bridge never imports: it is derived by {@link servingReportKeyOf} to be given to a
+ * process that only reports, so it holds no key here.
+ */
 export const SUBKEY_LABELS: Readonly<{
 	channelAssertion: string;
 	notice: string;
 	pollAnswer: string;
+	servingReport: string;
 	subjectTag: string;
 	token: string;
 }> = Object.freeze({
 	channelAssertion: 'usher/v1/channel-assertion',
 	notice: 'usher/v1/notice-encryption',
 	pollAnswer: 'usher/v1/poll-answer',
+	servingReport: 'usher/v1/serving-report',
 	subjectTag: 'usher/v1/subject-tag',
 	token: 'usher/v1/token-encryption',
 });
@@ -40,7 +46,13 @@ const CANONICAL_KEY = /^[A-Za-z0-9_-]{43}$/u;
 
 const EMPTY_SALT = new Uint8Array(0);
 
-const keyBytes = (key: string): Buffer => {
+/**
+ * The bytes of an application key, or of any key of the same form.
+ *
+ * @param key 43 base64url characters in canonical form.
+ * @throws {RangeError} for any other value.
+ */
+export const keyBytes = (key: string): Buffer => {
 	const bytes = Buffer.from(key, 'base64url');
 	if (CANONICAL_KEY.test(key) && bytes.toString('base64url') === key) {
 		return bytes;

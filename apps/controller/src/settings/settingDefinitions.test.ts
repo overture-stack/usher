@@ -7,6 +7,7 @@ import type { SettingName } from './types.js';
 const ALL_NAMES: readonly SettingName[] = [
 	'backChannelLogout',
 	'eventSource',
+	'externalIdMaximumLength',
 	'firstUser',
 	'grantAutoAccept',
 	'grantRateThreshold',
@@ -44,6 +45,7 @@ const CRITICAL: readonly SettingName[] = [
 ];
 
 const WARNING: readonly SettingName[] = [
+	'externalIdMaximumLength',
 	'grantRateThreshold',
 	'heartbeatMilliseconds',
 	'noticePageLimit',
@@ -80,7 +82,7 @@ suite('setting definitions', () => {
 		assert.equal(SETTING_DEFINITIONS.streamQueueLimit.fallback, 1000);
 		assert.equal(SETTING_DEFINITIONS.grantAutoAccept.fallback, false);
 		assert.equal(SETTING_DEFINITIONS.backChannelLogout.fallback, true);
-		assert.equal(SETTING_DEFINITIONS.submitterCategory.fallback, 'global.unmarked');
+		assert.equal(SETTING_DEFINITIONS.submitterCategory.fallback, null);
 		assert.deepEqual(SETTING_DEFINITIONS.firstUser.fallback, { realmRole: 'usher-first-user' });
 		assert.equal(SETTING_DEFINITIONS.stepUpLevel.fallback, 'confirmation');
 		assert.equal(SETTING_DEFINITIONS.stepUpWindowSeconds.fallback, 300);
@@ -143,11 +145,19 @@ suite('setting definitions', () => {
 		assert.equal(refusedBy('backChannelLogout', 1), true);
 	});
 
-	test('reads a submitter category only as global. followed by a name holding no dot', () => {
+	test('reads a submitter category only as global. followed by a name holding no dot, or as null', () => {
 		assert.equal(valueOf('submitterCategory', 'global.controlled'), 'global.controlled');
+		assert.equal(valueOf('submitterCategory', null), null);
 		assert.equal(refusedBy('submitterCategory', 'controlled'), true);
 		assert.equal(refusedBy('submitterCategory', 'global.a.b'), true);
 		assert.equal(refusedBy('submitterCategory', 'global.'), true);
+		assert.equal(refusedBy('submitterCategory', 3), true);
+	});
+
+	test('refuses global.unmarked as the submitter category, the staged records, in any letter case', () => {
+		['global.unmarked', 'global.Unmarked', 'GLOBAL.UNMARKED', 'global.UNMARKED'].forEach((value) =>
+			assert.equal(refusedBy('submitterCategory', value), true, value),
+		);
 	});
 
 	test('reads issuer and eventSource as non-empty text', () => {
@@ -193,5 +203,27 @@ suite('setting definitions', () => {
 	test('reads the grant rules through the grant rules reader', () => {
 		assert.deepEqual(valueOf('grantRules', []), []);
 		assert.equal(refusedBy('grantRules', {}), true);
+	});
+});
+
+suite("the externalIdMaximumLength setting's reader", () => {
+	test("reads each whole number from 1 to 128, the platform's maximum included", () => {
+		[1, 36, 128].forEach((value) => assert.equal(valueOf('externalIdMaximumLength', value), value));
+	});
+
+	test("refuses zero, a number above the platform's maximum, a fraction, text and null, each by the whole-number rule", () => {
+		[0, 129, 36.5, '36', null].forEach((value) =>
+			assert.equal(refusedBy('externalIdMaximumLength', value), true, String(value)),
+		);
+		assert.deepEqual(SETTING_DEFINITIONS.externalIdMaximumLength.read(129), {
+			kind: 'refused',
+			rule: 'is not a whole number from 1 to 128',
+		});
+	});
+
+	test('falls back to 128, is changeable, and changes at warning severity', () => {
+		assert.equal(SETTING_DEFINITIONS.externalIdMaximumLength.fallback, 128);
+		assert.equal(SETTING_DEFINITIONS.externalIdMaximumLength.changeable, true);
+		assert.equal(SETTING_DEFINITIONS.externalIdMaximumLength.severity, 'warning');
 	});
 });

@@ -224,11 +224,13 @@ suite('the channel assertion', () => {
 				assert.deepEqual(dataOfType(AUDIT_EVENT_TYPES.channelAssertionRejectionTally), [
 					{
 						...system,
+						assertion: 'channel',
 						count: 2,
 						reason: CHANNEL_ASSERTION_REJECTION_REASONS.missingAssertion,
 					},
 					{
 						...system,
+						assertion: 'channel',
 						count: 1,
 						reason: CHANNEL_ASSERTION_REJECTION_REASONS.unreadableAssertion,
 					},

@@ -5,13 +5,18 @@ import type { HolderReading } from './types.js';
 
 const ADDRESS_FORM = /^[^\s@,\p{Cc}]+@[^\s@,\p{Cc}]+$/u;
 
+/** The most characters an address holds: the longest path RFC 5321 allows, since an address may be stored. */
+export const ADDRESS_MAXIMUM_LENGTH = 254;
+
 /**
  * Whether text is in an address's form: text before and after a single `@`, holding no whitespace,
- * comma or control character. Whether an account holds the address is never judged here.
+ * comma or control character, and no more than {@link ADDRESS_MAXIMUM_LENGTH} characters. Whether an
+ * account holds the address is never judged here.
  *
  * @param text the text.
  */
-export const isAddressForm = (text: string): boolean => ADDRESS_FORM.test(text);
+export const isAddressForm = (text: string): boolean =>
+	text.length <= ADDRESS_MAXIMUM_LENGTH && ADDRESS_FORM.test(text);
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,7 +30,7 @@ const refused = (problem: Problem): HolderReading => ({
  * Reads a grant's holder: exactly one person, by `subject` or by `email`. A holder that is no
  * object, or names its subject or its address as anything but a string, is refused 400; a holder
  * naming anything else, both, neither, or an empty subject, is refused 422 `holderNotOnePerson`; an
- * address not in an address's form is refused 422 `addressForm`. The subject and the address are
+ * address not in an address's form, one longer than {@link ADDRESS_MAXIMUM_LENGTH} characters included, is refused 422 `addressForm`. The subject and the address are
  * kept exactly as given.
  *
  * @param value the value sent as the holder.

@@ -65,8 +65,8 @@ const grantsAnswer = async (
 /**
  * The operation listing the principal's own grants, `GET /admin/me/grants`, reading its query with
  * {@link readGrantListing} and its page with {@link readGrantPage} outside any transaction, at the
- * configured clock's instant. Any signed-in principal lists the grants they hold, pending, declined
- * and expired ones included, revoked ones only to a platform administrator asking for them, and on
+ * configured clock's instant. Any signed-in principal lists the grants they hold, pending, declined,
+ * expired and lapsed ones included, revoked ones only to a platform administrator asking for them, and on
  * a retired resource none but a revoked one; a principal holding nothing is answered an empty page.
  * Each grant shows what its role confers now, with each capability's display name and description,
  * and names its granter and its revoker by name alone, as {@link grantsAnswer} answers. It records
@@ -111,8 +111,8 @@ export const ownGrantListingOperation = ({
  * at the configured clock's instant. A principal who may not see the resource, a retired one seen
  * only by a platform administrator, is answered 404 `resourceNotFound` exactly as for one that does
  * not exist; one who may see it and is neither a platform administrator nor a counted owner of it,
- * 403 `noAuthorityOnResource`. Every grant held by a person on it is listed, expired, pending and
- * declined ones included, revoked ones only to a platform administrator asking for them; each
+ * 403 `noAuthorityOnResource`. Every grant held by a person on it is listed, expired, lapsed,
+ * pending and declined ones included, revoked ones only to a platform administrator asking for them; each
  * granter and revoker is shown by subject to a platform administrator and by name to an owner, as
  * {@link grantsAnswer} answers. It records no event, and a service account is refused 403
  * `serviceAccountNotPermitted`.

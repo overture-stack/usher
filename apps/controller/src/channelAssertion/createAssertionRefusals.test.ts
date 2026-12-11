@@ -153,6 +153,7 @@ suite("the instance's recording of refused assertions", () => {
 					event: {
 						data: {
 							applicationId: APPLICATION,
+							assertion: 'channel',
 							reason: 'expiredAssertion',
 							result: 'denied',
 							sourceIp: '192.0.2.10',
@@ -166,6 +167,7 @@ suite("the instance's recording of refused assertions", () => {
 					event: {
 						data: {
 							applicationId: APPLICATION,
+							assertion: 'channel',
 							reason: 'otherAudience',
 							result: 'denied',
 							sourceIp: '192.0.2.10',

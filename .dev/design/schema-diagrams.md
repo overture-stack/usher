@@ -100,15 +100,16 @@ erDiagram
     timestamptz updated_at
     timestamptz retired_at "nullable"
     uuid retired_by FK "nullable"
+    boolean curators_reach_staged_records
   }
-  resource_fields {
+  resource_details {
     uuid id PK
     text name
     text description "nullable"
   }
-  resource_field_values {
+  resource_detail_values {
     uuid resource_id PK, FK
-    uuid field_id PK, FK
+    uuid detail_id PK, FK
     text value
   }
   categories {
@@ -122,13 +123,29 @@ erDiagram
     uuid resource_id PK, FK
     uuid category_id PK, FK
   }
+  widening_requests {
+    uuid id PK
+    uuid resource_id FK
+    uuid requested_by FK
+    timestamptz requested_at
+    text base_tier_before "nullable"
+    text base_tier_after "nullable"
+    boolean curators_reach_staged_records_before "nullable"
+    boolean curators_reach_staged_records_after "nullable"
+    text outcome "nullable"
+    timestamptz closed_at "nullable"
+    uuid closed_by FK "nullable"
+  }
   users ||--o{ resources : "registered_by"
   users |o--o{ resources : "retired_by"
-  resource_fields ||--o{ resource_field_values : "field_id"
-  resources ||--o{ resource_field_values : "resource_id"
+  resource_details ||--o{ resource_detail_values : "detail_id"
+  resources ||--o{ resource_detail_values : "resource_id"
   resources |o--o{ categories : "resource_id"
   categories ||--o{ resource_categories : "category_id"
   resources ||--o{ resource_categories : "resource_id"
+  users |o--o{ widening_requests : "closed_by"
+  users ||--o{ widening_requests : "requested_by"
+  resources ||--o{ widening_requests : "resource_id"
 ```
 
 ## Applications
@@ -156,6 +173,13 @@ erDiagram
     uuid application_id PK, FK
     uuid resource_id PK, FK
   }
+  serving_reports {
+    uuid application_id PK, FK
+    uuid resource_id PK, FK
+    text code
+    text detail "nullable"
+    timestamptz reported_at
+  }
   key_fingerprints {
     text key_name PK
     bytea fingerprint
@@ -167,6 +191,8 @@ erDiagram
   users |o--o{ application_keys : "revoked_by"
   applications ||--o{ application_resources : "application_id"
   resources ||--o{ application_resources : "resource_id"
+  applications ||--o{ serving_reports : "application_id"
+  resources ||--o{ serving_reports : "resource_id"
 ```
 
 ## Capabilities, roles and permissions
@@ -250,19 +276,25 @@ erDiagram
     timestamptz occurred_at
     timestamptz expires_at
   }
+  invitation_categories {
+    uuid invitation_id PK, FK
+    uuid category_id PK, FK
+    int position
+  }
   invitations {
     uuid id PK
-    text email
+    text email "nullable"
     uuid resource_id FK
     uuid record_category_id FK "nullable"
     uuid field_category_id FK "nullable"
     uuid role_id FK
-    bytea link_token_hash
+    bytea link_token_hash "nullable"
     uuid invited_by FK
     timestamptz invited_at
     timestamptz expires_at "nullable"
     timestamptz withdrawn_at "nullable"
     uuid withdrawn_by FK "nullable"
+    timestamptz address_erased_at "nullable"
   }
   categories |o--o{ grants : "field_category_id"
   users ||--o{ grants : "granted_by"
@@ -282,6 +314,8 @@ erDiagram
   users ||--o{ grant_requests : "requested_by"
   resources ||--o{ grant_requests : "resource_id"
   roles ||--o{ grant_requests : "role_id"
+  categories ||--o{ invitation_categories : "category_id"
+  invitations ||--o{ invitation_categories : "invitation_id"
   categories |o--o{ invitations : "field_category_id"
   users ||--o{ invitations : "invited_by"
   categories |o--o{ invitations : "record_category_id"

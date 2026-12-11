@@ -565,19 +565,29 @@ suite('reading an account through the directory', () => {
 		assert.deepEqual(held, {
 			account: {
 				email: SUB_BO.email,
+				emailVerified: true,
 				familyName: SUB_BO.lastName,
 				givenName: SUB_BO.firstName,
 			},
 			kind: 'held',
 		});
 		assert.deepEqual(bare, {
-			account: { email: null, familyName: null, givenName: null },
+			account: { email: null, emailVerified: false, familyName: null, givenName: null },
 			kind: 'held',
 		});
 		assert.deepEqual(
 			adminRequests(standIn).map(({ url }) => url.pathname),
 			[`${ACCOUNT_PATH}/${SUB_BO.id}`, `${ACCOUNT_PATH}/${encodeURIComponent('auth0|bo+test/=')}`],
 		);
+	});
+
+	test('says whether the account has verified its address, an account leaving the member out having verified none', async (context) => {
+		const { directory, standIn } = await standUp(context);
+		standIn.accounts = [{ ...SUB_BO, emailVerified: false }];
+
+		const unverified = await directory.accountOf(SUB_BO.id);
+
+		assert.equal(unverified.kind === 'held' && unverified.account.emailVerified, false);
 	});
 
 	test('answers an id no account holds as an account no longer held, asking nothing for one naming no single path segment', async (context) => {

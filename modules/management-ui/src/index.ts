@@ -13,6 +13,7 @@ export {
 	type StepUpChallenge,
 	type StepUpFunction,
 } from './managementApi/hostInterface.js';
+export { MANAGEMENT_UI_OPERATIONS, type ManagementUiOperation } from './managementApi/operations.js';
 export { GRANT_REVOCATION_REASONS, type GrantRevocationReason } from './managementApi/types.js';
 export { ManagementUiProvider, type ManagementUiProviderProps, type RoleOption } from './ManagementUiProvider.js';
 export { ResourceGrantsScreen, type ResourceGrantsScreenProps } from './screens/ResourceGrantsScreen.js';

@@ -34,7 +34,7 @@ suite("an invitation's withdrawal", () => {
 		);
 	});
 
-	test("lets the Controller's role record a withdrawal whole, and change nothing else of an invitation", async (context) => {
+	test("lets the Controller's role record a withdrawal whole, and change nothing else of an invitation but its address's erasure", async (context) => {
 		const { database, owner, seeded } = await openSeededDatabase(context);
 		const steward = stewardOf(seeded);
 		const invitation = await committedInsert(
@@ -60,7 +60,7 @@ suite("an invitation's withdrawal", () => {
 
 		const outcomes = {
 			halfRecorded: await update('withdrawn_at = now()', []),
-			otherColumn: await update("email = 'someone@example.org'", []),
+			otherColumn: await update("invited_at = '2000-01-01T00:00:00Z'", []),
 			whole: await update('withdrawn_at = now(), withdrawn_by = $2', [steward]),
 		};
 		const [stored] = await selectRows<{ withdrawn: boolean }>(

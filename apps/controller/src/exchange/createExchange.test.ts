@@ -80,13 +80,13 @@ const SETTINGS = Object.freeze({
 });
 
 // The grant rules the store holds in the policy's one read: everyone's count, view and export on open
-// resources' unmarked records, and signed-in principals' view on registered ones.
+// resources' anyone records, and signed-in principals' view on registered resources' signed-in records.
 const GRANT_RULES = [
 	{
 		resources: [
 			{
 				accessLevel: 'open',
-				categories: [{ actions: ['count', 'view', 'export'], name: 'global.unmarked' }],
+				categories: [{ actions: ['count', 'view', 'export'], name: 'global.anyone' }],
 			},
 		],
 		to: 'everyone',
@@ -95,7 +95,7 @@ const GRANT_RULES = [
 		resources: [
 			{
 				accessLevel: 'registered',
-				categories: [{ actions: ['view'], name: 'global.unmarked' }],
+				categories: [{ actions: ['view'], name: 'global.signed_in' }],
 			},
 		],
 		to: 'signedIn',
@@ -203,6 +203,7 @@ const JUDGEMENTS: Readonly<Record<string, SignInJudgement>> = {
 const SERVED: readonly ServedResource[] = [
 	{
 		baseTier: 'open',
+		curatorsReachStagedRecords: false,
 		externalId: 'STUDY-A1',
 		ownCategories: ['local-panel'],
 		retired: false,
@@ -210,6 +211,7 @@ const SERVED: readonly ServedResource[] = [
 	},
 	{
 		baseTier: 'open',
+		curatorsReachStagedRecords: false,
 		externalId: 'étude « Nord » "B2"',
 		ownCategories: [],
 		retired: false,
@@ -217,6 +219,7 @@ const SERVED: readonly ServedResource[] = [
 	},
 	{
 		baseTier: 'open',
+		curatorsReachStagedRecords: false,
 		externalId: 'STUDY-F6',
 		ownCategories: [],
 		retired: false,
@@ -224,6 +227,7 @@ const SERVED: readonly ServedResource[] = [
 	},
 	{
 		baseTier: 'registered',
+		curatorsReachStagedRecords: false,
 		externalId: 'STUDY-C3',
 		ownCategories: [],
 		retired: false,
@@ -231,6 +235,7 @@ const SERVED: readonly ServedResource[] = [
 	},
 	{
 		baseTier: 'open',
+		curatorsReachStagedRecords: false,
 		externalId: 'STUDY-E5',
 		ownCategories: [],
 		retired: true,
@@ -239,7 +244,7 @@ const SERVED: readonly ServedResource[] = [
 ];
 
 const POLICY_ROW = {
-	globalCategories: ['community-governed', 'controlled', 'unmarked'],
+	globalCategories: ['anyone', 'community-governed', 'controlled', 'signed_in', 'unmarked'],
 	grantRules: GRANT_RULES,
 	grants: [],
 	served: SERVED,
@@ -293,14 +298,14 @@ const ANONYMOUS_PAYLOAD = {
 	aud: APPLICATION,
 	exp: SECONDS + 300,
 	generatedAt: SECONDS,
-	globalCategories: ['global.community-governed', 'global.controlled'],
+	globalCategories: ['global.anyone', 'global.community-governed', 'global.controlled', 'global.signed_in'],
 	iat: SECONDS,
 	iss: 'https://usher.example.org',
 	payloadVersion: 1,
 	permissions: {
-		'STUDY-A1': { 'global.unmarked': { record: ['count', 'view', 'export'] } },
+		'STUDY-A1': { 'global.anyone': { record: ['count', 'view', 'export'] } },
 		'étude « Nord » "B2"': {
-			'global.unmarked': { record: ['count', 'view', 'export'] },
+			'global.anyone': { record: ['count', 'view', 'export'] },
 		},
 	},
 	resourceCategories: {
@@ -311,13 +316,13 @@ const ANONYMOUS_PAYLOAD = {
 	sub: null,
 };
 
-// The anonymous visitor's payload, with the registered resource's unmarked records under the
+// The anonymous visitor's payload, with the registered resource's signed-in records under the
 // signed-in rule, for the identity provider's subject.
 const SIGNED_IN_PAYLOAD = {
 	...ANONYMOUS_PAYLOAD,
 	permissions: {
 		...ANONYMOUS_PAYLOAD.permissions,
-		'STUDY-C3': { 'global.unmarked': { record: ['view'] } },
+		'STUDY-C3': { 'global.signed_in': { record: ['view'] } },
 	},
 	resourceCategories: {
 		...ANONYMOUS_PAYLOAD.resourceCategories,
@@ -1126,6 +1131,7 @@ suite('the token exchange', () => {
 					event: {
 						data: {
 							applicationId: APPLICATION,
+							assertion: 'channel',
 							reason: 'expiredAssertion',
 							result: 'denied',
 							sourceIp: '127.0.0.1',
@@ -1653,6 +1659,7 @@ suite('the token exchange', () => {
 						expiresAt: (SECONDS + 120) * 1000 + 500,
 						externalId: 'STUDY-A1',
 						fieldCategory: null,
+						heldDirectly: true,
 						latestDecision: {
 							capabilities: ['record.view'],
 							decision: 'accepted',
@@ -1660,15 +1667,18 @@ suite('the token exchange', () => {
 						plane: 'data',
 						recordCategory: { name: 'controlled', scope: 'global' },
 						roleCapabilities: ['record.count', 'record.export', 'record.view'],
+						roleName: 'viewer',
 					},
 					{
 						expiresAt: null,
 						externalId: 'STUDY-C3',
 						fieldCategory: null,
+						heldDirectly: false,
 						latestDecision: null,
 						plane: 'data',
 						recordCategory: { name: 'controlled', scope: 'global' },
 						roleCapabilities: ['record.view'],
+						roleName: 'viewer',
 					},
 				],
 			});
@@ -1682,8 +1692,8 @@ suite('the token exchange', () => {
 				permissions: {
 					...SIGNED_IN_PAYLOAD.permissions,
 					'STUDY-A1': {
+						'global.anyone': { record: ['count', 'view', 'export'] },
 						'global.controlled': { record: ['view'] },
-						'global.unmarked': { record: ['count', 'view', 'export'] },
 					},
 				},
 			});

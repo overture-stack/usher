@@ -300,7 +300,7 @@ export const listingPolicy = (realm: ListingRealm, base: number): PolicyFixture 
 		],
 		grants: {
 			a1Bo: submitter('bo', STUDIES.a1, 'quinn', 30),
-			a1Cy: submitter('cy', STUDIES.a1, 'administrator', 27),
+			a1Cy: submitter('cy', STUDIES.a1, 'administrator', 13),
 			a1Dee: submitter('dee', STUDIES.a1, 'quinn', 26),
 			a1Eve: {
 				...submitter('eve', STUDIES.a1, 'administrator', 23),
@@ -407,6 +407,7 @@ export const ownerStatesPolicy = (realm: ListingRealm, base: number): PolicyFixt
 		],
 		grants: {
 			...main.grants,
+			a1Owner: owner('ana', STUDIES.a1, 13),
 			b2Owner: owner('hal', STUDIES.b2, 35),
 			c3CyOwner: {
 				...owner('cy', STUDIES.c3, 15),

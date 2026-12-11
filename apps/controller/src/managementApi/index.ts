@@ -6,7 +6,7 @@ export { pageOf, readPageQuery } from './pageQuery.js';
 export type { PageQuery, PageRules } from './pageQuery.js';
 export { PROBLEMS, unreadableBody, unreadableQuery } from './problems.js';
 export { refusalTallyEvent } from './refusalTallyEvent.js';
-export { readTextMembers } from './requestBody.js';
+export { readJsonBody, readTextMembers } from './requestBody.js';
 export type {
 	AdministratorStatus,
 	AfterCommitStepName,

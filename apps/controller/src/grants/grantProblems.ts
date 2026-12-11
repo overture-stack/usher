@@ -1,5 +1,5 @@
 import { problem } from '../http/index.js';
-import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
+import { PENDING_GRANT_LAPSE_DAYS, STANDING_PROBLEMS } from '../resourceStanding/index.js';
 import { GIVEN_REVOCATION_REASONS } from './revocationReasons.js';
 
 /** The refusals the grant operations answer, beside those every Management API operation may. */
@@ -62,7 +62,7 @@ export const GRANT_PROBLEMS = Object.freeze({
 		'categoryRequired',
 		422,
 		'Category required',
-		"A grant of a data-plane role names the record category it applies to in category; only a submitter's grant may leave it out.",
+		"A grant of a data-plane role names the record category it applies to in categories; only a submitter's grant may leave it out.",
 	),
 	controlPlaneSelfGrant: problem(
 		'controlPlaneSelfGrant',
@@ -95,6 +95,12 @@ export const GRANT_PROBLEMS = Object.freeze({
 		'Field category not taken',
 		'A grant names its record category alone: leave fieldCategory out.',
 	),
+	grantLapsed: problem(
+		'grantLapsed',
+		409,
+		'Grant lapsed',
+		`This grant went unanswered for ${PENDING_GRANT_LAPSE_DAYS} days, so it can no longer be answered or changed. Grant it again if it is still wanted.`,
+	),
 	grantNotFound: problem('grantNotFound', 404, 'Grant not found', 'No grant you may act on has the grantId named.'),
 	grantReplaced: problem(
 		'grantReplaced',
@@ -125,6 +131,12 @@ export const GRANT_PROBLEMS = Object.freeze({
 		422,
 		'Holder not taken',
 		"A self-grant's holder is the caller: leave holder out.",
+	),
+	invitationNotFound: problem(
+		'invitationNotFound',
+		404,
+		'Invitation not found',
+		'No invitation you may act on has the invitationId named.',
 	),
 	noAuthorityOnResource: STANDING_PROBLEMS.noAuthorityOnResource,
 	noHolderOfAddress: problem(
@@ -230,11 +242,23 @@ export const GRANT_PROBLEMS = Object.freeze({
 		'Own grant extended or widened',
 		'Only an owner of the resource extends or widens a grant they hold. End it earlier, narrow its role, or ask for a self-grant instead.',
 	),
+	stagedRecordsCuratorOnly: problem(
+		'stagedRecordsCuratorOnly',
+		422,
+		'Staged records are for curators',
+		'A grant naming global.unmarked, the staged records, is for the curator role on a resource allowing it.',
+	),
 	submitterCategoryNotOffered: problem(
 		'categoryNotOffered',
 		422,
 		'Submitter category not offered',
-		"The grant names no category, and the instance's submitter category is not one the store holds: name the category in category.",
+		"The grant names no category, and the instance's submitter category is not one the store holds: name the category in categories.",
+	),
+	submitterCategoryUnset: problem(
+		'submitterCategoryUnset',
+		422,
+		'Submitter category not set',
+		'The grant names no category, and the instance sets no submitter category: name it in categories.',
 	),
 	unknownDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is accept or decline.'),
 	unknownRequestDecision: problem('unknownDecision', 422, 'Unknown decision', 'decision is grant or decline.'),

@@ -57,8 +57,13 @@ const inRuleOrder = (reasons: readonly StudyReason[]): readonly StudyReason[] =>
  *
  * @param exported the export.
  * @param configuration the import's configuration.
+ * @param maximumLength the instance's cap on an externalId's length, in characters.
  */
-export const readStudies = (exported: EgoExport, configuration: EgoImportConfiguration): readonly ReadStudy[] => {
+export const readStudies = (
+	exported: EgoExport,
+	configuration: EgoImportConfiguration,
+	maximumLength: number,
+): readonly ReadStudy[] => {
 	const { studies } = readPolicies(exported, configuration);
 	const ids = sortedText(new Set(studies.map(({ studyId }) => studyId)));
 	const lowerCounts = ids.reduce<ReadonlyMap<string, number>>(
@@ -71,7 +76,7 @@ export const readStudies = (exported: EgoExport, configuration: EgoImportConfigu
 			otherReadings: sortedText(new Set(own.flatMap(({ otherReadings }) => otherReadings))),
 			policies: own.map(({ policy }) => policy).toSorted((first, second) => (first.name < second.name ? -1 : 1)),
 			reasons: [
-				...inRuleOrder(externalIdRulesBroken(studyId).map((rule) => ID_REASONS[rule])),
+				...inRuleOrder(externalIdRulesBroken(studyId, maximumLength).map((rule) => ID_REASONS[rule])),
 				...((lowerCounts.get(studyId.toLowerCase()) ?? 0) > 1 ? (['caseVariant'] as const) : []),
 			],
 			studyId,

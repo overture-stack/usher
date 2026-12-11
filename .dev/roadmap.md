@@ -140,8 +140,12 @@ Recorded previously as absent from the design with nothing addressing it. The fl
 critical path in four places: sharing with an existing user, sharing with an unregistered address,
 declining an invitation, and the registration invitation. Revocation and owner-removal notices are
 nice-to-have in both documents. A notice telling a person their own grant lapsed is one more: a refusal cannot say so, by design, so only a notice can, sent by Usher rather than by the application. A design omitting notification does not deliver these flows, so this
-moves from unaddressed to specified-but-undesigned. Which component sends it is undesigned too, but
-it is not Keycloak, which holds no grants and knows nothing of an invitation's link.
+moves from unaddressed to specified-but-undesigned. Which component decides to send it is undesigned
+too, but it is not Keycloak, which holds no grants and knows nothing of an invitation's link, so it
+cannot decide to send one.
+
+Usher sending through Keycloak's email is a candidate to evaluate for invitations and other notices,
+so long as it does not tell an owner whether an address has an account (developer, 2026-12-11).
 
 ### Step-up authentication for controlled categories
 
@@ -225,6 +229,8 @@ Eleven items surfaced by preparing the first adapter integration, none of them w
 
 **The model is decided (developer, 2026-11-23)** in [decisions.md](design/decisions.md) § A saved set is reached as a record is: an owned set is reached by its owners and whoever they share it with, a set with no owner through a base grant governing reaching it by name, with listing a separate setting, and saving needs `artifact.create`. Still to design: the action that shares a set and who may hold it; where a set's sharing is recorded, since the payload cannot list every set a principal reaches; the base grant's setting and its default; and the administrator listing across users. Usher must publish the vocabulary expressing own-sets-by-default, an administrator listing across users, and no reliance on an unguessable set identifier. Recorded as a cycle deliberately: the integration lists this as a prerequisite for Usher while its central fix depends on Usher, and Usher publishing the vocabulary first is what breaks it. Bounded by the derived-artifact constraint, so per-principal set scoping cannot be an end-to-end property on its own. See [Arranger integration blockers](docs/atlas/roadmap/arranger-integration-blockers.md).
 
+A saved set's provenance, the resources and categories it drew on, used on the server alone, is #332, built in Arranger (developer, 2026-12-11), per [decisions.md](design/decisions.md) § A saved set records the resources it drew on, used on the server alone.
+
 ### Admission control at the Controller
 
 **Decided (developer, 2026-11-06)** in [decisions.md](design/decisions.md), "The Controller admits each application within a share of its own", and built: each instance divides its exchange connections equally among the registered applications, answers an exchange past its share `503` with `Retry-After`, and counts those refusals in `admission.shareExceededTally`; the Bridge's option for the bound is gone, and it backs off as `Retry-After` tells it. Still to do: check Fastify's load-shedding and rate-limit plugins against what was built, and measure what verifying the identity provider's signature costs. The API key watermark is designed with the API keys, under "API keys stay opaque" above. Research beyond it: keeping sign-ins served within the application a flood targets, which an admission-priority lane in the Bridge did against every measured flood shape; see [sign-in signature precheck](docs/atlas/bridge/signin-signature-precheck.md).
@@ -296,17 +302,16 @@ and belongs to Arranger: whether an Arranger catalogue is a Dataset, a Distribut
 ### Record-level narrowing on a field an instance already supplies (post-MVP)
 
 Renamed from "record-level category tagging". "Tagging" named the mechanism as an act of writing
-labels onto records, and this design writes no labels: enforcement filters on fields already carried
-by the data, and only on descriptive ones. See the descriptive-versus-prescriptive rule under "Usher
-is data-agnostic" in [decisions.md](design/decisions.md). The old name survives in several documents
+labels onto records, and Usher writes no labels: enforcement filters on fields already carried by
+the data, a fact or a classification as the instance chooses. See "Usher is data-agnostic" in
+[decisions.md](design/decisions.md). The old name survives in several documents
 and should go with the terminology pass, which now has somewhere to record its rules: see
 [terminology usage rules](docs/atlas/roadmap/terminology-usage.md).
 
 **Narrowing by category is in the first release (decided 2026-10-20).** A category is a condition
-over descriptive fields already carried by the records, and a record carries every category whose
-condition it matches, so no per-record category field and no `nested` mapping are needed. See "A
-category is a condition over records" in [decisions.md](design/decisions.md). The clinical index's
-`file_access` stays out of it, being prescriptive.
+over fields already carried by the records, and a record carries every category whose condition it
+matches, so no field listing a record's categories and no `nested` mapping are needed. See "A category is a condition over records" in
+[decisions.md](design/decisions.md).
 
 **What stays post-MVP is narrowing a grant to a query**, the same permission as SQON-scoped grants:
 a grant carrying its own predicate, which is how a virtual cohort would be shared. A resource field
@@ -357,6 +362,35 @@ Per-instance specifics belong in that integration's own repository, not here.
 
 MVP uses pre-registration: cohorts exist in Usher before data is submitted. Three design items gate Lyric integration. See [cohort registration and Lyric integration](docs/atlas/roadmap/cohort-registration-lyric.md).
 
+### A resource's data domain comes from its serving applications (decided 2026-12-07)
+
+iMicroSeq's environmental and clinical studies are told apart by the submission service serving
+each, Lyric or Muse, never by a sample-type detail. See "A resource's data domain is read from the
+applications serving it" in [decisions.md](design/decisions.md#a-resources-data-domain-is-read-from-the-applications-serving-it). The work: Lyric and Muse registered
+as applications on the iMicroSeq instance before the job creating Usher's studies in SONG (Epic 3)
+runs, ahead of their own integration; that job choosing each study's SONG from its serving
+applications; and administration over every study of one domain (Epic 4) scoped by serving
+application, which needs its design.
+
+**For Epic 5: a submitter grant must be limitable to one domain** before Lyric or Muse enforces
+submitter grants, as the iMicroSeq portal limits a submitter to one study and sample type. A
+submitter grant names a category on the resource, and the submitter category is one per instance,
+so Epic 5 designs the limit, choosing among one submission service per resource, a submitter grant
+naming its application, and a submitter category per domain.
+
+**For Epic 5: every component naming a study from a submission matches it by its externalId
+exactly**, never by a file name's prefix in another letter case: Lyric, Muse, and the iMicroSeq
+portal's environmental upload page alike. The portal's migration plan carries its side.
+
+### Record levels and staging (decided 2026-12-04)
+
+A data manager places each record at a level (anyone, signed in, or reviewed), the baseline and the
+signed-in rule grant the instance's two level categories, and `global.unmarked` becomes staging,
+reached by owners and, where a resource allows it, its curators. See "Every record is placed at a
+level, and an unplaced one is staged" in [decisions.md](design/decisions.md). The design documents
+and the Controller's part are built. What remains: each enforced catalogue's mapping defining the
+level categories, then the deployed-stack plan's fixture and its grants.
+
 ### A submitter chooses each record's category (Epic 5, controlled submissions)
 
 Recorded 2026-11-19 as a requirement, not yet planned. In iMicroSeq's terms, a submitter chooses
@@ -365,6 +399,23 @@ offers. The submission system (Stage, and possibly Lyric) offers that choice and
 predefined column of the uploaded data. Where the submitted data already holds a value in that
 column, the value is read from the data instead, so one CSV can mix records of different categories.
 Whether consumers see that column is Arranger's concern.
+
+**The submitter chooses before submitting, and nothing they submit is staged by design** (decided by
+the developer, 2026-12-04). The submission system asks for each record's category, from those its
+study offers, before the submission is sent, and refuses one without it. `global.unmarked`, Usher's
+staging, is a fallback for a record that reaches Usher unplaced anyway: Lyric and Song never name it
+or offer it.
+
+**Where an index's `usher` value comes from is for Epic 5 to design through Lyric and Maestro.**
+Until then an administrator sets it: in each index template, so an index created later carries it,
+and by hand on existing indices (decided by the developer, 2026-12-04). No Maestro that reads Lyric
+creates an index, so the value cannot come from Maestro today. Epic 5 designs a way for Lyric and
+Maestro to settle it through their own communication.
+
+**How a compound document takes a category is also left to Epic 5** (decided by the developer,
+2026-12-04). Maestro indexes a record with its ancestors and descendants nested, so an open
+record's document can nest a controlled one. The facts gathered so far, and the two approaches
+weighed, are in [controlled-submissions.md](docs/controlled-submissions.md).
 
 ### Two procedures still want a standard operating procedure
 
@@ -405,7 +456,7 @@ High-availability design for stateless Usher instances sharing a policy database
 
 **Container strategy decided (developer, 2026-11-06).** One image on distroless Node 26 with two commands: serving, and the migrate command, which runs before each rollout under the schema migration role, so the Controller's pods never hold that role's password. Local development runs on docker compose, with Keycloak importing a committed dev realm. Health endpoints exist: `/health/live` and `/health/ready`. Built in the Controller's deployability units, with an operator page, `docs/deployment.md`, and standard operating procedures in `docs/sops/`. The first deployment target is overture-dev, reached by Arranger once the exchange exists.
 
-**Asked of the Jenkins pipeline library: build the Controller's image and run its schema migration before each rollout.** The build and runtime contract:
+**The Jenkins pipeline library builds the Controller's image (`pipelineOvertureUsher`, pushing to ghcr), and overture-dev runs it with its schema migration before each rollout.** The build and runtime contract:
 
 - **Build:** `apps/controller/Dockerfile`, with the repository's root as context, to its default final stage, `runtime`, for linux/amd64, with no build arguments. linux/arm64 is added when a deployment needs it. The build reaches the npm registry, Docker Hub and gcr.io.
 - **Serving:** the Controller listens on `USHER_PORT`, which has no default, and answers `GET /health/live` and `GET /health/ready` without authentication.
@@ -433,7 +484,7 @@ Nothing in the design prevents a second resource claiming an identifier already 
 
 The answer differs by creation path, though the corpus currently treats them as one. An administrator creating through the management UI already holds the account list, every grant and the audit log, so telling them a resource exists discloses nothing they lack. A submission-path creation runs under a service account acting for a person who holds none of that, and the error reaches that person.
 
-Uniqueness is scoped to the instance (decided 2026-10-20): one id names one study within one Usher, so the same value in two catalogues is the same resource, and registering a different resource under an existing name is refused. A name is accepted only from an allowed set of characters, by default letters, digits, dot, underscore and hyphen, widened per instance, and a name differing from an existing one only in letter case is refused. Two things remain to settle: whether submission-path creation becomes a request whose response is identical regardless of outcome, so the channel closes by making the cases indistinguishable; and who resolves a collision, which has to be someone who can see both resources rather than the submitter or the system.
+Uniqueness is scoped to the instance (decided 2026-10-20): one id names one study within one Usher, so the same value in two catalogues is the same resource, and registering a different resource under an existing name is refused. A name is accepted only from an allowed set of characters, by default letters, digits, dot, underscore and hyphen, widened per instance but never to admit a colon (decided 2026-12-11), and a name differing from an existing one only in letter case is refused. Two things remain to settle: whether submission-path creation becomes a request whose response is identical regardless of outcome, so the channel closes by making the cases indistinguishable; and who resolves a collision, which has to be someone who can see both resources rather than the submitter or the system.
 
 **Separate the constraint from the handling when taking these.** Whether a duplicate errors, queues or offers an extension is the handling. Whether a duplicate can exist at all is a uniqueness constraint on the identifier, and a schema shipped without one permits the split-brain rather than merely failing to handle it.
 
@@ -447,7 +498,7 @@ One item points the other way and should be weighed as a departure rather than a
 
 ### Structured logging: settled, with two items owed
 
-The platform envelope is decided and applied to [audit-events.md](design/audit-events.md): CloudEvents `specversion` `"1.0"`; `time` required here though optional in the spec; `type` as `bio.overture.<entity>.<act>` with the organization prefix and no service segment; `dataschema` left optional; one `source` per logical producer rather than per replica, with instance attribution in `data`; `actorId` carrying the `sub` claim and never a client-supplied `userId`; `actorType` with `human`, `serviceAccount`, `anonymous` and `system`.
+The platform envelope is decided and applied to [audit-events.md](design/audit-events.md): CloudEvents `specversion` `"1.0"`; `time` required here though optional in the spec; `type` as `bio.overture.<entity>.<act>` with the organization prefix and no service segment; `dataschema` left optional; one `source` per logical producer rather than per replica, with instance attribution in `data`; `actorId` carrying the `sub` claim and never a client-supplied `userId`; `actorType` with `human`, `serviceAccount`, `anonymous` and `system`, and `application` (developer, 2026-12-11), whose `actorId` is the application's id.
 
 **The shared package is deliberately not built.** The JSON Schema is the cheaper artifact and does the load-bearing work, so a package would have to be argued for on its own merits rather than arriving attached to a naming decision. Worth knowing the platform is converging on TypeScript if that case is ever made: Maestro is 219 TS files with no Java, Lyric 258, and Arranger, Lectern, Stage and Usher are already there, leaving SONG at 309 Java files and Score at 267, both slated to migrate, with Ego retiring. Any such package is envelope construction and validation only, no transport, sinks, formatting or correlation-id propagation, and takes configuration as typed parameters rather than reading the environment.
 
@@ -522,10 +573,9 @@ Schema implementation and migration tooling. Integrity controls: transactions, f
 
 The contract lists these operations, and the served documentation shows them marked planned. Each admits its principal as it will once built, then answers `501` `notImplemented` (decided by the developer, 2026-11-24).
 
-- **Resource lifecycle:** updating, suppressing and restoring a resource. Each waits on its unit, which carries the requirements in the next section; the `resource.*` events are already in the catalogue.
+- **Resource lifecycle:** suppressing and restoring a resource. Each waits on its unit, which carries the requirements in the next section; the `resource.*` events are already in the catalogue.
 - **The audit log's read, `GET /admin/audit`:** for the management UI's viewer. It waits on that UI's design (§ Implementation: Management UI), which settles what the viewer filters and pages by.
 - **A role's capabilities, `PUT /admin/roles/{roleName}/capabilities`:** waits on the open capability vocabulary (§ Complete permissions model and § Align the permissions model with RABAC), and carries the `role.define` requirement in the next section.
-- **Resource fields, `/admin/resource-fields`:** post-MVP, with § Category dictionary introspection.
 
 ### What the Controller's later units carry
 
@@ -548,6 +598,27 @@ Requirements that surfaced while earlier units were reviewed, held here so each 
 - **A second admin's approval, optional and off by default (decided by the developer, 2026-11-18).** An instance with more than one admin can require that a change to the grant rules takes effect only once a second admin approves it, restoring the review a deployment gave before settings moved into the store. Off by default, since many instances have one admin. One setting may also cover an owner grant made by an admin. Once on, turning it off itself needs a second admin's approval, so one admin cannot switch it off and then change the rules alone.
 - **The rollback guard, before the Controller's first versioned release (decided by the developer, 2026-11-16).** Per [decisions.md](design/decisions.md) § A release that cannot honour a recorded restriction does not serve: each migration declares whether it records a restriction, with its sentence, and the runner records both; the Controller refuses to start, and stops reporting ready, on a database holding such a migration it does not know; and the forced-rollback command runs once from the image, as the migration command does, with no particular pipeline required and its procedure in docs/deployment.md for any platform, recording at `critical`. Every existing migration recording a restriction declares it, the sign-out records among them. Migration 0015 records a restriction, since a release before it reads a removed administrator as an administrator, and declares it once the declaration exists.
 - **Unconfirmed service-account registrations, to tighten.** Where no user lookup can confirm a subject, an administrator's typed subject is trusted and only recorded. Find a way to confirm it without the lookup; one candidate takes the subject from a verified token issued to the client rather than from typed text.
+- **Registration naming an owner by address whose account does not exist yet.** It still refuses 404 `holderNotFound`, as before, where a grant to the same address is kept as an invitation. Registering a resource with an owner nobody has met needs its own design: the invitation promises one grant, and the registration needs its owner to answer for the resource from the start.
+- **An administrator's grant of a role other than `owner` or `submitter`, on a resource with no counted owner, to an address held by no account.** It cannot become a request, which an invitation could not keep, and answers 404 `holderNotFound` until it is designed.
+- **Removing or renaming a resource detail (Bridge's sizing, 2026-12-07).** Looking up detail ids takes no lock today, which is safe while details are only defined and listed. A unit that removes or renames details takes `FOR KEY SHARE` on them in both the resource update and the registration, so a value is never written against a detail being removed.
+
+### Study management: what iMicroSeq's review found uncovered (decided 2026-12-11)
+
+A review of iMicroSeq's studies screens, studies service and EGO calls, mapped onto this design,
+found these covered nowhere; the developer put all of them here, in this order (2026-12-11).
+
+1. **The audit log's read and an export of a resource's access list**, for access reviews, built
+   together. A review needs the list before recertification has anything to work from.
+2. **Periodic recertification of grants, after MVP.** A resource's owners confirm each grant on a
+   cycle, or it ends. Until then a grant's expiry is the only mechanism, and the cycle needs its
+   design.
+3. **Totals on paged listings**, and paging on the lists that take no cursor today: administrators,
+   categories, nominations, a principal's own nominations, resource details and settings.
+4. **Removing a person from every resource in one operation.** Revoking a principal blocks them
+   everywhere and keeps their grants; this ends the grants themselves.
+5. **A resource's name and description readable without a grant, once its owners opt in**, built when
+   a public page needs it, per [decisions.md](design/decisions.md) § A resource shows its name and
+   description without a grant only once its owners opt in.
 
 ---
 
@@ -563,9 +634,6 @@ last. The answer probably belongs in an SOP once ruled. See
 
 Each section here is built and tested for its main rule, and carries a part still to build:
 
-- An invitation for an address no account holds yet, kept until an account claims it:
-  [decisions.md](design/decisions.md) § An invitation binds only to an account holding the invited
-  address, verified.
 - Recording the client, `azp`, as the actor of a delegated request, and the section's two "Decide"
   items: [delegated-access.md](design/delegated-access.md) § The rules.
 - A runtime assertion that effective access never exceeds what a role confers:
@@ -590,11 +658,11 @@ deliberately, and its open questions. The Controller's read, `GET /admin/me/gran
 
 ### `@overture-stack/usher-types`
 
-Types and runtime validators shared by the Controller, the Bridge and adapters: the permissions payload, the enforcement result, the request's access value and the notices. Lives in `modules/types`. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` and `0.0.1-beta.2`, with `rc` on `0.0.1-beta.2`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
+Types and runtime validators shared by the Controller, the Bridge and adapters: the permissions payload, the enforcement result, the request's access value and the notices. Lives in `modules/types`. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` to `0.0.1-beta.3`, with `rc` on `0.0.1-beta.3`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
 
 ### `@overture-stack/usher-bridge--express`
 
-Shared library embedded in every ushered application: the authenticated token exchange, decryption, rendering, the caches, the notice stream by poll and push, and the degraded modes. Lives in `modules/bridge--express`, with its core free of Express so a Bridge for another framework can reuse it. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` and `0.0.1-beta.2`, with `rc` on `0.0.1-beta.2`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
+Shared library embedded in every ushered application: the authenticated token exchange, decryption, rendering, the caches, the notice stream by poll and push, and the degraded modes. Lives in `modules/bridge--express`, with its core free of Express so a Bridge for another framework can reuse it. Published on npm as `0.0.0-alpha.1`, `0.0.1-beta.1` to `0.0.1-beta.3`, with `rc` on `0.0.1-beta.3`. `latest` names `0.0.0-alpha.1` because npm sets it on a package's first publish; nothing has been released from `release`.
 
 **A testing entry point, before Arranger's adapter merges (decided by the developer, 2026-11-20).** A consumer's tests mount the real Express layer over a stand-in core through `createUsherMiddleware(core: LayerCore)`, and reach the core's degraded states, `uncertain` and a failed exchange, only by copying what the core computes in them, since the real core reaches them only by failing against a Controller. The package gains a testing entry point that builds those outcomes with the core's own functions, so each consumer imports them and no copy drifts from the core. Arranger's adapter tests are its first consumer.
 
@@ -636,6 +704,10 @@ The first publish, `0.0.1-alpha.1`, carries the first slice on Base UI and Tailw
 - **Links through the host's router**, where the alpha's plain `href`s load a full page.
 - **A step-up's explanation** fuller than the alpha's one message, such as why the change needs it.
 - **`GET /admin/roles`**, listing the instance's roles, so the package reads them from the Management API rather than from its host.
+- **The resource list's columns**: the description and, once resources carry it, the organization, beside the identifier and name, as the iMicroSeq portal's studies table shows them.
+- **A registration screen** for platform administrators over `POST /admin/resources`, naming the first owners.
+- **When a change takes effect**, said beside each grant change and revocation: within 30 seconds, the stated worst case for revocation.
+- **An administrator's grant of a role other than `owner` and `submitter`, on a resource with no owner, shown as a request**: answered `202` with `requests`, it waits for another platform administrator, or an owner the resource gains, to decide it, where the alpha says every `2xx` was sent and begins once accepted.
 
 ### Accepting a grant in plain language (MVP)
 

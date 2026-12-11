@@ -44,7 +44,7 @@ is not where this model starts.
 | Role            | Scope                             | Primary permission                                                                   | Holds data access                        |
 | --------------- | --------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------- |
 | Submitter       | Their submitted resource          | Data provenance                                                                      | Open scope decision; see below           |
-| Owner           | Their designated resource(s)      | Manages grants within their resource; sets its base tier; suppresses and restores it | None from ownership                      |
+| Owner           | Their designated resource(s)      | Manages grants within their resource; sets its base tier; suppresses and restores it | Staged records only, from ownership      |
 | Custodian       | One or more categories            | Manages grants for their categories across all resources                             | No (unless separately granted as a user) |
 | Admin           | Platform-wide, the policy store   | Manages roles, resources and system configuration                                    | None standing; may self-grant explicitly |
 | Service account | Explicitly enumerated permissions | Performs system operations only                                                      | No                                       |
@@ -167,8 +167,8 @@ access.
 The seed file names a first user, by a realm role or by the person's subject at the identity
 provider, and the first user nominates the first admin. Usher has no admin until one accepts:
 
-1. A Keycloak administrator gives Kim the first-user role the seed file names, `usher-first-user` by
-   default. Where the seed file names Kim's subject instead, nothing is configured in Keycloak.
+1. A Keycloak administrator gives Kim the first-user role named by the seed file, `usher-first-user`
+   by default. Where the seed file names Kim's subject instead, nothing is configured in Keycloak.
 2. Kim signs in. Usher records Kim as a base user, so the audit log can name who nominated the first
    admin.
 3. Kim nominates the first admin: themself, a user who has signed in at least once, or, where a

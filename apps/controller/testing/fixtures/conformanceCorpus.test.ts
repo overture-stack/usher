@@ -31,16 +31,16 @@ const PAYLOAD = Object.freeze({
 	aud: 'arranger-prod',
 	exp: 1_767_225_900,
 	generatedAt: 1_767_225_600,
-	globalCategories: ['global.community-governed', 'global.controlled'],
+	globalCategories: ['global.anyone', 'global.community-governed', 'global.controlled', 'global.signed_in'],
 	iat: 1_767_225_600,
 	iss: 'https://usher.example.org',
 	payloadVersion: 1,
 	permissions: {
 		HEART_STUDY: {
+			'global.anyone': { record: ['count', 'view', 'export'] },
 			'global.controlled': {
 				record: ['view', 'count', 'export', 'update'],
 			},
-			'global.unmarked': { record: ['count', 'view', 'export'] },
 		},
 	},
 	resourceCategories: { HEART_STUDY: [] },
@@ -62,15 +62,16 @@ const AUDIENCES: CorpusAudiences = {
 
 const registeredIdOf = (label: string): string => AUDIENCES.application(label).id;
 
-const anonymousEntry = (actions: readonly string[]): object => ({
+// An anonymous entry holding the actions given under the category given on two open resources.
+const anonymousEntry = (category: string, actions: readonly string[]): object => ({
 	case: '02',
 	description: 'Anonymous, baseline on.',
 	id: 'case-02',
 	payload: {
 		...PAYLOAD,
 		permissions: {
-			HEART_STUDY: { 'global.unmarked': { record: actions } },
-			LUNG_COHORT: { 'global.unmarked': { record: actions } },
+			HEART_STUDY: { [category]: { record: actions } },
+			LUNG_COHORT: { [category]: { record: actions } },
 		},
 		sub: null,
 	},
@@ -79,7 +80,7 @@ const anonymousEntry = (actions: readonly string[]): object => ({
 const PRINCIPALS = Object.freeze({
 	omitted: [{ case: '25', reason: 'refused at writing' }],
 	principals: [
-		anonymousEntry(['count', 'view', 'export']),
+		anonymousEntry('global.anyone', ['count', 'view', 'export']),
 		{
 			case: '05',
 			description: 'A grant accepted at curator.',
@@ -136,13 +137,13 @@ const corpusDirectory = async (context: TestContext, files: Readonly<Record<stri
 const CORRECTED_FORM = /the suites read its corrected form/u;
 
 suite("the corpus's case lists", () => {
-	test('name every case from 01 to 35 once, in one list each, each unreached or omitted case with its reason', () => {
+	test('name every case from 01 to 39 once, in one list each, each unreached or omitted case with its reason', () => {
 		const named = [
 			...Object.keys(CORPUS_CASES.replayed),
 			...Object.keys(CORPUS_CASES.unreachable),
 			...Object.keys(CORPUS_CASES.omitted),
 		];
-		const numbered = Array.from({ length: 35 }, (_, index) => String(index + 1).padStart(2, '0'));
+		const numbered = Array.from({ length: 39 }, (_, index) => String(index + 1).padStart(2, '0'));
 
 		assert.equal(new Set(named).size, named.length);
 		assert.deepEqual(named.toSorted(), [...numbered, '19b', '24b', '24c'].toSorted());
@@ -209,11 +210,14 @@ suite("reading the corpus's entries", () => {
 		const withoutExpectations = await corpusDirectory(context, {
 			[CORPUS_FILES.principals]: PRINCIPALS,
 		});
-		const viewAlone = await corpusDirectory(context, {
+		const stagedAnonymously = await corpusDirectory(context, {
 			[CORPUS_FILES.expectations]: EXPECTATIONS,
 			[CORPUS_FILES.principals]: {
 				...PRINCIPALS,
-				principals: [anonymousEntry(['view']), ...PRINCIPALS.principals.slice(1)],
+				principals: [
+					anonymousEntry('global.unmarked', ['count', 'view', 'export']),
+					...PRINCIPALS.principals.slice(1),
+				],
 			},
 		});
 
@@ -224,12 +228,13 @@ suite("reading the corpus's entries", () => {
 			},
 		);
 		[
-			() => readCorpusEntry('05', viewAlone),
-			() => readCorpusIndex(viewAlone),
-			() => readCorpusExpectation('05', viewAlone),
+			() => readCorpusEntry('05', stagedAnonymously),
+			() => readCorpusIndex(stagedAnonymously),
+			() => readCorpusExpectation('05', stagedAnonymously),
 		].forEach((read) => {
 			assert.throws(read, {
-				message: /principals\.json\) is the old corpus here, its baseline granting view alone/u,
+				message:
+					/principals\.json\) is a corpus from before record levels here, its baseline granting unmarked/u,
 			});
 			assert.throws(read, { message: CORRECTED_FORM });
 		});
@@ -281,14 +286,14 @@ suite("a payload compared with the corpus's", () => {
 			aud: registeredIdOf(PAYLOAD.aud),
 			exp: 1_800_000_300,
 			generatedAt: 1_800_000_000,
-			globalCategories: ['global.controlled', 'global.community-governed'],
+			globalCategories: ['global.signed_in', 'global.controlled', 'global.community-governed', 'global.anyone'],
 			iat: 1_800_000_000,
 			permissions: {
 				HEART_STUDY: {
+					'global.anyone': { record: ['export', 'view', 'count'] },
 					'global.controlled': {
 						record: ['update', 'export', 'count', 'view'],
 					},
-					'global.unmarked': { record: ['export', 'view', 'count'] },
 				},
 			},
 			servedResources: ['HEART_STUDY', 'VOID_INDEX'],
@@ -305,7 +310,7 @@ suite("a payload compared with the corpus's", () => {
 				permissions: {
 					HEART_STUDY: {
 						...PAYLOAD.permissions.HEART_STUDY,
-						'global.unmarked': { record: ['count', 'view'] },
+						'global.anyone': { record: ['count', 'view'] },
 					},
 				},
 			},

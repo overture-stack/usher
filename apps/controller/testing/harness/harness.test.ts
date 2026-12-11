@@ -1008,7 +1008,7 @@ suite("batch 2's configuration defaults", () => {
 				grantRateThreshold: { operationCount: 100, windowSeconds: 60 },
 				instanceName: 'usher-test-1',
 				selfGrantMaximumLifetimeSeconds: 86_400,
-				submitterCategory: 'global.unmarked',
+				submitterCategory: 'global.anyone',
 				trustedProxies: [],
 			},
 		);
@@ -1140,6 +1140,7 @@ suite('a snapshot of a running harness, restored', () => {
 		context.after(() => harness.stop());
 		const { migration } = harness.clients;
 		await recordForeignFingerprint(migration);
+		const positions = await noticePositions(migration);
 		const stream = await readNoticeStream(migration);
 		const snapshot = await takeSnapshot(harness);
 		await insertNotices(migration, [{ kind: 'baseline' }]);
@@ -1150,7 +1151,7 @@ suite('a snapshot of a running harness, restored', () => {
 		);
 
 		assert.equal((await readNoticeStream(migration)).epoch, stream.epoch);
-		assert.deepEqual(await noticePositions(migration), []);
+		assert.deepEqual(await noticePositions(migration), positions);
 	});
 });
 

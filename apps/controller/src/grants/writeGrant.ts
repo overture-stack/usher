@@ -31,20 +31,21 @@ export interface GrantToPlace {
 }
 
 /**
- * Places one grant in a change's transaction: ends the grant on its terms that has expired, if one
- * has; writes the grant, unless its holder holds one on its terms that is neither revoked nor
- * ended; and appends its holder's acceptance, where one is given, at the grant's instant.
+ * Places one grant in a change's transaction: ends the grant on its terms that has expired, or that
+ * lapsed unanswered, if one has; writes the grant, unless its holder holds one on its terms that is
+ * neither revoked nor ended; and appends its holder's acceptance, where one is given, at the
+ * grant's instant.
  *
  * @param store the grant store, on the change's connection.
  * @param grant what to place.
- * @returns the grant's id and its holder's acceptance, or `undefined` when its holder holds one on
- *   its terms already.
+ * @returns the grant's id, its holder's acceptance, and the id of the grant on its terms it ended,
+ *   `undefined` when it ended none; or `undefined` when its holder holds one on its terms already.
  */
 export const placeGrant = async (
 	store: GrantStore,
 	{ acceptance, creationId, expiresAt, grantedAt, grantedBy, origin, requestedBy, terms }: GrantToPlace,
-): Promise<{ decision: StoredDecision | null; id: string } | undefined> => {
-	await store.endExpiredGrant(terms, grantedAt);
+): Promise<{ decision: StoredDecision | null; id: string; replacedGrantId: string | undefined } | undefined> => {
+	const replacedGrantId = await store.endReplaceableGrant(terms, grantedAt);
 	const id = await store.insertGrant({
 		...terms,
 		creationId,
@@ -72,7 +73,7 @@ export const placeGrant = async (
 					}),
 					decision: 'accepted' as const,
 				};
-	return { decision, id };
+	return { decision, id, replacedGrantId };
 };
 
 /** One grant to write, as its creation names it once every rule of it is judged. */
@@ -101,6 +102,9 @@ export interface GrantToWrite {
 	/** The holder's subject under the trusted issuer. */
 	holderSubject: string;
 
+	/** The id of the invitation whose claim writes it, named on its `grant.creation`; none for any other grant. */
+	invitationId?: string;
+
 	/** How it comes to be written. */
 	origin: GrantOrigin;
 
@@ -115,12 +119,14 @@ export interface GrantToWrite {
 
 /**
  * Writes one grant in a change's transaction: finds its holder's person, recording them and their
- * identity on first meeting them; ends the grant on its terms that has expired, if one has; writes
- * the grant, unless its holder holds one on its terms that is neither revoked nor ended; with
- * auto-accept, appends its holder's acceptance, showing what its role confers then; and records its
- * `grant.creation`, naming the actor's subject through the transaction, the holder's subject, the
- * resource's externalId, the category as a payload names it, `null` for the whole resource, the
- * role and the grant's id.
+ * identity on first meeting them; ends the grant on its terms that has expired, or that lapsed
+ * unanswered, if one has; writes the grant, unless its holder holds one on its terms that is
+ * neither revoked nor ended; with auto-accept, appends its holder's acceptance, showing what its
+ * role confers then; and records its `grant.creation`, naming the actor's subject through the
+ * transaction, the holder's subject, the resource's externalId, the category as a payload names
+ * it, `null` for the whole resource, the role and the grant's id, the id of the invitation whose
+ * claim writes it as `invitationId` when one does, and the id of the grant it ended as
+ * `replacedGrantId` when it ended one.
  *
  * @param store the grant store, on the change's connection.
  * @param record records an event in the change's transaction.
@@ -139,6 +145,7 @@ export const writeGrant = async (
 		grantedAt,
 		granter,
 		holderSubject,
+		invitationId,
 		origin,
 		resource,
 		role,
@@ -164,14 +171,16 @@ export const writeGrant = async (
 	if (placed === undefined) {
 		return undefined;
 	}
-	const { decision, id } = placed;
+	const { decision, id, replacedGrantId } = placed;
 	await record({
 		data: {
 			category: category?.scopedName ?? null,
 			...(causedBy === undefined ? {} : { causedBy }),
 			grantId: id,
 			granteeSubject: holderSubject,
+			...(invitationId === undefined ? {} : { invitationId }),
 			...(origin === 'egoImport' ? { origin } : {}),
+			...(replacedGrantId === undefined ? {} : { replacedGrantId }),
 			resourceId: resource.externalId,
 			result: 'succeeded',
 			role: role.name,

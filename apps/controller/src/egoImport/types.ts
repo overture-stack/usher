@@ -53,8 +53,8 @@ export interface EgoStudyDetails {
 	description?: string;
 	displayName?: string;
 
-	/** Values by resource field name. */
-	fields?: Readonly<Record<string, string>>;
+	/** Values by resource detail name. */
+	details?: Readonly<Record<string, string>>;
 
 	studyId: string;
 }
@@ -71,8 +71,11 @@ export interface EgoExport {
 
 /** What the store holds that a run judges against. */
 export interface ImportStore {
-	/** The resource fields the instance defines, by name. */
-	definedFieldNames: readonly string[];
+	/** The resource details the instance defines, by name. */
+	definedDetailNames: readonly string[];
+
+	/** The instance's cap on an externalId's length, in characters: an id over it is `tooLong`. */
+	externalIdMaximumLength: number;
 
 	/** Every resource the store holds, retired ones included. */
 	resources: readonly { externalId: string; retired: boolean }[];
@@ -137,6 +140,9 @@ export type StudyReason =
 	| 'badFirstCharacter'
 	| 'caseVariant'
 	| 'caseVariantOfResource'
+	| 'descriptionTooLong'
+	| 'displayNameBlank'
+	| 'displayNameTooLong'
 	| 'emptyId'
 	| 'filterMarker'
 	| 'notNfc'
@@ -165,7 +171,7 @@ export interface ReportedStudy {
 	policies: readonly string[];
 	reasons: readonly StudyReason[];
 	studyId: string;
-	undefinedFields: readonly { name: string; value: string }[];
+	undefinedDetails: readonly { name: string; value: string }[];
 }
 
 /** One holding of a policy granting every study. */
@@ -198,8 +204,8 @@ export interface ResourceToRegister {
 	description: string | null;
 	externalId: string;
 
-	/** Values for the resource fields the instance defines, by name. */
-	fieldValues: Readonly<Record<string, string>>;
+	/** Values for the resource details the instance defines, by name. */
+	detailValues: Readonly<Record<string, string>>;
 
 	name: string;
 }

@@ -21,19 +21,25 @@ import { actorOf, answered, changeOutcome, noInput, refused, refuseWithin } from
 import { ownerSubjects } from './ownerSubjects.js';
 import { readRegistration } from './readRegistration.js';
 import { resourceLifecycleOperations } from './resourceLifecycleOperations.js';
-import { RESOURCE_PROBLEMS } from './resourceProblems.js';
+import { RESOURCE_PROBLEMS, resourceAlreadyExists } from './resourceProblems.js';
 import {
 	findResource,
+	findResourceDetailIds,
 	insertResource,
 	readNamedServing,
 	readResource,
 	readResourcePage,
 	registeredApplications,
 	serveResource,
+	setResourceDetailValues,
 	stopServingResource,
+	storedExternalId,
 } from './resourceStore.js';
+import { resourceUpdateOperation } from './resourceUpdateOperation.js';
 import { resourceView } from './resourceView.js';
+import { resourceValueRules } from './resourceValueRules.js';
 import type { ListingQuery, Reader, Registration, ResourceOperationsSettings } from './types.js';
+import { wideningRequestOperations } from './wideningRequestOperations.js';
 
 const ownerRoleMissing = (): never => {
 	throw new ControllerError('the store holds no owner role');
@@ -121,25 +127,38 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
 
 /**
  * Creates the routes of the Management API's resource operations: registering a resource, reading
- * one, listing them, adding or removing one application of a resource's served set, and the
- * operations ending a resource's life that {@link resourceLifecycleOperations} describes.
+ * one, listing them, updating one's details, adding or removing one application of a resource's
+ * served set, the operations ending a resource's life that {@link resourceLifecycleOperations}
+ * describes, and the widening requests that {@link wideningRequestOperations} describes.
+ * {@link resourceUpdateOperation} describes the update: it is for a platform administrator
+ * and for a counted owner of the resource, and it applies a narrowing at once, while a widening
+ * waits for someone else to confirm it as a widening request.
  *
  * Registering, and changing a served set, are for platform administrators alone. A registration
  * names its access level, and every application it names must be registered, else it is refused 422
- * `unknownApplication` whole. One externalId names one resource in any letter case under ICU's root
- * collation, a retired resource included: a registration of an externalId held already is refused
- * 409 `alreadyExists`, as is the loser of two racing for one. Each owner named by address is
- * resolved through the directory before the transaction begins, as {@link ownerSubjects} resolves
- * them. A registration commits in one transaction with its `resource.registration` event, whose
- * `initialOwnerSubject` is the subject of the first owner it names, or `null` for none, the served rows,
- * a servedResources notice for each application named, an `application.servedResourcesChange` event
- * for each, and an owner grant on the whole resource for each owner named, in order, as a grant is
- * written: its holder recorded on first meeting them, no expiry, the registering administrator its
+ * `unknownApplication` whole. Every resource detail it gives a value for must be defined, else it is
+ * refused 422 `unknownResourceDetail` whole, as an update judges them. One externalId names one
+ * resource in any letter case under ICU's root collation, a retired resource included: a registration
+ * of an externalId held already is refused 409 `alreadyExists`, as is the loser of two racing for
+ * one. That refusal names the resource holding the externalId by its externalId as stored, in
+ * `existingExternalId`, a retired one included, and goes without it when the re-read finds none.
+ * Each owner named by address is resolved through the directory before the transaction begins,
+ * as {@link ownerSubjects} resolves them. A registration commits in one transaction with its
+ * `resource.registration` event, whose `initialOwnerSubject` is the subject of the first owner it
+ * names, or `null` for none, and whose `detailNames` names the details it gives values for, sorted and
+ * never by value, left out where it gives none. The same transaction holds those values, the served
+ * rows, a servedResources notice for each application named, an `application.servedResourcesChange`
+ * event for each, and an owner grant on the whole resource for each owner named, in order, as a
+ * grant is written: its holder recorded on first meeting them, no expiry, the registering administrator its
  * granter, its holder's acceptance with it under auto-accept, and its `grant.creation` event. A
  * change to a served set refuses 404 `resourceNotFound` or `applicationNotFound` for what the path
  * names and the store does not hold, and commits its row, its notice and its event in one
  * transaction; adding an application serving the resource already, or removing one serving it not,
  * succeeds and writes nothing. A refusal inside a change's transaction rolls it back whole.
+ *
+ * `GET /admin/resource-value-rules` answers the rules a resource's externalId, display name and
+ * description keep, from {@link resourceValueRules} with the instance's current `externalIdMaximumLength`
+ * as the externalId's maximum length, to any signed-in principal, and records nothing.
  *
  * A read and a listing record no event. A read answers a resource to a principal who may see it: a
  * platform administrator, who sees a retired resource too; a holder of a live grant on it that
@@ -219,7 +238,7 @@ export const createResourceRoutes = (
 		body: 'required',
 		event: { named: async () => ({}), type: 'resource.registration' },
 		method: 'POST',
-		readInput: (body, { principal }) => readRegistration(body, principal.subject),
+		readInput: (body, { principal }) => readRegistration(body, principal.subject, settings.externalIdMaximumLength),
 		route: '/admin/resources',
 		run: async ({ input, principal, sourceIp }) => {
 			const named = await ownerSubjects(directory, input.owners, principal.subject);
@@ -235,6 +254,11 @@ export const createResourceRoutes = (
 					if (applicationIds.length !== named.size) {
 						refuseWithin(RESOURCE_PROBLEMS.unknownApplication);
 					}
+					const detailNames = Object.keys(input.details).toSorted();
+					const detailIds = await findResourceDetailIds(connection, databaseSchema, detailNames);
+					if (!detailNames.every((name) => detailIds.has(name))) {
+						refuseWithin(RESOURCE_PROBLEMS.unknownResourceDetail);
+					}
 					const registrant = await findOrRecordPerson(
 						connection,
 						databaseSchema,
@@ -246,13 +270,24 @@ export const createResourceRoutes = (
 							...input,
 							registeredAt: now,
 							registeredBy: registrant,
-						})) ?? refuseWithin(RESOURCE_PROBLEMS.alreadyExists);
+						})) ??
+						refuseWithin(
+							resourceAlreadyExists(await storedExternalId(connection, databaseSchema, input.externalId)),
+						);
 					await serveResource(connection, databaseSchema, {
 						applicationIds,
 						resourceId,
 					});
+					await setResourceDetailValues(connection, databaseSchema, {
+						resourceId,
+						values: Object.entries(input.details).flatMap(([name, value]) => {
+							const detailId = detailIds.get(name);
+							return detailId === undefined ? [] : [{ detailId, value }];
+						}),
+					});
 					await record({
 						data: {
+							...(detailNames.length === 0 ? {} : { detailNames }),
 							initialOwnerSubject: owners[0] ?? null,
 							resourceId: input.externalId,
 							result: 'succeeded',
@@ -295,16 +330,18 @@ export const createResourceRoutes = (
 								accessLevel: input.accessLevel,
 								applications: applicationIds,
 								categories: [],
+								curatorsReachStagedRecords: input.curatorsReachStagedRecords,
 								description: input.description,
 								displayName: input.displayName,
 								externalId: input.externalId,
-								fields: {},
+								details: input.details,
 								// Each owner named is one person, whose grant auto-accept accepts with it.
 								grantSummary:
 									settings.grantAutoAccept && owners.length > 0 ? { owner: owners.length } : {},
 								registeredAt: now,
 								registeredBy: principal.subject,
 								retired: false,
+								servingReports: [],
 								suppressed: false,
 								updatedAt: now,
 							},
@@ -381,14 +418,30 @@ export const createResourceRoutes = (
 		takesQuery: true,
 	};
 
+	const valueRules: ManagementOperation<undefined> = {
+		administratorOnly: false,
+		body: 'none',
+		method: 'GET',
+		readInput: noInput,
+		route: '/admin/resource-value-rules',
+		run: async () => answered(200, resourceValueRules(settings.externalIdMaximumLength)),
+	};
+
 	const lifecycle = resourceLifecycleOperations({ settings, store, trail });
+	const update = resourceUpdateOperation({ settings, store, trail });
+	const widening = wideningRequestOperations({ settings, store, trail });
 
 	return [
 		managementRoute(registration, dependencies),
 		managementRoute(listing, dependencies),
+		managementRoute(valueRules, dependencies),
 		managementRoute(reading, dependencies),
 		managementRoute(servingChange('added'), dependencies),
 		managementRoute(servingChange('removed'), dependencies),
+		managementRoute(update, dependencies),
+		managementRoute(widening.listing, dependencies),
+		managementRoute(widening.decision, dependencies),
+		managementRoute(widening.withdrawal, dependencies),
 		managementRoute(lifecycle.deletion, dependencies),
 		managementRoute(lifecycle.retirement, dependencies),
 		managementRoute(lifecycle.revocation, dependencies),

@@ -68,6 +68,7 @@ const {
 	resources,
 	roles,
 	identityProviderConfiguration,
+	servingReports,
 	settings,
 	schemaMigrations,
 	sidSignOuts,
@@ -75,6 +76,7 @@ const {
 	usedChannelAssertions,
 	userIdentities,
 	users,
+	wideningRequests,
 } = POLICY_TABLES;
 
 const VERSION_4_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -96,11 +98,12 @@ const UUID_KEYED_TABLES = [
 	nominations,
 	notificationOutbox,
 	principalRevocations,
-	POLICY_TABLES.resourceFields,
+	POLICY_TABLES.resourceDetails,
 	resources,
 	roles,
 	userIdentities,
 	users,
+	wideningRequests,
 ].map(({ name }) => name);
 
 // Two rows in each table keyed by a generated uuid, none of them given an id. Seeding gives an
@@ -112,7 +115,7 @@ const TWO_OF_EACH: PolicyFixture = {
 		{ decision: 'accepted', grant: 'anaViews' },
 		{ decision: 'accepted', grant: 'boOwns' },
 	],
-	fields: {
+	details: {
 		funder: { description: 'Who funds the study' },
 		organization: { description: 'Who holds the data' },
 	},
@@ -257,6 +260,15 @@ suite("the schema's shape", () => {
 					[GRANT_OPERATIONS.columns.occurredAt]: new Date(),
 				}),
 			);
+			await inTurn(['STUDY-A1', 'STUDY-B2'], (externalId) =>
+				insertRow(owner, wideningRequests, {
+					[wideningRequests.columns.baseTierAfter]: 'open',
+					[wideningRequests.columns.baseTierBefore]: 'grant',
+					[wideningRequests.columns.requestedAt]: new Date(),
+					[wideningRequests.columns.requestedBy]: steward,
+					[wideningRequests.columns.resourceId]: seededId(seeded.resources, externalId),
+				}),
+			);
 		});
 
 		const keyedByUuid = (await readColumns(owner))
@@ -320,6 +332,10 @@ suite("the schema's shape", () => {
 				[grantRequests.columns.expiresAt, 37],
 				[grantRequests.columns.requestedAt, 34],
 			],
+			wideningRequests: [
+				[wideningRequests.columns.closedAt, 43],
+				[wideningRequests.columns.requestedAt, 42],
+			],
 			grants: [
 				[grants.columns.endedAt, 52],
 				[grants.columns.expiresAt, 50],
@@ -328,6 +344,7 @@ suite("the schema's shape", () => {
 			],
 			groups: [[groups.columns.createdAt, 5]],
 			invitations: [
+				[invitations.columns.addressErasedAt, 54],
 				[invitations.columns.expiresAt, 55],
 				[invitations.columns.invitedAt, 10],
 				[invitations.columns.withdrawnAt, 56],
@@ -351,6 +368,7 @@ suite("the schema's shape", () => {
 				[resources.columns.updatedAt, 2],
 			],
 			identityProviderConfiguration: [[identityProviderConfiguration.columns.recordedAt, 45]],
+			servingReports: [[servingReports.columns.reportedAt, 53]],
 			settings: [[settings.columns.changedAt, 46]],
 			sidSignOuts: [
 				[sidSignOuts.columns.expiresAt, 58],
@@ -420,6 +438,12 @@ suite("the schema's shape", () => {
 				[applications.columns.registeredBy]: steward,
 				...timed(times.applications),
 			});
+			await insertRow(toronto, servingReports, {
+				[servingReports.columns.applicationId]: application[applications.columns.id] ?? null,
+				[servingReports.columns.code]: 'resourceRefused',
+				[servingReports.columns.resourceId]: resource[resources.columns.id] ?? null,
+				...timed(times.servingReports),
+			});
 			const applicationKey = await insertRow(toronto, applicationKeys, {
 				[applicationKeys.columns.applicationId]: application[applications.columns.id] ?? null,
 				[applicationKeys.columns.encryptedKey]: randomBytes(60),
@@ -467,6 +491,15 @@ suite("the schema's shape", () => {
 				[grantRequests.columns.roleId]: roleId,
 				...timed(times.grantRequests),
 			});
+			const widening = await insertRow(toronto, wideningRequests, {
+				[wideningRequests.columns.baseTierAfter]: 'open',
+				[wideningRequests.columns.baseTierBefore]: 'grant',
+				[wideningRequests.columns.closedBy]: userId,
+				[wideningRequests.columns.outcome]: 'withdrawn',
+				[wideningRequests.columns.requestedBy]: userId,
+				[wideningRequests.columns.resourceId]: resourceId,
+				...timed(times.wideningRequests),
+			});
 			const revocation = await insertRow(toronto, principalRevocations, {
 				...revocationRow({
 					lifted: { at: new Date(), by: steward },
@@ -484,6 +517,7 @@ suite("the schema's shape", () => {
 					roleId,
 				}),
 				...timed(times.invitations),
+				[invitations.columns.email]: null,
 				[invitations.columns.withdrawnBy]: steward,
 			});
 			const notice = await insertRow(toronto, notices, {
@@ -575,6 +609,12 @@ suite("the schema's shape", () => {
 					table: applicationKeys,
 				},
 				{
+					columns: times.servingReports,
+					key: servingReports.columns.applicationId,
+					keyValue: application[applications.columns.id],
+					table: servingReports,
+				},
+				{
 					columns: times.keyFingerprints,
 					key: keyFingerprints.columns.keyName,
 					keyValue: 'keyEncryptionKey',
@@ -603,6 +643,12 @@ suite("the schema's shape", () => {
 					key: grantRequests.columns.id,
 					keyValue: request[grantRequests.columns.id],
 					table: grantRequests,
+				},
+				{
+					columns: times.wideningRequests,
+					key: wideningRequests.columns.id,
+					keyValue: widening[wideningRequests.columns.id],
+					table: wideningRequests,
 				},
 				{
 					columns: times.principalRevocations,
@@ -866,7 +912,10 @@ suite("the schema's shape", () => {
 			columns
 				.filter(({ column }) => /mail|address/iu.test(column))
 				.map(({ column, table }) => `${table}.${column}`),
-			[`${invitations.name}.${invitations.columns.email}`],
+			[
+				`${invitations.name}.${invitations.columns.email}`,
+				`${invitations.name}.${invitations.columns.addressErasedAt}`,
+			],
 		);
 	});
 });

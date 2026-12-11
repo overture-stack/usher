@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
 import type { OperationOutcome } from '../managementApi/index.js';
-import { type DirectoryAlternative, unnamedByDirectory, unresolvedByDirectory } from './directoryOutcome.js';
+import {
+	type DirectoryAlternative,
+	unnamedByDirectory,
+	unreadOwnAddress,
+	unresolvedByDirectory,
+} from './directoryOutcome.js';
 
 const ALTERNATIVES: readonly DirectoryAlternative[] = [
 	'grantById',
@@ -105,5 +110,29 @@ suite('answering an operation the directory resolved nothing for', () => {
 			"This listing shows people as the identity provider's directory holds them, and the directory cannot answer now. Try again later.",
 			'error',
 		]);
+	});
+});
+
+suite("answering an operation that reads the caller's own address when the directory reads nothing", () => {
+	test('answers 503 directoryNotConfigured at warning with no directory configured, naming the four variables that configure one, and 503 directoryUnavailable at error for one that cannot answer, saying to try again', () => {
+		assert.deepEqual(
+			[unreadOwnAddress({ kind: 'unconfigured' }), unreadOwnAddress({ kind: 'unavailable' })].map(read),
+			[
+				[
+					'unavailable',
+					503,
+					'directoryNotConfigured',
+					'The address of your account cannot be read without a configured directory, which the variables USHER_DIRECTORY_URL, USHER_DIRECTORY_REALM, USHER_DIRECTORY_CLIENT_ID, USHER_DIRECTORY_CLIENT_SECRET configure.',
+					'warning',
+				],
+				[
+					'unavailable',
+					503,
+					'directoryUnavailable',
+					"The address of your account is read from the identity provider's directory, which cannot answer now. Try again later.",
+					'error',
+				],
+			],
+		);
 	});
 });

@@ -1,7 +1,8 @@
+import { EXTERNAL_ID_MAXIMUM_LENGTH } from '../externalIdMaximumLength.js';
 import { readFirstUser } from './readFirstUser.js';
 import { readGrantRateThreshold } from './readGrantRateThreshold.js';
 import { DEFAULT_GRANT_RULES, readGrantRules } from './readGrantRules.js';
-import type { SettingName, SettingReading, Settings } from './types.js';
+import type { GlobalCategoryName, SettingName, SettingReading, Settings } from './types.js';
 
 /** One setting: its default, whether an admin changes it, its severity when changed, and its reader. */
 export interface SettingDefinition<Name extends SettingName> {
@@ -79,11 +80,23 @@ const LONGEST_STEP_UP_WINDOW_SECONDS = 3600;
 
 const GLOBAL_CATEGORY = /^global\.[^.]+$/u;
 
-const globalCategory = (value: unknown): SettingReading<string> => {
-	if (typeof value === 'string' && GLOBAL_CATEGORY.test(value)) {
-		return read(value);
+// The staged records' category, which no submitter's grant names by default: its owners, and its curators
+// where a resource allows them, reach it alone.
+const STAGED_RECORDS_CATEGORY = 'global.unmarked';
+
+const isGlobalCategory = (value: unknown): value is GlobalCategoryName =>
+	typeof value === 'string' && GLOBAL_CATEGORY.test(value);
+
+const submitterCategory = (value: unknown): SettingReading<GlobalCategoryName | null> => {
+	if (value === null) {
+		return read(null);
 	}
-	return refuse('is not global. followed by the name of a category, which holds no dot');
+	if (!isGlobalCategory(value)) {
+		return refuse('is neither null nor global. followed by the name of a category, which holds no dot');
+	}
+	return value.toLowerCase() === STAGED_RECORDS_CATEGORY
+		? refuse('is global.unmarked, the staged records, which no submitter category names')
+		: read(value);
 };
 
 const TIMER_MILLISECONDS = wholeNumber(1, LONGEST_TIMER_MILLISECONDS);
@@ -95,6 +108,12 @@ const TIMER_MILLISECONDS = wholeNumber(1, LONGEST_TIMER_MILLISECONDS);
 export const SETTING_DEFINITIONS: { readonly [Name in SettingName]: SettingDefinition<Name> } = {
 	backChannelLogout: { changeable: true, fallback: true, read: switchValue, severity: 'critical' },
 	eventSource: { changeable: false, read: text(true) },
+	externalIdMaximumLength: {
+		changeable: true,
+		fallback: EXTERNAL_ID_MAXIMUM_LENGTH,
+		read: wholeNumber(1, EXTERNAL_ID_MAXIMUM_LENGTH),
+		severity: 'warning',
+	},
 	firstUser: { changeable: false, fallback: { realmRole: 'usher-first-user' }, read: readFirstUser },
 	grantAutoAccept: { changeable: true, fallback: false, read: switchValue, severity: 'critical' },
 	grantRateThreshold: {
@@ -132,6 +151,6 @@ export const SETTING_DEFINITIONS: { readonly [Name in SettingName]: SettingDefin
 		severity: 'warning',
 	},
 	streamQueueLimit: { changeable: true, fallback: 1000, read: wholeNumber(1), severity: 'warning' },
-	submitterCategory: { changeable: true, fallback: 'global.unmarked', read: globalCategory, severity: 'critical' },
+	submitterCategory: { changeable: true, fallback: null, read: submitterCategory, severity: 'critical' },
 	tokenLifetimeSeconds: { changeable: true, fallback: 300, read: wholeNumber(1), severity: 'critical' },
 };

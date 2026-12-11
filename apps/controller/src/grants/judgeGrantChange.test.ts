@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
+import { PENDING_GRANT_LAPSE_DAYS } from '../resourceStanding/index.js';
 import { judgeGrantChange } from './judgeGrantChange.js';
 import type { GrantChangeJudgement, GrantChangeQuestion, StoredRole } from './types.js';
 
@@ -9,6 +10,8 @@ const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
 const HOUR_MS = 3_600_000;
 
 const DAY_SECONDS = 86_400;
+
+const LAPSE_MS = PENDING_GRANT_LAPSE_DAYS * DAY_SECONDS * 1000;
 
 const at = (offsetMilliseconds: number): Date => new Date(NOW + offsetMilliseconds);
 
@@ -52,9 +55,13 @@ const ROLES: Readonly<Record<string, StoredRole>> = {
 const asked = (over: Partial<GrantChangeQuestion> = {}): GrantChangeQuestion => ({
 	authority: 'owner',
 	change: {},
+	curatorsReachStagedRecords: false,
 	current: {
+		category: 'global.controlled',
+		decision: null,
 		endedAt: null,
 		expiresAt: at(24 * HOUR_MS),
+		grantedAt: at(-HOUR_MS),
 		revokedAt: null,
 		role: VIEWER,
 		selfGrantSince: null,
@@ -82,6 +89,13 @@ const outcomeOf = (judgement: GrantChangeJudgement): unknown =>
 		: [judgement.endMoved, judgement.roleMoved];
 
 const judged = (question: GrantChangeQuestion): unknown => outcomeOf(judgeGrantChange(question));
+
+// A grant naming the staged records, `global.unmarked`, held in the role given.
+const stagedRecordsHeldAs = (role: StoredRole): GrantChangeQuestion['current'] => ({
+	...asked().current,
+	category: 'global.unmarked',
+	role,
+});
 
 suite("judging a grant's change", () => {
 	test("gives the grant's end and role after the change, each as it was where the change leaves it", () => {
@@ -161,6 +175,62 @@ suite("judging a grant's change", () => {
 			[
 				[409, 'doesNotHold'],
 				[409, 'grantReplaced'],
+			],
+		);
+	});
+
+	test('refuses a change of an unanswered grant past its lapse 409 grantLapsed, whether it moves the end or the role and whether or not it has also expired, ahead of every rule below a revocation or a replacement', () => {
+		const lapsed = { ...asked().current, grantedAt: at(-LAPSE_MS) };
+
+		assert.deepEqual(
+			[
+				changedTo({ expiresAt: at(48 * HOUR_MS) }, { current: lapsed }),
+				changedTo({ expiresAt: at(HOUR_MS) }, { current: lapsed }),
+				changedTo({ role: 'curator' }, { current: lapsed }),
+				changedTo({ role: 'reviewer' }, { current: lapsed }),
+				changedTo({ expiresAt: null, role: 'owner' }, { current: lapsed }),
+				changedTo(
+					{ role: 'curator' },
+					{ current: { ...lapsed, grantedAt: at(-LAPSE_MS - 5 * DAY_SECONDS * 1000) } },
+				),
+				changedTo({ expiresAt: at(48 * HOUR_MS) }, { current: { ...lapsed, expiresAt: at(-HOUR_MS) } }),
+				changedTo({ role: 'curator' }, { current: { ...lapsed, revokedAt: at(-HOUR_MS) } }),
+				changedTo({ role: 'curator' }, { current: { ...lapsed, endedAt: at(-HOUR_MS) } }),
+			].map(judged),
+			[
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'grantLapsed'],
+				[409, 'doesNotHold'],
+				[409, 'grantReplaced'],
+			],
+		);
+	});
+
+	test('changes an unanswered grant a millisecond before its lapse, and an answered grant of any age', () => {
+		const answered = {
+			...asked().current,
+			decision: { capabilities: ['record.view'], decidedAt: at(-HOUR_MS), decision: 'accepted' as const },
+			grantedAt: at(-400 * DAY_SECONDS * 1000),
+		};
+
+		assert.deepEqual(
+			[
+				changedTo({ role: 'curator' }, { current: { ...asked().current, grantedAt: at(1 - LAPSE_MS) } }),
+				changedTo({ role: 'curator' }, { current: answered }),
+				changedTo(
+					{ role: 'curator' },
+					{ current: { ...answered, decision: { ...answered.decision, decision: 'declined' as const } } },
+				),
+			].map(judged),
+			[
+				['kept', 'wider'],
+				['kept', 'wider'],
+				['kept', 'wider'],
 			],
 		);
 	});
@@ -393,5 +463,34 @@ suite("judging a grant's change", () => {
 				['kept', 'wider'],
 			],
 		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to any role but curator 422 stagedRecordsCuratorOnly, whether or not the resource lets its curators reach the staged records', () => {
+		[true, false].forEach((curatorsReachStagedRecords) =>
+			['creator', 'submitter', 'viewer'].forEach((role) =>
+				assert.deepEqual(
+					judged(changedTo({ role }, { current: stagedRecordsHeldAs(CURATOR), curatorsReachStagedRecords })),
+					[422, 'stagedRecordsCuratorOnly'],
+					`${role} ${curatorsReachStagedRecords}`,
+				),
+			),
+		);
+	});
+
+	test('refuses moving a grant naming global.unmarked to curator 422 stagedRecordsCuratorOnly on a resource not letting its curators reach the staged records, and moves it on one that does', () => {
+		const held = { current: stagedRecordsHeldAs(VIEWER) };
+
+		assert.deepEqual(judged(changedTo({ role: 'curator' }, held)), [422, 'stagedRecordsCuratorOnly']);
+		assert.deepEqual(judged(changedTo({ role: 'curator' }, { ...held, curatorsReachStagedRecords: true })), [
+			'kept',
+			'wider',
+		]);
+	});
+
+	test('leaves a grant naming global.unmarked its role, and so its end moved, on a resource not letting its curators reach the staged records', () => {
+		const held = { current: stagedRecordsHeldAs(CURATOR) };
+
+		assert.deepEqual(judged(changedTo({ expiresAt: at(HOUR_MS) }, held)), ['earlier', 'kept']);
+		assert.deepEqual(judged(changedTo({ role: 'curator' }, held)), ['kept', 'kept']);
 	});
 });

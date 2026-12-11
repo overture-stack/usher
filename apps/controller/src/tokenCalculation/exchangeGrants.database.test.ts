@@ -26,6 +26,13 @@ const VIEWED = Object.freeze({ artifact: ['create'], record: READ });
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
+// What the signed-in rule gives a signed-in principal on every open or registered resource: read on both level
+// categories.
+const BOTH_LEVELS_READ = Object.freeze({
+	[CATEGORY.anyone]: { record: READ },
+	[CATEGORY.signedIn]: { record: READ },
+});
+
 suite('the grants a signed-in exchange reads from the store', () => {
 	const now = Date.now();
 	const expiring = new Date(now + 200_000);
@@ -75,7 +82,7 @@ suite('the grants a signed-in exchange reads from the store', () => {
 			],
 			grants: {
 				acceptedLast: grantTo('ana', 'STUDY-D4', 'controlled'),
-				acceptedNarrowly: grantTo('ana', 'STUDY-D4', 'unmarked'),
+				acceptedNarrowly: grantTo('ana', 'STUDY-D4', 'anyone'),
 				anaOwns: {
 					category: null,
 					holder: { user: 'ana' },
@@ -120,18 +127,19 @@ suite('the grants a signed-in exchange reads from the store', () => {
 
 		assert.deepEqual(heldEntries(ana), {
 			'STUDY-A1': {
+				...BOTH_LEVELS_READ,
 				[CATEGORY.communityGoverned]: VIEWED,
 				[CATEGORY.controlled]: VIEWED,
 				[CATEGORY.unmarked]: { record: READ },
 			},
 			'STUDY-B2': {
+				...BOTH_LEVELS_READ,
 				[CATEGORY.controlled]: VIEWED,
-				[CATEGORY.unmarked]: { record: READ },
 			},
-			'STUDY-C3': { [CATEGORY.unmarked]: { record: READ } },
+			'STUDY-C3': BOTH_LEVELS_READ,
 			'STUDY-D4': {
+				[CATEGORY.anyone]: { record: ['view'] },
 				[CATEGORY.controlled]: VIEWED,
-				[CATEGORY.unmarked]: { record: ['view'] },
 			},
 		});
 	});
@@ -155,8 +163,26 @@ suite('the grants a signed-in exchange reads from the store', () => {
 
 		assert.equal(ana.exp, Math.floor(expiring.getTime() / 1000));
 		assert.ok(ana.exp > Math.floor(fieldExpiring.getTime() / 1000));
-		assert.equal(recorded?.['grantCount'], 5);
+		assert.equal(recorded?.['grantCount'], 6);
 		assert.equal(recorded?.['tokenTtl'], ana.exp - ana.iat);
+	});
+
+	test("gives an owner her resource's staged records through her accepted owner grant, and no other resource's", async () => {
+		const harness = await shared();
+
+		const ana = await payloadFor(harness, {
+			mint: LONG_SIGN_IN,
+			person: PEOPLE.ana,
+		});
+		const bo = await payloadFor(harness, { person: PEOPLE.bo });
+
+		assert.deepEqual(
+			Object.entries(heldEntries(ana)).flatMap(([resource, entries]) =>
+				Object.hasOwn(entries, CATEGORY.unmarked) ? [resource] : [],
+			),
+			['STUDY-A1'],
+		);
+		assert.equal(Object.hasOwn(heldEntries(bo)['STUDY-A1'] ?? {}, CATEGORY.unmarked), false);
 	});
 
 	test("reaches no other member through a group's grant or a grant held by another, without their own acceptance", async () => {
@@ -164,12 +190,8 @@ suite('the grants a signed-in exchange reads from the store', () => {
 
 		const bo = await payloadFor(harness, { person: PEOPLE.bo });
 
-		assert.deepEqual(heldEntries(bo)['STUDY-B2'], {
-			[CATEGORY.unmarked]: { record: READ },
-		});
-		assert.deepEqual(heldEntries(bo)['STUDY-C3'], {
-			[CATEGORY.unmarked]: { record: READ },
-		});
+		assert.deepEqual(heldEntries(bo)['STUDY-B2'], BOTH_LEVELS_READ);
+		assert.deepEqual(heldEntries(bo)['STUDY-C3'], BOTH_LEVELS_READ);
 	});
 
 	test('confers a grant on a resource through the audience serving it alone', async () => {
@@ -181,8 +203,38 @@ suite('the grants a signed-in exchange reads from the store', () => {
 		});
 
 		assert.deepEqual(heldEntries(throughLyric)['STUDY-E5'], {
+			...BOTH_LEVELS_READ,
 			[CATEGORY.controlled]: VIEWED,
-			[CATEGORY.unmarked]: { record: READ },
 		});
+	});
+});
+
+suite("the grants a signed-in exchange reads, once a pending grant's lapse has come", () => {
+	const DAY_MS = 86_400_000;
+	const now = Date.now();
+	const givenDaysAgo = (days: number): Date => new Date(now - days * DAY_MS);
+
+	// Ana's viewer grants, each on a resource of its own: one never answered and given 13 days ago, one never
+	// answered and given 15 days ago, which has lapsed, and one accepted and given 400 days ago.
+	const shared = suiteHarness({
+		fixture: issuanceFixture({
+			decisions: [{ decidedAt: givenDaysAgo(399), decision: 'accepted', grant: 'acceptedLongAgo' }],
+			grants: {
+				acceptedLongAgo: { ...grantTo('ana', 'STUDY-D4', 'controlled'), grantedAt: givenDaysAgo(400) },
+				lapsed: { ...grantTo('ana', 'STUDY-B2', 'controlled'), grantedAt: givenDaysAgo(15) },
+				pendingStill: { ...grantTo('ana', 'STUDY-C3', 'controlled'), grantedAt: givenDaysAgo(13) },
+			},
+		}),
+	});
+
+	test('confers nothing through a pending grant before its lapse or after it, and what it confers through an accepted one however old', async () => {
+		const harness = await shared();
+
+		const ana = await payloadFor(harness, { mint: LONG_SIGN_IN, person: PEOPLE.ana });
+
+		const entries = heldEntries(ana);
+		assert.equal(Object.hasOwn(entries['STUDY-B2'] ?? {}, CATEGORY.controlled), false);
+		assert.equal(Object.hasOwn(entries['STUDY-C3'] ?? {}, CATEGORY.controlled), false);
+		assert.deepEqual(entries['STUDY-D4']?.[CATEGORY.controlled], VIEWED);
 	});
 });

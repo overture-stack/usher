@@ -35,7 +35,7 @@ export default defineConfig({
 	},
 	test: {
 		environment: 'jsdom',
-		include: ['./*.test.tsx', '../src/**/*.test.{ts,tsx}'],
+		include: ['./*.test.tsx', '../../src/**/*.test.{ts,tsx}'],
 		server: {
 			deps: {
 				inline: [/@base-ui/, /@testing-library/],

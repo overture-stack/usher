@@ -54,6 +54,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	invitationClaim: 'invitation.claim',
 	invitationCreation: 'invitation.creation',
 	invitationLapse: 'invitation.lapse',
+	invitationWithdrawal: 'invitation.withdrawal',
 	logoutTokenRefusal: 'logoutToken.refusal',
 	logoutTokenRefusalTally: 'logoutToken.refusalTally',
 	managementTokenRefusal: 'managementToken.refusal',
@@ -61,13 +62,18 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	importRun: 'import.run',
 	ownershipTransfer: 'ownership.transfer',
 	resourceDeletion: 'resource.deletion',
+	resourceDetailDefinition: 'resourceDetail.definition',
 	resourceDetailsUpdate: 'resource.detailsUpdate',
 	resourceOrphaned: 'resource.orphaned',
 	resourceRegistration: 'resource.registration',
 	resourceRestoration: 'resource.restoration',
 	resourceRetirement: 'resource.retirement',
 	resourceRevocation: 'resource.revocation',
+	resourceServingReport: 'resource.servingReport',
 	resourceSuppression: 'resource.suppression',
+	resourceWideningDecision: 'resource.wideningDecision',
+	resourceWideningRequest: 'resource.wideningRequest',
+	resourceWideningWithdrawal: 'resource.wideningWithdrawal',
 	settingsChange: 'settings.change',
 	settingsSeeding: 'settings.seeding',
 	tokenExchange: 'token.exchange',
@@ -296,8 +302,12 @@ const VALUE_CLAUSE = /^`(\w+)` for (`\w+`(?:(?:, | or )`\w+`)*)$/u;
 
 const OTHERWISE_CLAUSE = /^else `(\w+)`$/u;
 
-// A severity cell by which names changed: "`critical` when `a`, `b` or `c` changed; `warning` otherwise".
-const CHANGED_NAMES_CELL = /^`(\w+)` when (`\w+`(?:(?:, | or )`\w+`)*) changed; `(\w+)` otherwise$/u;
+// A severity cell by which names changed: "`critical` when `a`, `b` or `c` changed; `warning` otherwise",
+// the last name possibly one turned off rather than changed, as in "`critical` when `a` changed or `b` was
+// turned off; `info` otherwise". A change an operation records as turning a name on is one it refuses, so
+// a recorded change of a name that cell lists as turned off is a turning off.
+const CHANGED_NAMES_CELL =
+	/^`(\w+)` when (`\w+`(?:(?:, | or )`\w+`)*) changed(?: or (`\w+`) was turned off)?; `(\w+)` otherwise$/u;
 
 // A severity by which names changed, beside a refusal's: "`warning` when refused; " and then the changed-names cell.
 const REFUSED_CHANGED_NAMES_CELL = /^`(\w+)` when refused; (.+)$/u;
@@ -537,7 +547,9 @@ const casedSeverityIn = (cell: string, fieldsCell: string): EventSeverity => {
  * case, as `` `warning` when refused; `critical` for `compromised`; else `info` `` reads. A `for`
  * clause's value belongs to the field its fields cell lists it for, and a value of `result`
  * (`succeeded`, `denied` or `failed`) the cell lists for no field belongs to `result`, which every
- * action carries, so `` `error` for `failed`; else `warning` `` is chosen by `result`.
+ * action carries, so `` `error` for `failed`; else `warning` `` is chosen by `result`. A cell by which
+ * names changed may end its names with one turned off, as `` `critical` when `a` changed or `b` was turned
+ * off; `info` otherwise `` reads: that name counts as changed, an operation refusing to turn it on.
  *
  * @param cell the cell.
  * @param fieldsCell the row's fields cell, naming the field each value of a `for` clause belongs to:
@@ -558,8 +570,8 @@ export const severityIn = (cell: string, fieldsCell: string = ''): EventSeverity
 	if (changed !== null) {
 		return {
 			kind: 'byChangedName',
-			names: backtickedIn(changed[2] ?? ''),
-			otherwise: severityNamed(changed[3], cell),
+			names: [...backtickedIn(changed[2] ?? ''), ...backtickedIn(changed[3] ?? '')],
+			otherwise: severityNamed(changed[4], cell),
 			severity: severityNamed(changed[1], cell),
 			...(refused === null ? {} : { whenDenied: severityNamed(refused[1], cell) }),
 		};
@@ -683,29 +695,33 @@ export const IMPORT_RUN_COUNTS = Object.freeze({
  */
 export const NOT_EMITTED_IN_THIS_EPIC: Readonly<Partial<Record<AuditEventType, string>>> = Object.freeze({
 	'admin.override': 'no operation bypassing an instance restriction is defined',
-	'invitation.claim': 'no invitation operation exists in this epic',
-	'invitation.creation': 'no invitation operation exists in this epic',
-	'invitation.lapse': 'no invitation operation exists in this epic',
+	'invitation.lapse':
+		'no operation records an invitation lapsing: it lapses by the clock alone, and the retention sweep erases its address without an event',
 	'ownership.transfer': 'admin.ts holds no ownership transfer operation (`.dev/design/audit-events.md` § Open items)',
 	'resource.orphaned': 'post-MVP in the first release (`.dev/design/audit-events.md` § Open items)',
 });
 
 /**
- * The severity a `byChangedName` severity gives an event whose `changes` list names each change's `name`:
- * `severity` when any of the severity's names is among them, `otherwise` when none is.
+ * The severity a `byChangedName` severity gives an event naming the changes it records: `severity` when
+ * any of the severity's names is among them, `otherwise` when none is. An event names them in a `changes`
+ * list of `{ name, ... }` entries, or in a `changed` list of the names alone.
  *
  * @param severity the severity, read from its cell by {@link severityIn}.
- * @param data the event's data; a `changes` list of `{ name, ... }` entries, or none.
+ * @param data the event's data; a `changes` list of `{ name, ... }` entries, a `changed` list of names, or none.
  */
 export const severityOfChanges = (
 	severity: Extract<EventSeverity, { kind: 'byChangedName' }>,
 	data: Readonly<Record<string, unknown>>,
 ): Severity => {
-	const changed = Array.isArray(data['changes'])
+	const changes: readonly string[] = Array.isArray(data['changes'])
 		? data['changes'].map((change: unknown) =>
 				change !== null && typeof change === 'object' ? String(Reflect.get(change, 'name')) : '',
 			)
 		: [];
+	const names: readonly string[] = Array.isArray(data['changed'])
+		? data['changed'].map((name: unknown) => String(name))
+		: [];
+	const changed = [...changes, ...names];
 	return severity.names.some((name) => changed.includes(name)) ? severity.severity : severity.otherwise;
 };
 

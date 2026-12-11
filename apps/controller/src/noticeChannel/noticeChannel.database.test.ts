@@ -309,6 +309,7 @@ suite('the revocation channel, against the store', () => {
 						actorType: 'system',
 						applicationId: application.id,
 						instance: harness.configuration.instanceName,
+						assertion: 'channel',
 						reason: 'expiredAssertion',
 						result: 'denied',
 						sourceIp: '127.0.0.1',
@@ -390,20 +391,22 @@ suite('the revocation channel, against the store', () => {
 			instance: harness.configuration.instanceName,
 		};
 		assert.deepEqual(dataOfType('bio.overture.channelAssertion.rejectionTally'), [
-			{ ...system, count: 2, reason: 'missingAssertion' },
+			{ ...system, assertion: 'channel', count: 2, reason: 'missingAssertion' },
 			{
 				...system,
 				applicationId: portalApplication.id,
+				assertion: 'channel',
 				count: 1,
 				reason: 'noLiveKey',
 			},
-			{ ...system, count: 1, reason: 'unknownApplication' },
-			{ ...system, count: 1, reason: 'unreadableAssertion' },
+			{ ...system, assertion: 'channel', count: 1, reason: 'unknownApplication' },
+			{ ...system, assertion: 'channel', count: 1, reason: 'unreadableAssertion' },
 		]);
 		assert.deepEqual(dataOfType('bio.overture.channelAssertion.rejection'), [
 			{
 				...system,
 				applicationId: searchApplication.id,
+				assertion: 'channel',
 				reason: 'reusedAssertion',
 				result: 'denied',
 				sourceIp: '127.0.0.1',

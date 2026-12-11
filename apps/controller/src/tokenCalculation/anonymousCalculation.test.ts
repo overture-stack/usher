@@ -7,13 +7,13 @@ import type { AudiencePolicy, ServedResource } from './types.js';
 
 const BASELINE: readonly GrantRuleAction[] = ['count', 'view', 'export'];
 
-// The grant rules giving everyone the actions on open resources' unmarked records.
+// The grant rules giving everyone the actions on open resources' records at the anyone level.
 const everyoneOpen = (actions: readonly GrantRuleAction[]): GrantRules => [
 	{
 		resources: [
 			{
 				accessLevel: 'open',
-				categories: [{ actions, name: 'global.unmarked' }],
+				categories: [{ actions, name: 'global.anyone' }],
 			},
 		],
 		to: 'everyone',
@@ -25,6 +25,7 @@ const resource = (
 	departures: Partial<Omit<ServedResource, 'externalId'>> = {},
 ): ServedResource => ({
 	baseTier: 'open',
+	curatorsReachStagedRecords: false,
 	externalId,
 	ownCategories: [],
 	retired: false,
@@ -34,7 +35,7 @@ const resource = (
 
 // Identifiers holding values JSON must escape, beside plain ones, and a resource at every tier.
 const POLICY: AudiencePolicy = {
-	globalCategories: ['community-governed', 'controlled', 'unmarked'],
+	globalCategories: ['anyone', 'community-governed', 'controlled', 'unmarked'],
 	served: [
 		resource('étude « Nord » "A1"', { ownCategories: ['local-panel'] }),
 		resource('STUDY-B2'),
@@ -43,15 +44,15 @@ const POLICY: AudiencePolicy = {
 	],
 };
 
-const UNMARKED_READ = { 'global.unmarked': { record: BASELINE } };
+const ANYONE_READ = { 'global.anyone': { record: BASELINE } };
 
 suite('the anonymous calculation', () => {
-	test("confers everyone's actions on the unmarked records of every open resource the audience serves, and on no other resource's", () => {
+	test("confers everyone's actions on the category the rule names, on every open resource the audience serves, and on no other resource's", () => {
 		const { permissions } = anonymousCalculation(POLICY, everyoneOpen(BASELINE));
 
 		assert.deepEqual(permissions, {
-			'STUDY-B2': UNMARKED_READ,
-			'étude « Nord » "A1"': UNMARKED_READ,
+			'STUDY-B2': ANYONE_READ,
+			'étude « Nord » "A1"': ANYONE_READ,
 		});
 	});
 
@@ -73,7 +74,7 @@ suite('the anonymous calculation', () => {
 	test('lists every concrete global category, scoped, whether or not anything holds it, and never global.unmarked', () => {
 		const { globalCategories } = anonymousCalculation(POLICY, everyoneOpen(BASELINE));
 
-		assert.deepEqual(globalCategories, ['global.community-governed', 'global.controlled']);
+		assert.deepEqual(globalCategories, ['global.anyone', 'global.community-governed', 'global.controlled']);
 	});
 
 	test('leaves a suppressed resource out of permissions and resourceCategories, and keeps it in servedResources', () => {
@@ -108,15 +109,47 @@ suite('the anonymous calculation', () => {
 		const { permissions } = anonymousCalculation(POLICY, everyoneOpen(['view']));
 
 		assert.deepEqual(permissions['STUDY-B2'], {
-			'global.unmarked': { record: ['view'] },
+			'global.anyone': { record: ['view'] },
 		});
+	});
+
+	test('confers on each category an entry names, each under its own name', () => {
+		const { permissions } = anonymousCalculation(POLICY, [
+			{
+				resources: [
+					{
+						accessLevel: 'open',
+						categories: [
+							{ actions: ['view'], name: 'global.controlled' },
+							{ actions: BASELINE, name: 'global.anyone' },
+						],
+					},
+				],
+				to: 'everyone',
+			},
+		]);
+
+		assert.deepEqual(permissions['STUDY-B2'], {
+			'global.anyone': { record: BASELINE },
+			'global.controlled': { record: ['view'] },
+		});
+	});
+
+	test('confers nothing through a category the store does not hold, and names no rule for it', () => {
+		const calculation = anonymousCalculation(
+			{ globalCategories: ['controlled', 'unmarked'], served: [resource('STUDY-B2')] },
+			everyoneOpen(BASELINE),
+		);
+
+		assert.deepEqual(calculation.permissions, {});
+		assert.deepEqual(calculation.rules, []);
 	});
 
 	test('confers nothing under an empty entry, still listing every offering', () => {
 		const calculation = anonymousCalculation(POLICY, everyoneOpen([]));
 
 		assert.deepEqual(calculation, {
-			globalCategories: ['global.community-governed', 'global.controlled'],
+			globalCategories: ['global.anyone', 'global.community-governed', 'global.controlled'],
 			grantCount: 0,
 			permissions: {},
 			resourceCategories: {},
@@ -135,7 +168,7 @@ suite('the anonymous calculation', () => {
 	test('names no conferring rule where no resource the audience serves is open', () => {
 		const calculation = anonymousCalculation(
 			{
-				globalCategories: [],
+				globalCategories: ['anyone'],
 				served: [resource('STUDY-C3', { baseTier: 'registered' })],
 			},
 			everyoneOpen(BASELINE),
@@ -167,7 +200,7 @@ suite('the anonymous calculation', () => {
 				resources: [
 					{
 						accessLevel: 'open',
-						categories: [{ actions: BASELINE, name: 'global.unmarked' }],
+						categories: [{ actions: BASELINE, name: 'global.anyone' }],
 					},
 				],
 				to: 'signedIn',

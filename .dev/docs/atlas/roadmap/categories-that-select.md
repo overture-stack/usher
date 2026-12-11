@@ -55,8 +55,8 @@ Only a local restricting category waits on the conjunction.
    [permissions-model.md](../../../design/permissions-model.md). A view of this kind is the
    predicate-scoped grant described in [uac-flows-traceability.md](../../uac-flows-traceability.md)
    for sharing a virtual cohort, so the two designs meet here.
-3. **A selecting category reads a field already on the records.** Nothing is written onto records
-   to create one; enforcement reads descriptive fields only (decisions.md, "Usher is data-agnostic").
+3. **A selecting category reads a field already on the records.** Usher writes nothing onto records
+   to create one; which field it reads is the instance's choice (decisions.md, "Usher is data-agnostic").
 
 A selecting category would carry the same scope prefix as any other, `global.` or `resource.`.
 

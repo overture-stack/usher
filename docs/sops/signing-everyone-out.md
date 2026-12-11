@@ -10,9 +10,10 @@ not stop a stolen refresh token, a hijacked provider session or a stolen signing
 step 1 deals with the sessions, and a stolen signing key has
 [its own SOP](identity-provider-key-compromise.md).
 
-**Do the steps in this order.** Recorded first, the sign-out leaves every provider session open
-until step 1 ends it, and a hijacked session can get a fresh sign-in token in between. That token
-was issued after the sign-out, so Usher accepts it until it expires.
+**Do the steps in this order.** If you sign everyone out in Usher (step 2) before ending the
+provider sessions (step 1), every provider session stays open in between, and a hijacked session
+can get a fresh sign-in token in that gap. That token was issued after the sign-out, so Usher
+accepts it until it expires.
 
 1. **End every session at the identity provider.** In Keycloak's admin console, open the realm
    Usher trusts, then Sessions, and choose Sign out all active sessions; through the admin API, it

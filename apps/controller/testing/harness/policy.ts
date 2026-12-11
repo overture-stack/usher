@@ -7,10 +7,10 @@ import { type Cleanup, eventually } from './waiting.js';
 
 /**
  * Who acts in a transaction, by the kinds of actor `audit-events.md` names. A person or a service
- * account is named by the identity provider's subject, as `actorId` names it; a system or anonymous
- * actor has nobody to name.
+ * account is named by the identity provider's subject, an application by its id, as `actorId` names
+ * them; a system or anonymous actor has nobody to name.
  */
-export type Actor = { id: string; type: 'human' | 'serviceAccount' } | { type: 'anonymous' | 'system' };
+export type Actor = { id: string; type: 'application' | 'human' | 'serviceAccount' } | { type: 'anonymous' | 'system' };
 
 /** The actor SQL seeding and migrations declare. */
 export const SYSTEM_ACTOR: Actor = Object.freeze({ type: 'system' });
@@ -59,9 +59,10 @@ export const BEGIN_UNDER_SAVEPOINT = `BEGIN; SAVEPOINT ${WORK_SAVEPOINT}`;
  * - `settings`, one row per setting, and `settings_generation`, one row: the settings the Controller
  *   reads from the store, and the generation each change of them raises; `identity_provider_configuration`
  *   holds the identity provider's identifiers as the Controller last started with them.
- * - `grants.ended_at`: when a grant on the same terms replaced a grant once it had expired, after
- *   which the index allowing one live grant per holder, resource, category and role no longer
- *   counts it; `null` while it has not been replaced (ruled).
+ * - `grants.ended_at`: when a grant on the same terms replaced a grant once it had expired or lapsed
+ *   unanswered, or a resource's retirement or revocation ended a lapsed one, after which the index
+ *   allowing one live grant per holder, resource, category and role no longer counts it; `null`
+ *   while it has not been ended (ruled). A grant its holder answered ends only once it has expired.
  * - `resources.retired_at` and `retired_by`: a retired resource keeps its row, so the unique index
  *   on its external identifier goes on reserving it (`.dev/design/schema.md` § Resources and
  *   categories).
@@ -288,8 +289,17 @@ export const POLICY_TABLES = {
 		},
 		name: 'groups',
 	},
+	invitationCategories: {
+		columns: {
+			categoryId: 'category_id',
+			invitationId: 'invitation_id',
+			position: 'position',
+		},
+		name: 'invitation_categories',
+	},
 	invitations: {
 		columns: {
+			addressErasedAt: 'address_erased_at',
 			email: 'email',
 			expiresAt: 'expires_at',
 			fieldCategoryId: 'field_category_id',
@@ -391,17 +401,18 @@ export const POLICY_TABLES = {
 		columns: { categoryId: 'category_id', resourceId: 'resource_id' },
 		name: 'resource_categories',
 	},
-	resourceFieldValues: {
-		columns: { fieldId: 'field_id', resourceId: 'resource_id', value: 'value' },
-		name: 'resource_field_values',
+	resourceDetailValues: {
+		columns: { detailId: 'detail_id', resourceId: 'resource_id', value: 'value' },
+		name: 'resource_detail_values',
 	},
-	resourceFields: {
+	resourceDetails: {
 		columns: { description: 'description', id: 'id', name: 'name' },
-		name: 'resource_fields',
+		name: 'resource_details',
 	},
 	resources: {
 		columns: {
 			baseTier: 'base_tier',
+			curatorsReachStagedRecords: 'curators_reach_staged_records',
 			description: 'description',
 			externalId: 'external_id',
 			id: 'id',
@@ -435,6 +446,16 @@ export const POLICY_TABLES = {
 	schemaMigrations: {
 		columns: { appliedAt: 'applied_at', checksum: 'checksum', name: 'name' },
 		name: 'schema_migrations',
+	},
+	servingReports: {
+		columns: {
+			applicationId: 'application_id',
+			code: 'code',
+			detail: 'detail',
+			reportedAt: 'reported_at',
+			resourceId: 'resource_id',
+		},
+		name: 'serving_reports',
 	},
 	settings: {
 		columns: {
@@ -494,6 +515,22 @@ export const POLICY_TABLES = {
 		},
 		name: 'users',
 	},
+	wideningRequests: {
+		columns: {
+			baseTierAfter: 'base_tier_after',
+			baseTierBefore: 'base_tier_before',
+			closedAt: 'closed_at',
+			closedBy: 'closed_by',
+			curatorsReachStagedRecordsAfter: 'curators_reach_staged_records_after',
+			curatorsReachStagedRecordsBefore: 'curators_reach_staged_records_before',
+			id: 'id',
+			outcome: 'outcome',
+			requestedAt: 'requested_at',
+			requestedBy: 'requested_by',
+			resourceId: 'resource_id',
+		},
+		name: 'widening_requests',
+	},
 } as const;
 
 /**
@@ -501,8 +538,9 @@ export const POLICY_TABLES = {
  * key on person, grant and time (`.dev/design/schema.md` § Grants and decisions); the identities'
  * key on issuer and subject identifier, so one identity belongs to one person; the partial unique
  * index allowing one grant per holder, resource, category and role that is neither revoked nor
- * ended (the contract's `createGrant`); the check that a grant ends only once it has expired
- * (`grantEndedAfterExpiry`); and the rule keeping an ended grant's end, expiry and role as written
+ * ended (the contract's `createGrant`); the rule that a grant its holder answered ends only once it
+ * has expired (`grantEndedAfterExpiry`); the check that a grant ends no earlier than it was given
+ * (`grantEndedAfterGrant`); and the rule keeping an ended grant's end, expiry and role as written
  * (`grantEndKept`); and a grant's origin, and a decision's, one the store knows (`grantOriginKnown`,
  * `grantDecisionOriginKnown`). The two keys carry PostgreSQL's default
  * names.
@@ -524,6 +562,7 @@ export const POLICY_CONSTRAINTS: Readonly<{
 	grantEndKept: string;
 	grantDecisionOriginKnown: string;
 	grantEndedAfterExpiry: string;
+	grantEndedAfterGrant: string;
 	grantOriginKnown: string;
 	grantRequestDecidedByAnother: string;
 	grantRequestDecision: string;
@@ -544,6 +583,7 @@ export const POLICY_CONSTRAINTS: Readonly<{
 	grantEndKept: 'grants_end_kept',
 	grantDecisionOriginKnown: 'grant_decisions_origin_known',
 	grantEndedAfterExpiry: 'grants_ended_after_expiry',
+	grantEndedAfterGrant: 'grants_ended_after_grant',
 	grantOriginKnown: 'grants_origin_known',
 	grantRequestDecidedByAnother: 'grant_requests_decided_by_another',
 	grantRequestDecision: 'grant_requests_decision_known',
@@ -777,8 +817,8 @@ export interface FixtureCategory {
 	description?: string;
 }
 
-/** A resource field the fixture defines, instance-wide, keyed by its name. */
-export interface FixtureField {
+/** A resource detail the fixture defines, instance-wide, keyed by its name. */
+export interface FixtureDetail {
 	description?: string;
 }
 
@@ -794,8 +834,8 @@ export interface FixtureResource {
 
 	description?: string;
 
-	/** Its values of the resource fields, by field name. */
-	fieldValues?: Readonly<Record<string, string>>;
+	/** Its values of the resource details, by detail name. */
+	detailValues?: Readonly<Record<string, string>>;
 
 	/** The display name. */
 	name: string;
@@ -991,13 +1031,13 @@ export interface FixtureRevocation {
 /**
  * Policy to seed, synthetic throughout. Every entry is keyed by a name the fixture's other entries
  * refer to it by: users and groups by a fixture name, resources by externalId, applications by a
- * label written as their display name, categories, fields and roles by name.
+ * label written as their display name, categories, details and roles by name.
  */
 export interface PolicyFixture {
 	applications?: Readonly<Record<string, FixtureApplication>>;
 	categories?: Readonly<Record<string, FixtureCategory>>;
 	decisions?: readonly FixtureDecision[];
-	fields?: Readonly<Record<string, FixtureField>>;
+	details?: Readonly<Record<string, FixtureDetail>>;
 	grants?: Readonly<Record<string, FixtureGrant>>;
 	groups?: Readonly<Record<string, FixtureGroup>>;
 
@@ -1015,7 +1055,7 @@ export interface PolicyFixture {
 /**
  * The internal ids seeding wrote or resolved, by the fixture's names, for the tests that look for
  * them in an answer: every global category, role and resource held after seeding, and the fixture's
- * own fields, grants, groups, invitations, resource categories and users (each a `users.id`), the
+ * own details, grants, groups, invitations, resource categories and users (each a `users.id`), the
  * steward included when written. A person already holding the identity a fixture user names is
  * found again through `user_identities` rather than written twice.
  */
@@ -1024,7 +1064,7 @@ export interface SeededPolicy {
 	applications: Readonly<Record<string, string>>;
 
 	categories: Readonly<Record<string, string>>;
-	fields: Readonly<Record<string, string>>;
+	details: Readonly<Record<string, string>>;
 	grants: Readonly<Record<string, string>>;
 	groups: Readonly<Record<string, string>>;
 
@@ -1072,8 +1112,8 @@ const {
 	nominations,
 	principalRevocations,
 	resourceCategories,
-	resourceFieldValues,
-	resourceFields,
+	resourceDetailValues,
+	resourceDetails,
 	resources,
 	rolePermissions,
 	roles,
@@ -1397,21 +1437,21 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 		),
 	);
 
-	const fieldIds = await idsByName(fixture.fields ?? {}, ({ description }, name) =>
-		insertWithId(client, resourceFields, {
-			[resourceFields.columns.description]: description ?? null,
-			[resourceFields.columns.name]: name,
+	const detailIds = await idsByName(fixture.details ?? {}, ({ description }, name) =>
+		insertWithId(client, resourceDetails, {
+			[resourceDetails.columns.description]: description ?? null,
+			[resourceDetails.columns.name]: name,
 		}),
 	);
-	const field = resolver(fieldIds, 'resource field');
+	const detail = resolver(detailIds, 'resource detail');
 	await insertRows(
 		client,
-		resourceFieldValues,
-		Object.entries(fixture.resources ?? {}).flatMap(([externalId, { fieldValues = {} }]) =>
-			Object.entries(fieldValues).map(([name, value]) => ({
-				[resourceFieldValues.columns.fieldId]: field(name),
-				[resourceFieldValues.columns.resourceId]: resource(externalId),
-				[resourceFieldValues.columns.value]: value,
+		resourceDetailValues,
+		Object.entries(fixture.resources ?? {}).flatMap(([externalId, { detailValues = {} }]) =>
+			Object.entries(detailValues).map(([name, value]) => ({
+				[resourceDetailValues.columns.detailId]: detail(name),
+				[resourceDetailValues.columns.resourceId]: resource(externalId),
+				[resourceDetailValues.columns.value]: value,
 			})),
 		),
 	);
@@ -1564,7 +1604,7 @@ const seedWithin = async (client: pg.ClientBase, fixture: PolicyFixture): Promis
 	return {
 		applications: applicationIdsByLabel,
 		categories: categoryIds,
-		fields: fieldIds,
+		details: detailIds,
 		grants: grantIds,
 		groups: groupIds,
 		invitations: invitationIds,
@@ -1624,7 +1664,7 @@ export const inTransactionAs = async <Result>(
  * Seeds a fixture in one transaction under the system actor (`.dev/design/schema.md` § The change
  * record), as the policy tables name it: people, each with their one identity (`added_by` `null`,
  * as on a first meeting), the fixture's roles and their capabilities, global categories, resources,
- * their own categories and what each offers, a retirement, resource fields and their values,
+ * their own categories and what each offers, a retirement, resource details and their values,
  * applications and what they serve, groups and their members, grants, decisions, principal
  * revocations and invitations; then the resources' registration and change times, read back as the
  * store holds them. Run it as the migration role. It can run more than once on one database: a
@@ -1654,7 +1694,7 @@ export const mergedPolicy = (...policies: readonly PolicyFixture[]): PolicyFixtu
 			applications: { ...merged.applications, ...policy.applications },
 			categories: { ...merged.categories, ...policy.categories },
 			decisions: [...(merged.decisions ?? []), ...(policy.decisions ?? [])],
-			fields: { ...merged.fields, ...policy.fields },
+			details: { ...merged.details, ...policy.details },
 			grants: { ...merged.grants, ...policy.grants },
 			groups: { ...merged.groups, ...policy.groups },
 			invitations: [...(merged.invitations ?? []), ...(policy.invitations ?? [])],
@@ -2771,8 +2811,8 @@ export const storedKeyFingerprints = async (
 export interface PolicySnapshot {
 	applicationResources: readonly unknown[];
 	categories: readonly unknown[];
-	fieldValues: readonly unknown[];
-	fields: readonly unknown[];
+	detailValues: readonly unknown[];
+	details: readonly unknown[];
 	grants: readonly unknown[];
 	resources: readonly unknown[];
 }
@@ -2780,7 +2820,7 @@ export interface PolicySnapshot {
 /**
  * Reads every row the resource operations write, ordered, so two snapshots are equal exactly when
  * nothing was written between them: each resource with its details, tier, suppression, retirement
- * and update time, the served sets, the categories, the fields and their values, and the grants.
+ * and update time, the served sets, the categories, the details and their values, and the grants.
  *
  * @param client a connection under the migration role.
  */
@@ -2797,12 +2837,12 @@ export const policySnapshot = async (client: pg.ClientBase): Promise<PolicySnaps
 			`SELECT ${quotedColumn(categories.columns.scope)}::text AS scope, ${quotedColumn(categories.columns.name)} AS name, ${quotedColumn(categories.columns.description)} AS description, ${quotedColumn(categories.columns.resourceId)}::text AS resource FROM ${qualified(categories)} ORDER BY 1, 2, 4`,
 		],
 		[
-			'fieldValues',
-			`SELECT ${quotedColumn(resourceFieldValues.columns.resourceId)}::text AS resource, ${quotedColumn(resourceFieldValues.columns.fieldId)}::text AS field, ${quotedColumn(resourceFieldValues.columns.value)} AS value FROM ${qualified(resourceFieldValues)} ORDER BY 1, 2`,
+			'detailValues',
+			`SELECT ${quotedColumn(resourceDetailValues.columns.resourceId)}::text AS resource, ${quotedColumn(resourceDetailValues.columns.detailId)}::text AS detail, ${quotedColumn(resourceDetailValues.columns.value)} AS value FROM ${qualified(resourceDetailValues)} ORDER BY 1, 2`,
 		],
 		[
-			'fields',
-			`SELECT ${quotedColumn(resourceFields.columns.name)} AS name, ${quotedColumn(resourceFields.columns.description)} AS description FROM ${qualified(resourceFields)} ORDER BY 1`,
+			'details',
+			`SELECT ${quotedColumn(resourceDetails.columns.name)} AS name, ${quotedColumn(resourceDetails.columns.description)} AS description FROM ${qualified(resourceDetails)} ORDER BY 1`,
 		],
 		[
 			'grants',
@@ -2818,8 +2858,8 @@ export const policySnapshot = async (client: pg.ClientBase): Promise<PolicySnaps
 		Promise.resolve({
 			applicationResources: [],
 			categories: [],
-			fieldValues: [],
-			fields: [],
+			detailValues: [],
+			details: [],
 			grants: [],
 			resources: [],
 		}),

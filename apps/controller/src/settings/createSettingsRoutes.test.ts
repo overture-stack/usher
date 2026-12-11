@@ -31,6 +31,7 @@ interface World {
 const SEEDED_ROWS: readonly { name: string; value: unknown }[] = [
 	{ name: 'backChannelLogout', value: true },
 	{ name: 'eventSource', value: 'https://usher.example.org/controller' },
+	{ name: 'externalIdMaximumLength', value: 128 },
 	{ name: 'firstUser', value: { realmRole: 'usher-first-user' } },
 	{ name: 'grantAutoAccept', value: false },
 	{ name: 'grantRateThreshold', value: { operationCount: 10, windowSeconds: 60 } },
@@ -48,7 +49,7 @@ const SEEDED_ROWS: readonly { name: string; value: unknown }[] = [
 	{ name: 'streamLimitPerAudience', value: 64 },
 	{ name: 'streamMaximumLifetimeSeconds', value: 900 },
 	{ name: 'streamQueueLimit', value: 1000 },
-	{ name: 'submitterCategory', value: 'global.unmarked' },
+	{ name: 'submitterCategory', value: 'global.controlled' },
 	{ name: 'tokenLifetimeSeconds', value: 300 },
 ];
 
@@ -232,6 +233,7 @@ suite('the settings operations, for platform administrators alone', () => {
 		assert.deepEqual(JSON.parse(answer.body), {
 			backChannelLogout: true,
 			eventSource: 'https://usher.example.org/controller',
+			externalIdMaximumLength: 128,
 			firstUser: { realmRole: 'usher-first-user' },
 			grantAutoAccept: false,
 			grantRateThreshold: { operationCount: 10, windowSeconds: 60 },
@@ -248,7 +250,7 @@ suite('the settings operations, for platform administrators alone', () => {
 			streamLimitPerAudience: 64,
 			streamMaximumLifetimeSeconds: 900,
 			streamQueueLimit: 1000,
-			submitterCategory: 'global.unmarked',
+			submitterCategory: 'global.controlled',
 			tokenLifetimeSeconds: 300,
 		});
 		assert.deepEqual(stand.recorded, []);

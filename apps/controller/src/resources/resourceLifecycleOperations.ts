@@ -14,7 +14,9 @@ import {
 import { actorOf, answered, changeOutcome, noInput, refuseWithin } from './operationOutcomes.js';
 import { type LifecycleStore, type LiveGrant, sqlLifecycleStore } from './resourceLifecycleStore.js';
 import { RESOURCE_PROBLEMS } from './resourceProblems.js';
+import { readNamedResource } from './resourceStore.js';
 import type { ResourceOperationsSettings } from './types.js';
+import { closeWideningRequest, readOpenWidening } from './wideningRequestStore.js';
 
 /** The reasons revoking a resource's access may name, each recorded on its `resource.revocation`. */
 export const RESOURCE_REVOCATION_REASONS = Object.freeze([
@@ -113,26 +115,35 @@ export interface ResourceLifecycleOperations {
  * Creates the operations ending a resource's life, each for platform administrators alone and each
  * committing in one transaction with its events, the resource's row locked first.
  *
- * Revoking a resource's access (`revokeResourceAccess`) revokes each live grant on it except its
- * owner grants, for the reason given, and withdraws each pending invitation to it, an invitation
- * having lapsed once `INVITATION_LAPSE_DAYS` have passed since it was made. It records
- * `resource.revocation` at `critical` severity, counting the grants revoked, the owner grants kept
- * and the invitations withdrawn, then a `grant.revocation` for each grant revoked, caused by it,
- * and answers 200 with `grantsRevoked` and `invitationsWithdrawn`. Owners keep their grants so the
+ * Revoking a resource's access (`revokeResourceAccess`) first ends each lapsed grant on it, a
+ * grant its holder never answered that was given `PENDING_GRANT_LAPSE_DAYS` or more days before,
+ * setting its end to the change's instant, so a grant conferring nothing is neither revoked nor
+ * kept. It then revokes each live grant on it except its owner grants, for the reason given, and
+ * withdraws each pending invitation to it, an invitation having lapsed once `INVITATION_LAPSE_DAYS`
+ * have passed since it was made. It records `resource.revocation` at `critical` severity, counting
+ * the grants revoked, the owner grants kept, the invitations withdrawn and the lapsed grants ended
+ * as `lapsedGrantsEnded`, naming no one, then a `grant.revocation` for each grant revoked, caused
+ * by it, and answers 200 with `grantsRevoked` and `invitationsWithdrawn`. Owners keep their grants so the
  * resource keeps someone answerable for it; retiring the resource ends the owners' grants.
  *
- * Retiring a resource (`retireResource`) is refused 409 `grantsOrInvitationsRemain` while a live
- * grant other than an owner grant, or a pending invitation, names it. Otherwise it revokes each
+ * Retiring a resource (`retireResource`) first ends each lapsed grant on it, as revoking its access
+ * does, so a grant conferring nothing never blocks it. It is then refused 409
+ * `grantsOrInvitationsRemain` while a live grant other than an owner grant, or a pending invitation,
+ * names it. Otherwise it revokes each
  * owner grant, takes the resource out of every application's served set, each application told once
- * by its servedResources notice, marks it retired, records `resource.retirement` counting the owner
- * grants ended, then a `grant.revocation` for each, reason `resourceRetired` and caused by it, and
- * an `application.servedResourcesChange` for each application that served it, and answers 204. A
- * resource retired already is answered 204 and nothing is written.
+ * by its servedResources notice, closes its open widening request, if it has one, as `superseded`,
+ * closed by the retiring administrator at the retirement's instant, marks it retired, records
+ * `resource.retirement` counting the owner grants ended and the lapsed grants ended as
+ * `lapsedGrantsEnded`, naming no one, naming the request closed as
+ * `closedWideningRequestId` when one was, then a `grant.revocation` for each, reason
+ * `resourceRetired` and caused by it, and an `application.servedResourcesChange` for each application
+ * that served it, and answers 204. A resource retired already is answered 204 and nothing is written.
+ * A retired resource therefore never holds an open widening request.
  *
  * Deleting a registration (`deleteResource`) is refused 422 `registrationHasHistory` when the resource
  * is retired, or a grant, an invitation, a grant request or a group ever named it. Otherwise it
- * removes the resource from every application's served set, deletes its category links, its field
- * values, its own categories and its row, records `resource.deletion` and an
+ * removes the resource from every application's served set, deletes its category links, its detail
+ * values, its widening requests, its own categories and its row, records `resource.deletion` and an
  * `application.servedResourcesChange` for each application that served it, and answers 204.
  *
  * Each answers 404 `resourceNotFound` for an externalId that matches no resource exactly.
@@ -147,15 +158,8 @@ export const resourceLifecycleOperations = ({
 	const lifecycleOf = (connection: pg.ClientBase): LifecycleStore =>
 		sqlLifecycleStore(connection, { issuer: identityProviderIssuer, schema: databaseSchema });
 
-	const namedResource = async ({ params }: NamedByRequest): Promise<EventMembers> => {
-		const externalId = params['externalId'] ?? '';
-		const { rows } = await store.query<{ exists: boolean }>(
-			`SELECT EXISTS (SELECT 1 FROM ${pg.escapeIdentifier(databaseSchema)}.resources
-                       WHERE external_id = $1) AS exists`,
-			[externalId],
-		);
-		return rows[0]?.exists === true ? { resourceId: externalId } : {};
-	};
+	const namedResource = ({ params }: NamedByRequest): Promise<EventMembers> =>
+		readNamedResource(store, databaseSchema, params['externalId'] ?? '');
 
 	const actingPerson = (connection: pg.ClientBase, principal: Principal, now: Date): Promise<string> =>
 		findOrRecordPerson(
@@ -187,6 +191,7 @@ export const resourceLifecycleOperations = ({
 					const resource =
 						(await lifecycle.lockResource(params['externalId'] ?? '')) ??
 						refuseWithin(RESOURCE_PROBLEMS.resourceNotFound);
+					const lapsedGrantsEnded = await lifecycle.endLapsedGrants(resource.id, now);
 					const live = await lifecycle.liveGrants(resource.id, now);
 					const revoked = live.filter((grant) => !isOwnerGrant(grant));
 					const invitations = await lifecycle.pendingInvitations(resource.id, now);
@@ -201,6 +206,7 @@ export const resourceLifecycleOperations = ({
 						data: {
 							grantsRevoked: revoked.length,
 							invitationsWithdrawn: invitations.length,
+							lapsedGrantsEnded,
 							ownerGrantsKept: live.length - revoked.length,
 							reason: input.reason,
 							resourceId: resource.externalId,
@@ -248,6 +254,7 @@ export const resourceLifecycleOperations = ({
 					if (resource.retired) {
 						return answered(204, undefined);
 					}
+					const lapsedGrantsEnded = await lifecycle.endLapsedGrants(resource.id, now);
 					const live = await lifecycle.liveGrants(resource.id, now);
 					if (
 						live.some((grant) => !isOwnerGrant(grant)) ||
@@ -264,10 +271,22 @@ export const resourceLifecycleOperations = ({
 					// Taken out of every served set before it is retired, so each application that served it
 					// is told once, by the notice its served row's removal writes.
 					const servedBy = await lifecycle.stopServing(resource.id);
+					// Read after the resource is locked above, the order every change takes.
+					const open = await readOpenWidening(connection, databaseSchema, { resourceId: resource.id });
+					if (open !== undefined) {
+						await closeWideningRequest(connection, databaseSchema, {
+							closedAt: now,
+							closedBy: actor,
+							id: open.id,
+							outcome: 'superseded',
+						});
+					}
 					await lifecycle.retire(resource.id, now, actor);
 					const causedBy = await record({
 						data: {
 							grantCount: live.length,
+							...(open === undefined ? {} : { closedWideningRequestId: open.id }),
+							lapsedGrantsEnded,
 							resourceId: resource.externalId,
 							result: 'succeeded',
 							sourceIp,

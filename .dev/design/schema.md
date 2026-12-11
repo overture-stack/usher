@@ -191,6 +191,7 @@ resource impossible to write. Groups carry no rows in the first release, so this
       description        text
       base_tier          text         not null  check (base_tier in ('open', 'registered', 'grant'))
       suppressed         boolean      not null  default false
+      curators_reach_staged_records  boolean  not null  default false
       registered_by      uuid         not null  references users
       registered_at      timestamptz  not null
       updated_at         timestamptz  not null
@@ -206,7 +207,8 @@ letter case; what happens when a registration collides with an existing one is t
 unique. A retired resource keeps its row, `retired_at` and `retired_by` recording the retirement, so
 its `external_id` stays reserved. Registration accepts an identifier only from an allowed set of
 characters, by default letters, digits, dot, underscore and hyphen, which an instance can widen in
-configuration. It also refuses an identifier holding a marker that a search application reads as an
+configuration, never to admit a colon, since a saved set's provenance pairs a category with its
+resource as `<externalId>:<category>` (decided 2026-12-11). It also refuses an identifier holding a marker that a search application reads as an
 instruction in a filter value, `*`, `__missing__` or `set_id:`, using the list `usher-types`
 exports, since `__missing__` is made only of allowed characters, and an identifier differing from an
 existing one only in letter case. The Bridge lists resource identifiers in its filters and refuses
@@ -228,10 +230,31 @@ any such value, so every narrowing naming that resource would otherwise fail.
 
 The uniqueness treats a null `resource_id` as equal to another, so two global categories cannot share
 a name; PostgreSQL otherwise counts nulls as distinct. It compares a name in any letter case, as a
-resource's external id is compared, while the name keeps the letter case it was written in. `unmarked` is a seeded global category. A payload names a category with its scope, `global.unmarked`,
+resource's external id is compared, while the name keeps the letter case it was written in. `unmarked` is a seeded global category, naming the staged records. A payload names a category with its scope, `global.unmarked`,
 which is `scope` and `name` joined. That every live resource offers at least one category is enforced
 by the Controller when a resource is registered, since a constraint across two tables at commit would
-cost a deferred trigger for a rule the registration path already holds.
+cost a deferred trigger for a rule already held by the registration path.
+
+    resource_details
+      id                 uuid         primary key
+      name               text         not null  unique  check (name <> '')
+      description        text
+      unique (lower(name collate "und-x-icu"))
+
+    resource_detail_values
+      resource_id        uuid         not null  references resources
+      detail_id          uuid         not null  references resource_details
+      value              text         not null
+      primary key (resource_id, detail_id)
+
+`resource_details` holds the details an instance defines for its resources, such as the organization
+running a study, and `resource_detail_values` holds what each resource gives for one. These are not
+the glossary's resource field, the field of a catalogue's records that names their resource. A detail's
+name becomes a key of the `details` object every consumer of a resource reads, so the Controller
+accepts a name only as a plain identifier. The name is also unique in any letter case, by an index
+under the same collation as an external id's, while it keeps the letter case it was defined in. The
+column's own `unique` stays beside that index, for the exact lookups a resource's values are judged
+by. A definition is never removed or renamed, which is why a lookup of a detail takes no lock.
 
 ### Applications
 
@@ -260,6 +283,14 @@ cost a deferred trigger for a rule the registration path already holds.
     application_resources
       application_id     uuid         not null  references applications
       resource_id        uuid         not null  references resources
+      primary key (application_id, resource_id)
+
+    serving_reports
+      application_id     uuid         not null  references applications
+      resource_id        uuid         not null  references resources
+      code               text         not null  check (code ~ '^[a-z][A-Za-z0-9]{0,63}$')
+      detail             text                   check (char_length(detail) <= 256 and no control character)
+      reported_at        timestamptz  not null
       primary key (application_id, resource_id)
 
 `applications.id` is the audience, as `aud` names it, generated like every other identifier.
@@ -313,6 +344,15 @@ the observations `applicationKey.confirmation` and, at `critical`, `applicationK
 is left out of that audience's token. A resource can be served by several applications. Who may write
 the mapping is open, with resource registration in [admin-model.md](admin-model.md).
 
+`serving_reports` holds the one report an application serving a resource may hold on it, that it cannot serve
+the resource, per [decisions.md](decisions.md) § An application serving a resource reports when it cannot serve it.
+It is operational, like `used_channel_assertions`; each change is recorded by its `resource.servingReport` event,
+without the detail, so no trigger copies a row into the change records. Removing an application from a resource's
+served set deletes its report, and deleting a registration deletes the resource's, each by the operation doing it;
+a retirement keeps them. The key refers to the application and the resource rather than to `application_resources`
+for that reason: a retirement takes the resource out of every served set, and a key cascading from the set would
+delete the reports with it.
+
 ### Capabilities, roles and permissions
 
     capabilities
@@ -338,7 +378,7 @@ the mapping is open, with resource registration in [admin-model.md](admin-model.
 The capability vocabulary is fixed in code, and each start writes every capability the store lacks;
 an instance's own wording for a capability is its `display_name`, which a start never rewrites. Each
 start also writes every seeded role the store lacks, with its permissions from the matrix in
-[permissions-model.md](permissions-model.md) § The seeded roles, and changes no role the store holds.
+[permissions-model.md](permissions-model.md) § The seeded roles, and changes no role held in the store.
 So a seeded role added in a later release reaches an existing store at its next start, while a change
 to an existing seeded role's matrix reaches it only through a migration.
 
@@ -364,7 +404,7 @@ to an existing seeded role's matrix reaches it only through a migration.
       check (num_nonnulls(holder_user_id, holder_group_id) = 1)
       check ((revoked_at is null) = (revoked_by is null))
       check (field_category_id is null or record_category_id is not null)
-      check (ended_at is null or (expires_at is not null and ended_at >= expires_at))
+      check (ended_at is null or ended_at >= granted_at)
       check (requested_by <> granted_by)
       foreign key (holder_group_id, resource_id) references groups (id, resource_id)
       unique nulls not distinct (holder_user_id, holder_group_id, resource_id, record_category_id, role_id)
@@ -372,7 +412,10 @@ to an existing seeded role's matrix reaches it only through a migration.
 
 A holder holds one live grant on the same resource, category and role: the partial unique index,
 `grants_live_unique`, counts a grant until it is revoked or ended. `ended_at` records a grant on the
-same terms replacing it once it had expired, and `requested_by` names the principal who asked for a
+same terms replacing it once it had expired or lapsed unanswered, or a resource's retirement or the
+revocation of its access ending a lapsed one; a grant its holder answered, and a group's grant, end only
+once they have expired, a rule a trigger keeps. A lapse itself is never stored: a grant its holder never answered lapses 14
+days after `granted_at`, computed from the configured clock. `requested_by` names the principal who asked for a
 grant written by granting their request. `creation_id` is shared by every grant one call writes, so they can be
 answered together; a grant written by deciding a request holds none. A run of the EGO import is one
 call, so its grants share the `id` of the `import.run` event recording the run. `origin` says how a
@@ -413,27 +456,61 @@ with the same rules: no default, and no update by the Controller's role.
 
     invitations
       id                 uuid         primary key
-      email              text         not null
+      email              text                    check (email = lower(email))
       resource_id        uuid         not null  references resources
       record_category_id uuid                   references categories
       field_category_id  uuid                   references categories
       role_id            uuid         not null  references roles
-      link_token_hash    bytea        not null  unique
+      link_token_hash    bytea                  unique
       invited_by         uuid         not null  references users
       invited_at         timestamptz  not null
       expires_at         timestamptz
       withdrawn_at       timestamptz
       withdrawn_by       uuid                   references users
+      address_erased_at  timestamptz
       check ((withdrawn_at is null) = (withdrawn_by is null))
+      check ((email is null) = (address_erased_at is not null))
+      check (address_erased_at is null or withdrawn_at is not null
+             or address_erased_at >= invited_at + interval '168 hours')
 
-The link binds the grant to whichever verified account confirms it, so only a hash of its token is
-stored: a leaked table cannot be replayed into grants. `email` is stored lower-cased, since a lookup
-by address must match however the recipient typed it. `expires_at` is the promised grant's expiry,
-and none when empty. The row is deleted once its grants are written. An invitation is pending until
-it is claimed, withdrawn, or seven days pass from `invited_at`. Revoking its resource's access
-withdraws it, setting `withdrawn_at` and `withdrawn_by` together, and the row is kept, so a
-registration that ever held an invitation keeps that history. The Controller's role may update only
-those two columns.
+    invitation_categories
+      invitation_id      uuid         not null  references invitations
+      category_id        uuid         not null  references categories
+      position           integer      not null  check (position >= 0)
+      primary key (invitation_id, category_id)
+      unique (invitation_id, position)
+
+The link binds only to an account holding the invited address, verified, per
+[decisions.md](decisions.md) § An invitation binds only to an account holding the invited address,
+verified: it brings the invitee to sign in, and is never a credential for the grant. So only a hash of
+its token is stored, a leaked table cannot be replayed into grants, and `link_token_hash` stays empty
+until the notification unit issues a link; it stays unique, and an empty value never collides with
+another. `email` is stored lower-cased, since a lookup by address must match however the recipient
+typed it. `expires_at` is the promised grants' expiry, and none when empty.
+
+One invitation promises every grant one call to create grants by address would have written, one for
+each record category, so its categories are rows of `invitation_categories`, in the order the call
+named them by `position`, and its own `record_category_id` and `field_category_id` stay empty. An
+invitation promising a grant on the whole resource has no category rows. A resource's own category is named by an invitation of that resource alone, as it is by a grant, which a trigger holds. A repeat on the same terms,
+the address, the resource, the role, the same set of categories and the same expiry, while one is
+pending, writes nothing.
+
+An invitation is pending until it is claimed, withdrawn, or seven days pass from `invited_at`. A
+claim deletes the row and its categories once the grants it promised are written, the grants carrying
+the history `everHeldAccess` reads. Revoking its resource's access, or withdrawing it, sets
+`withdrawn_at` and `withdrawn_by` together, and the row is kept, so a registration that ever held an
+invitation keeps that history.
+
+The address is personal data, and is not kept once an invitation has lapsed or been withdrawn: the
+retention sweep sets `email` to empty and `address_erased_at` to the instant it did so, after the
+Controller's clock tolerance, and the row and its categories stay. The two are set together, and the
+store refuses erasing the address of an invitation still pending, by the 168 hours its check holds,
+which are the Controller's `INVITATION_LAPSE_DAYS` as hours, so the check reads the same instant in every
+session time zone; if the lapse ever becomes a setting, that check
+has to go. An address is never changed to another, nor is the instant it was erased. The change
+record of an invitation names no address, as an application key's names no encrypted key. The
+Controller's role may insert and delete an invitation and its categories, and update only
+`withdrawn_at`, `withdrawn_by`, `email` and `address_erased_at`.
 
 ### The notice stream
 
@@ -537,11 +614,11 @@ decided here.
       row_key            jsonb        not null
       old_row            jsonb
       new_row            jsonb
-      actor_type         text         not null  check (actor_type in ('anonymous', 'human',
-                                                'serviceAccount', 'system'))
+      actor_type         text         not null  check (actor_type in ('anonymous', 'application',
+                                                'human', 'serviceAccount', 'system'))
       idp_subject_id     text
       recorded_at        timestamptz  not null
-      check ((actor_type in ('human', 'serviceAccount')) = (idp_subject_id is not null and
+      check ((actor_type in ('application', 'human', 'serviceAccount')) = (idp_subject_id is not null and
              idp_subject_id <> ''))
       check ((old_row is null) = (operation = 'INSERT') and (new_row is null) = (operation = 'DELETE'))
 
@@ -552,12 +629,18 @@ audit log says what a person did; the change record says what each row became. A
 never copied: an application key's record leaves out `encrypted_key`.
 
 **The changing transaction declares its actor**, with `set_config('usher.actor_type', ..., true)`,
-one of `human`, `serviceAccount`, `anonymous` or `system`, and `set_config('usher.actor_id', ...,
-true)`, the subject, or empty for nobody. A change declaring no actor is refused, and a start's
+one of `human`, `serviceAccount`, `application`, `anonymous` or `system`, and
+`set_config('usher.actor_id', ..., true)`, the subject, or for an application its id, or empty for
+nobody. A change declaring no actor is refused, and a start's
 seeding declares the system.
 
+**`idp_subject_id` holds a different value for each kind of actor**, so a query of it filters on
+`actor_type` first rather than reading every value as a subject. For a person or a service account
+it holds the identity provider's subject; for an application, the application's id; for the system
+or an anonymous visitor, nothing. It keeps its name because every named actor is held in it.
+
 **The policy tables are the ones whose rows decide what a token holds**: `resources`, `categories`,
-`resource_categories`, `application_resources`, `resource_fields`, `resource_field_values`,
+`resource_categories`, `application_resources`, `resource_details`, `resource_detail_values`,
 `capabilities`, `roles`, `role_permissions`, `grants`, `grant_decisions`, `groups`, `group_users`,
 `principal_revocations` and `everyone_sign_outs`. A trigger on each raises the policy generation in
 the changing transaction, so a value computed before a change can be told from one computed after

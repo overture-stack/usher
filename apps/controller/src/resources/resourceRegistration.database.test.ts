@@ -9,14 +9,17 @@ import {
 	assertConflict,
 	assertRuleBroken,
 	assertSucceeded,
+	defineResourceDetail,
 	PROBLEMS,
 	readResource,
+	readResourceView,
 	registerResource,
 	resourceViewOf,
 	serveResource,
 	stopServingResource,
+	updateSettings,
 } from '../../testing/harness/admin.js';
-import { AUDIT_EVENT_TYPES, auditRows, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
+import { AUDIT_EVENT_TYPES, auditRows, auditRowTexts, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
 import { holdTable, untilBlocked } from '../../testing/harness/database.js';
 import {
 	committedInsert,
@@ -31,6 +34,8 @@ import {
 	APPLICATIONS,
 	applicationIdsOf,
 	CLINICAL,
+	FUNDER,
+	ORGANIZATION,
 	registeredTogether,
 	registration,
 	registrationFixture,
@@ -51,7 +56,7 @@ import {
 	usersWithSubject,
 } from '../../testing/harness/policy.js';
 
-const { applicationResources, auditLog, resources } = POLICY_TABLES;
+const { applicationResources, auditLog, resourceDetails, resourceDetailValues, resources } = POLICY_TABLES;
 
 const { applicationServedResourcesChange, resourceRegistration } = AUDIT_EVENT_TYPES;
 
@@ -141,13 +146,13 @@ const heldBeforeItsEvents = async (
 };
 
 suite("a resource's registration in the store", () => {
-	test('refuses 409 alreadyExists an externalId a resource holds in another letter case, a retired one included, writing nothing and recording each refusal denied', async (context) => {
+	test('refuses 409 alreadyExists an externalId a resource holds in any letter case, a retired one included, naming that resource as stored, writing nothing and recording each refusal denied', async (context) => {
 		await withHarness(
 			{ fixture: FIXTURE },
 			async (harness) => {
 				const { migration } = harness.clients;
 				const administrator = await administratorCaller(harness);
-				const sent = ['study-r1', 'Study-R1', 'STUDY-B2', 'Study-b2'];
+				const sent = ['study-r1', 'Study-R1', 'STUDY-R1', 'STUDY-B2', 'Study-b2', 'study-b2'];
 				const before = await policySnapshot(migration);
 				const since = await highestPosition(migration);
 
@@ -157,6 +162,10 @@ suite("a resource's registration in the store", () => {
 
 				answers.forEach((answer, index) =>
 					assertConflict(answer, `registering ${sent[index] ?? ''}`, PROBLEMS.alreadyExists.code),
+				);
+				assert.deepEqual(
+					answers.map((answer) => answer.problem?.existingExternalId),
+					['STUDY-R1', 'STUDY-R1', 'STUDY-R1', 'study-b2', 'study-b2', 'study-b2'],
 				);
 				assert.deepEqual(await policySnapshot(migration), before);
 				assert.deepEqual(await noticesAfter(migration, since), []);
@@ -213,15 +222,20 @@ suite("a resource's registration in the store", () => {
 			async (harness) => {
 				const administrator = await administratorCaller(harness);
 
-				const answers = await registeredTogether(harness, administrator, [
-					registration('STUDY-X1'),
-					registration('study-x1'),
-				]);
+				const sent = ['STUDY-X1', 'study-x1'];
+				const answers = await registeredTogether(
+					harness,
+					administrator,
+					sent.map((externalId) => registration(externalId)),
+					{ forced: true },
+				);
 
 				assert.deepEqual(answers.map(({ problem, status }) => `${status} ${problem?.code ?? ''}`).toSorted(), [
 					'201 ',
 					`409 ${PROBLEMS.alreadyExists.code}`,
 				]);
+				const winnerIndex = answers.findIndex((answer) => answer.status === 201);
+				assert.equal(answers[1 - winnerIndex]?.problem?.existingExternalId, sent[winnerIndex]);
 				assert.equal(
 					(await storedExternalIds(harness.clients.migration)).filter(
 						(externalId) => externalId.toLowerCase() === 'study-x1',
@@ -266,7 +280,7 @@ suite("a resource's registration in the store", () => {
 						applications: view.applications,
 						categories: view.categories,
 						externalId: view.externalId,
-						fields: view.fields,
+						details: view.details,
 						retired: view.retired,
 						suppressed: view.suppressed,
 					},
@@ -275,7 +289,7 @@ suite("a resource's registration in the store", () => {
 						applications: ids,
 						categories: [],
 						externalId: 'STUDY-N1',
-						fields: {},
+						details: {},
 						retired: false,
 						suppressed: false,
 					},
@@ -311,6 +325,82 @@ suite("a resource's registration in the store", () => {
 						result: 'succeeded',
 					})),
 				);
+			},
+			context,
+		);
+	});
+
+	test('stores and shows true for whether the curators reach the staged records when a registration gives it, in the answer to the registration and to a read', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				const answer = await registerResource(
+					administrator,
+					registration('STUDY-S1', { curatorsReachStagedRecords: true }),
+				);
+				const read = await readResource(administrator, 'STUDY-S1');
+				const [stored] = await selectRows<{ reach: boolean }>(
+					harness.clients.migration,
+					`SELECT ${resources.columns.curatorsReachStagedRecords} AS reach FROM ${qualified(resources)} WHERE ${resources.columns.externalId} = 'STUDY-S1'`,
+				);
+
+				assertSucceeded(answer, 'the registration');
+				assert.equal(answer.status, 201);
+				assert.equal(resourceViewOf(answer, 'the registration').curatorsReachStagedRecords, true);
+				assert.equal(resourceViewOf(read, 'the read').curatorsReachStagedRecords, true);
+				assert.deepEqual(stored, { reach: true });
+			},
+			context,
+		);
+	});
+
+	test('stores and shows false for whether the curators reach the staged records when a registration gives none, or gives false', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				const answers = await inTurn(
+					[registration('STUDY-S2'), registration('STUDY-S3', { curatorsReachStagedRecords: false })],
+					(sent) => registerResource(administrator, sent),
+				);
+				const read = await readResource(administrator, 'STUDY-S2');
+				const stored = await selectRows<{ reach: boolean }>(
+					harness.clients.migration,
+					`SELECT ${resources.columns.curatorsReachStagedRecords} AS reach FROM ${qualified(resources)} WHERE ${resources.columns.externalId} IN ('STUDY-S2', 'STUDY-S3')`,
+				);
+
+				answers.forEach((answer, index) => {
+					assertSucceeded(answer, `registration ${index}`);
+					assert.equal(resourceViewOf(answer, `registration ${index}`).curatorsReachStagedRecords, false);
+				});
+				assert.equal(resourceViewOf(read, 'the read').curatorsReachStagedRecords, false);
+				assert.deepEqual(stored, [{ reach: false }, { reach: false }]);
+			},
+			context,
+		);
+	});
+
+	test('records neither the access level nor whether the curators reach the staged records on a registration event', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				assertSucceeded(
+					await registerResource(
+						administrator,
+						registration('STUDY-S4', { curatorsReachStagedRecords: true }),
+					),
+					'the registration',
+				);
+				const [event] = await eventsNaming(harness.clients.migration, resourceRegistration, 'STUDY-S4');
+
+				assert.equal(event?.['resourceId'], 'STUDY-S4');
+				assert.equal(Object.hasOwn(event ?? {}, 'accessLevel'), false);
+				assert.equal(Object.hasOwn(event ?? {}, 'curatorsReachStagedRecords'), false);
 			},
 			context,
 		);
@@ -563,6 +653,249 @@ suite("a change to a resource's served set in the store", () => {
 					before,
 				);
 				assert.deepEqual(await noticesAfter(migration, since), []);
+			},
+			context,
+		);
+	});
+});
+
+// The values a resource holds for details, by detail name, as another session reads them.
+const storedDetailValues = async (
+	client: pg.ClientBase,
+	externalId: string,
+): Promise<Readonly<Record<string, string>>> =>
+	Object.fromEntries(
+		(
+			await selectRows<{ name: string; value: string }>(
+				client,
+				`SELECT detail.${resourceDetails.columns.name} AS name, held.${resourceDetailValues.columns.value} AS value
+           FROM ${qualified(resourceDetailValues)} held
+           JOIN ${qualified(resourceDetails)} detail ON detail.${resourceDetails.columns.id} = held.${resourceDetailValues.columns.detailId}
+           JOIN ${qualified(resources)} resource ON resource.${resources.columns.id} = held.${resourceDetailValues.columns.resourceId}
+          WHERE resource.${resources.columns.externalId} = $1`,
+				[externalId],
+			)
+		).map(({ name, value }) => [name, value]),
+	);
+
+const SENT_VALUES = Object.freeze({
+	[FUNDER]: 'Example Health Fund, Secret Value',
+	[ORGANIZATION]: 'Lakeshore Example Institute',
+});
+
+suite("a resource's registration giving values for resource details", () => {
+	test("commits the values in the registration's own transaction with the resource, answering and showing them, and records the registration naming the details and no value", async (context) => {
+		await withHarness(
+			// Longer than the hold these changes wait on: each waits it out rather than timing out.
+			{ configuration: { storeTimeoutMilliseconds: 15_000 }, fixture: FIXTURE },
+			async (harness) => {
+				const { migration } = harness.clients;
+				const administrator = await administratorCaller(harness);
+
+				const { answer, whileOpen } = await heldBeforeItsEvents(
+					harness,
+					() => registerResource(administrator, registration('STUDY-F1', { details: SENT_VALUES })),
+					() => storedDetailValues(migration, 'STUDY-F1'),
+				);
+
+				assertSucceeded(answer, 'the registration');
+				assert.equal(answer.status, 201);
+				assert.deepEqual(resourceViewOf(answer, 'the registration').details, SENT_VALUES);
+				assert.deepEqual(whileOpen, {});
+				assert.deepEqual(await storedDetailValues(migration, 'STUDY-F1'), SENT_VALUES);
+				assert.deepEqual((await readResourceView(administrator, 'STUDY-F1')).details, SENT_VALUES);
+				assert.deepEqual(
+					(await eventsNaming(migration, resourceRegistration, 'STUDY-F1')).map(
+						({ detailNames, result }) => ({
+							detailNames,
+							result,
+						}),
+					),
+					[{ detailNames: [FUNDER, ORGANIZATION], result: 'succeeded' }],
+				);
+				assert.equal(
+					(await auditRowTexts(migration)).some((text) => text.includes('Secret Value')),
+					false,
+				);
+			},
+			context,
+		);
+	});
+
+	test('writes values for some details only, leaves the others unset, and takes an empty string as a value', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+
+				const answer = await registerResource(
+					administrator,
+					registration('STUDY-F2', { details: { [FUNDER]: '' } }),
+				);
+
+				assertSucceeded(answer, 'the registration');
+				assert.deepEqual(resourceViewOf(answer, 'the registration').details, { [FUNDER]: '' });
+				assert.deepEqual(await storedDetailValues(harness.clients.migration, 'STUDY-F2'), { [FUNDER]: '' });
+			},
+			context,
+		);
+	});
+
+	test('records no detail names when it gives no value, leaving the event as it was before values could be given', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const { migration } = harness.clients;
+				const administrator = await administratorCaller(harness);
+
+				assertSucceeded(
+					await registerResource(administrator, registration('STUDY-F3', { details: {} })),
+					'the registration',
+				);
+
+				assert.deepEqual(
+					(await eventsNaming(migration, resourceRegistration, 'STUDY-F3')).map((data) =>
+						Object.hasOwn(data, 'detailNames'),
+					),
+					[false],
+				);
+			},
+			context,
+		);
+	});
+
+	test('refuses a detail the instance does not define 422 unknownResourceDetail, whole: no resource, value, notice or served row, and records the refusal denied', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const { migration } = harness.clients;
+				const administrator = await administratorCaller(harness);
+				const [applicationId = ''] = applicationIdsOf(harness, APPLICATIONS);
+				const before = await policySnapshot(migration);
+				const since = await highestPosition(migration);
+				const sent = [
+					{ programme: 'Pilot' },
+					{ [FUNDER]: 'Example Health Fund', programme: 'Pilot' },
+					{ Organization: 'Lakeshore Example Institute' },
+					{ [`${ORGANIZATION} `]: 'Lakeshore Example Institute' },
+				];
+
+				const answers = await inTurn(sent, (details) =>
+					registerResource(
+						administrator,
+						registration('STUDY-F4', { applications: [applicationId], details }),
+					),
+				);
+
+				answers.forEach((answer, index) =>
+					assertRuleBroken(answer, `registration ${index}`, PROBLEMS.unknownResourceDetail.code),
+				);
+				assert.deepEqual(await policySnapshot(migration), before);
+				assert.deepEqual(await noticesAfter(migration, since), []);
+				assert.deepEqual(await storedDetailValues(migration, 'STUDY-F4'), {});
+				assert.deepEqual(
+					(await auditRows(migration))
+						.filter((row) => row.type === emittedType(resourceRegistration))
+						.map((row) => ({ data: dataOf(row), severity: row.severity }))
+						.map(({ data, severity }) => ({ reason: data['reason'], result: data['result'], severity })),
+					sent.map(() => ({ reason: 'unknownResourceDetail', result: 'denied', severity: 'warning' })),
+				);
+			},
+			context,
+		);
+	});
+
+	test('refuses a detail named __proto__ at the body, 400 unreadableBody, as it refuses that member anywhere, writing nothing', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const { migration } = harness.clients;
+				const administrator = await administratorCaller(harness);
+				const before = await policySnapshot(migration);
+
+				const answer = await registerResource(
+					administrator,
+					registration('STUDY-F6', { details: { ['__proto__']: 'polluted' } }),
+				);
+
+				assert.deepEqual([answer.status, answer.problem?.code], [400, 'unreadableBody']);
+				assert.deepEqual(await policySnapshot(migration), before);
+			},
+			context,
+		);
+	});
+
+	test('writes no value when the registration is refused for an externalId a resource holds already, 409 alreadyExists', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const { migration } = harness.clients;
+				const administrator = await administratorCaller(harness);
+				const before = await policySnapshot(migration);
+
+				const answer = await registerResource(
+					administrator,
+					registration('study-b2', { details: SENT_VALUES }),
+				);
+
+				assertConflict(answer, 'registering a held externalId', PROBLEMS.alreadyExists.code);
+				assert.deepEqual(await policySnapshot(migration), before);
+				assert.deepEqual(await storedDetailValues(migration, 'study-b2'), {});
+			},
+			context,
+		);
+	});
+
+	test('judges a detail against the definitions as the update does, so a detail defined later is accepted at the next registration', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+				const refused = await registerResource(
+					administrator,
+					registration('STUDY-F5', { details: { programme: 'Pilot' } }),
+				);
+
+				assertSucceeded(
+					await defineResourceDetail(administrator, { name: 'programme' }),
+					'defining the detail',
+				);
+				const accepted = await registerResource(
+					administrator,
+					registration('STUDY-F5', { details: { programme: 'Pilot' } }),
+				);
+
+				assertRuleBroken(refused, 'registering before the definition', PROBLEMS.unknownResourceDetail.code);
+				assertSucceeded(accepted, 'registering after the definition');
+				assert.deepEqual(resourceViewOf(accepted, 'the registration').details, { programme: 'Pilot' });
+			},
+			context,
+		);
+	});
+});
+
+suite("a registration under an instance's cap on an externalId's length", () => {
+	test('registers a 36-character externalId and refuses a 37-character one 422 externalIdLength, its detail naming the cap and not the id, under a cap of 36', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+				assertSucceeded(
+					await updateSettings(administrator, { externalIdMaximumLength: 36 }),
+					'capping the externalId length at 36',
+				);
+				const long = 'B'.repeat(37);
+
+				assertSucceeded(
+					await registerResource(administrator, registration('A'.repeat(36))),
+					'registering a 36-character externalId',
+				);
+				const refused = await registerResource(administrator, registration(long));
+
+				assert.equal(refused.status, 422);
+				assert.equal(refused.problem?.code, 'externalIdLength');
+				assert.equal(refused.problem?.detail, 'externalId holds from 1 to 36 characters.');
+				assert.equal(JSON.stringify(refused.body).includes(long), false);
 			},
 			context,
 		);

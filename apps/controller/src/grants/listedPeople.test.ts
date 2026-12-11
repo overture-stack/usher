@@ -36,7 +36,7 @@ const held = (
 	familyName: string | null,
 	email: string | null = 'person@example.org',
 ): AccountReading => ({
-	account: { email, familyName, givenName },
+	account: { email, emailVerified: true, familyName, givenName },
 	kind: 'held',
 });
 

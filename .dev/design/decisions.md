@@ -927,9 +927,9 @@ and one for rendered filters, a structural parse of the shape above.
 **What review enforces, because software cannot check meaning.** These are rules for whoever writes
 a category mapping:
 
-- A condition reads descriptive fields only: facts true whoever sees the record. Never a
-  prescriptive field such as "access: controlled", and never anything a user can edit, such as a
-  saved set.
+- A condition never reads a field holding a grant, such as who may read a record, and never anything
+  a reader can change, such as a saved set. Which other field it reads, a fact about the record or a
+  classification the instance keeps on it, is the instance's choice.
 - A catch-all is written as a negation of the known values, so registering a new value only
   restricts. Otherwise an unexpected value matches no condition and is `unmarked`, which is the main
   difference in behaviour from additive rendering.
@@ -1399,6 +1399,10 @@ artifacts predating provenance recording stay private permanently, and no schema
 A schema migration can restore ownership, which makes an artifact readable by its owner, because that is
 self-scoping and needs no provenance. It cannot make one shareable.
 
+**A saved set is read by narrowing instead.** Its records can be narrowed to each reader, which is
+exact where this gate is all or nothing, so no read of a set consults its provenance. A set still
+records it, per § A saved set records the resources it drew on, used on the server alone.
+
 Anywhere the widening operation is unavailable, it must be **absent rather than permitted**. A
 instance with no authentication has no identity to narrow by, so every artifact is already visible
 to everyone and there is nothing to widen. The correct implementation is that the operation does not
@@ -1781,23 +1785,30 @@ principal whose grants are on hold. Decided 2026-11-02; the shape is in
 
 ---
 
-### An application's own filtering stays its own, whatever its enforcement switch says
+### An application's own filtering stays its own, whatever its content declares
 
-Without it, turning enforcement on could drop a filter the application applies for its own reasons
-and serve records it meant to withhold, or the application's filter could displace Usher's and turn
-enforcement off while the operator's switch says on.
+Without it, enforcing access over protected content could drop a filter the application applies for
+its own reasons and serve records it meant to withhold, or the application's filter could displace
+Usher's and serve protected content unenforced.
 
-Every application's switch, named `ENABLE_ACCESS_ENFORCEMENT`, turns on Usher's enforcement over
-principals. A filter the application applies for its own reasons, such as serving a subset of its
-data, applies with the switch off as well, and off behaves exactly as unset. With the switch on, an
-application unable to apply both filters refuses to start. Decided 2026-11-02.
+A filter the application applies for its own reasons, such as serving a subset of its data, applies
+whether or not its content is protected. Where content is protected, an application unable to apply
+both filters refuses to start. Decided 2026-11-02.
 
-| Alternative                                        | Why not                                                                                    |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| refuse an application's filter with the switch off | treats every filter as access control, so a filter scoping data for performance is refused |
-| drop the application's filter with the switch on   | serves records the application meant to withhold                                           |
-| drop Usher's filter when the application has one   | turns enforcement off while the switch says on                                             |
-| name the switch `ENABLE_ACCESS_CONTROL`            | access control is approval and enforcement together, and approval happens elsewhere        |
+**Superseded in mechanism, not in principle: protection follows the content's declaration.** The
+decision first tied enforcement to a switch, named `ENABLE_ACCESS_ENFORCEMENT` in every application,
+and the application's own filter applied with the switch off as well. Auth only enables access, so no
+setting turns enforcement off: whatever the content declares protected is enforced, and the
+application's own filter applies either way. Decided 2026-12-02, in
+[adapter-integration.md](adapter-integration.md) § Content declaring protection is withheld whenever
+access cannot be established.
+
+| Alternative                                                    | Why not                                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| refuse an application's filter when its content is unprotected | treats every filter as access control, so a filter scoping data for performance is refused |
+| drop the application's filter when its content is protected    | serves records the application meant to withhold                                           |
+| drop Usher's filter when the application has one               | serves protected content unenforced                                                        |
+| a switch that turns enforcement on                             | a switch has an off position, and no setting may turn enforcement off                      |
 
 ---
 
@@ -1846,6 +1857,49 @@ shared, and where that is recorded, are open in the roadmap.
 | refuse a set in filters but serve it when named                 | the listing and the filters would disagree about the same set                                                                                   |
 | one base grant governing both reaching and listing unowned sets | anyone not signed in could write into a list every grantee reads, and each visitor's saved search would be shown to all, as 2026-11-02 rejected |
 | a flag of its own for anonymous saving                          | a setting outside the capability model, when `artifact.create` in the anonymous baseline already says it                                        |
+
+### An unowned set's saved query goes only to a reader reaching every record it lists
+
+Without it, a set with no owner would hold its saved query to a looser rule than the records it
+lists.
+
+A principal's set serves its saved query to its creator alone, whatever the creator's grants reach
+now. A set with no owner, saved anonymously or unattributed, serves its saved query only to a reader
+whose grants reach every record listed in the set, judged by the same check that narrows its records;
+any other reader who reaches the set is given its records narrowed and no query. A set saved before
+sets recorded how they were saved is unattributed, so this rule covers it. Decided 2026-12-09,
+tightening the rule in [adapter-integration.md](adapter-integration.md) that served an unowned set's
+query to whoever reaches the set.
+
+| Alternative                                                       | Why not                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| serve an unowned set's query to whoever reaches the set           | reaching a set never reaches a record, so its query is held to the records it lists               |
+| withhold a set's query from its own creator when reach is partial | the query is the creator's own, and withholding it from them protects nothing                     |
+| serve a partly reached reader a query rewritten to their records  | a rewritten query is one nobody saved, and the reader already reads the set narrowed to their own |
+
+### A saved set records the resources it drew on, used on the server alone
+
+Without it, which resources a set drew on when it was saved would be lost, since that state cannot
+be reconstructed afterwards.
+
+A saved set records the resources its records held when it was saved, and each category of each
+resource that its records fell in, written as the resource's externalId, a colon and the category's
+scoped name, such as `HEART_STUDY:global.controlled`, since a grant names a resource and categories
+on it. The record is used on the server alone, as the creator's identity is: no reader is served it,
+the creator included, and no client filters, sorts or aggregates on it. No read consults it, since
+every read narrows a set's records to the reader's own access. It is kept for audit and incident
+response, and so that a set feeding something that cannot be narrowed per reader carries the
+provenance the ceiling asks for, per § A self-scoping predicate is not an access decision. A set
+saved before the record existed has none, and no migration recovers it. Recording depends on the
+application's host naming the field that holds each record's resource, not on who is asking, so an
+anonymous save records too, and an application whose host names none records nothing. Decided
+2026-12-09; categories added by the developer, 2026-12-11.
+
+| Alternative                                                       | Why not                                                                                      |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| gate reading a set by its provenance, as other artifacts are read | a set's records can be narrowed per reader, which is exact where that gate is all or nothing |
+| record no provenance on sets                                      | save-time state cannot be reconstructed, so audits and any later widening would lack it      |
+| serve the record to the set's creator                             | nothing a reader does needs it                                                               |
 
 ### Whoever may read a category may make sets from it
 
@@ -2110,9 +2164,9 @@ without its migration step, so the runner keeps refusing a record ahead of its o
 
 ### Usher is data-agnostic
 
-Without it, adopting Usher would mean rewriting the data it protects, and an access level written
-into the records would hold each decision in a second place with nothing binding the two, so the
-index could disagree with a grant that had changed. That cost would fall on an instance's operators
+Without it, adopting Usher would mean rewriting the data it protects, and grants written into the
+records would hold each decision in a second place with nothing binding the two, so the index could
+disagree with a grant that had changed. That cost would fall on an instance's operators
 and on whoever's access had been narrowed.
 
 Usher does not know the schema of the data it protects. It does not query the data store, rewrite
@@ -2124,23 +2178,19 @@ This allows Usher to be adopted without modifying the data being protected, and 
 leaving data artifacts. It also keeps Usher generic across data formats (relational, document,
 search index) without needing format-specific logic.
 
-**What this forecloses, and the rule it yields.** Enforcement filters on fields already carried by the data, and Usher never causes a field to be written. That splits candidate filter fields in two:
+**What this forecloses, and the rule it yields.** Enforcement filters on fields already carried by the data, and Usher never causes a field to be written. Which field a category's condition reads is the instance's choice (developer, 2026-12-02): a fact about the record, such as its study or data type, or a classification the instance keeps on it, such as "controlled", whether it arrives with the data or is filled in at submission. Either way the field says which records a category covers, never who may read them.
 
-- **Descriptive fields** state what a record is: its study, its data type, its file type. The
-  submission pipeline sets them for reasons unrelated to permissions, and they do not change when
-  permissions change.
-- **Prescriptive fields** state who may see a record, an access level baked into the document. They
-  encode an access decision inside the data.
+**Enforcement never reads a field holding a grant**, such as a list of the people or groups who may
+read a record. That field would hold a decision in two places at once with no invariant binding
+them, outside Usher's revocation and audit, and would make the search index an unowned authorization
+store. Every grant stays in Usher.
 
-**Enforcement reads descriptive fields only.** A prescriptive field holds the decision in two places
-at once with no invariant binding them, and makes the search index an unowned authorization store.
-Filtering on a descriptive field keeps every permission in Usher and every fact about
-the data in the index.
-
-Two consequences. There is no staleness window, because a grant change alters no indexed field, so
-the index cannot disagree with a decision it does not hold. And a distinction not already made by
-the data cannot be enforced, which turns "does the data already distinguish this?" into a
-question to settle before any new category is promised rather than after.
+Two consequences. A grant change alters no indexed field, so the index cannot disagree with a
+decision it does not hold. A record's own fields, a classification included, change only with the
+data, and the index holds the old value until it is reindexed: that case is open in
+[to-discuss.md](to-discuss.md) § Adapter contract. And a distinction the data does not make cannot be
+enforced, which turns "does the data already distinguish this?" into a question to settle before any
+new category is promised rather than after.
 
 **Tradeoffs accepted.** Usher cannot validate that a category or resource name corresponds to
 anything real in the data layer. Misconfigured grants (referencing a nonexistent category) are
@@ -2195,8 +2245,10 @@ where all parties are institutional accounts rather than individual researchers)
 by default across all instances.
 
 Access offered to an unregistered email address is an `invitations` row rather than a grant, and it
-remains unclaimed until that person registers. On registration the invitation becomes a grant under
-their subject at the identity provider, unanswered, and follows the ordinary path from there. The
+remains unclaimed until the signed-in person whose account holds that address, verified, claims it,
+an explicit act through the portal and never automatic at registration. The claim turns the invitation
+into a grant under their subject at the identity provider, unanswered, and it follows the ordinary
+path from there. The
 two are different tables rather than two states of one thing, which is what keeps an unclaimed offer
 out of every query that reads grants.
 
@@ -2278,6 +2330,8 @@ This defends nothing: calling the baseline a role sends a developer or administr
 role row that cannot exist, since an unauthenticated request has no holder, and the synthetic role
 it replaces filled tokens with a value held by nobody.
 
+Superseded in part by [Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
 An instance configures a **baseline** whose grants are the floor for every principal, applied
 whether or not a principal is authenticated. Open access is what the baseline ordinarily grants, and
 an authenticated principal's grants are this baseline together with their own rather than an
@@ -2320,6 +2374,8 @@ Without it, a rule over an attribute a person can edit would let them grant them
 same rule evaluated in each Bridge would drift between applications, and an auditor could not say
 who could reach what, and when, since a rule's grant has no row.
 
+Superseded in part by [Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
 **Some grants are conferred by a rule rather than recorded one per holder.** The baseline is the
 first: it gives every principal the `unmarked` grant on each resource whose unmarked records are
 open. The second, in the first release, gives every signed-in user the `unmarked` grant on each
@@ -2332,8 +2388,9 @@ confers on users alone: a service account reaches only what it is registered and
 
 **A rule decides who holds a grant, never which records a category covers.** Neither open nor
 registered is a category: both are settings of a resource's `unmarked` records, and the rule is what
-reaches them. A setting applies to a whole resource's unmarked records, since mixing tiers among
-them would need a field on each record holding an access decision, which is prescriptive. No record
+reaches them. A setting applies to a whole resource's unmarked records, since a field separating
+tiers among them would be a category's condition, and the records it selects would no longer be
+unmarked. No record
 belongs to two categories through it, so the rule needs no both-grants check.
 
 **The Controller evaluates rules at the exchange, and no Bridge does.** The Controller already
@@ -2380,7 +2437,8 @@ It also could not express a real tier difference: an anonymous principal holding
 **No role name and no ownership travel in the token.** A role is how access is authored; the
 Controller resolves it to permissions at issuance, so no adapter learns what an instance means by
 `viewer`. Ownership is a management permission enforced by Usher's own API, so an enforcement
-payload has no use for it.
+payload has no use for it. An owner's reach to its resource's staged records travels as an ordinary
+`unmarked` entry, which says nothing about who owns the resource.
 
 **There is no empty-list case, and categories are therefore not optional.** Any access to a resource
 means holding at least one grant on it, so an empty list would mean what absence already means. The
@@ -2875,7 +2933,7 @@ the grant with an account that has proved control of that address.
 uses a different address claim an invitation without help, which is the cost below.
 
 **What this costs: an account under a different address gets nothing from the invitation.** The
-steward invites the recipient again at the address their account holds. Once accounts can hold
+steward invites the recipient again at their account's address. Once accounts can hold
 secondary addresses, adding and verifying the invited address also works.
 
 **What this does not stop: whoever controls the invited mailbox can verify the address and claim
@@ -3454,6 +3512,8 @@ This defends nothing. Without a grantable name for the records not covered by an
 resource taken off open held records no grant named, so no researcher, not even an administrator
 through a self-grant, could reach them.
 
+Superseded in part by [Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
 **Every resource has one implicit category, `global.unmarked`, covering the records not covered by
 its other categories.** Every other category is concrete: it is defined by a condition in the
 category mapping. `unmarked` has no condition of its own. It is what is left once the concrete
@@ -3596,6 +3656,83 @@ role it will mean.
 
 ---
 
+### Every record is placed at a level, and an unplaced one is staged
+
+Without it, records open to everyone and records for signed-in users alone could not sit in one
+resource, since the tier belonged to the whole resource, and no record could be held back from its
+resource's tier. So every record is placed at a level the instance chose, and a record whose value
+is blank or outside the dictionary's list is staged rather than served at the tier. Decided by the
+developer, 2026-12-04.
+
+**A data manager places each record at one of three levels, and Usher holds each level as a
+category.** The catalogue's category mapping defines each level's condition over the record's own
+fields, typically one column whose values are listed in the dictionary:
+
+| Level     | Category                                        | Who reaches the records       |
+| --------- | ----------------------------------------------- | ----------------------------- |
+| anyone    | the category granted by both rules              | everyone, signed out included |
+| signed in | the category granted by the signed-in rule      | anyone signed in              |
+| reviewed  | a concrete category such as `global.controlled` | holders of a grant naming it  |
+
+The instance registers the first two as ordinary global categories, under names of its own choosing,
+and its grant rules name them. Usher fixes no name.
+
+**`global.unmarked` is staging: the records selected by no level, shared with nobody.** A blank value, a
+value outside the list, and every record of an enforced catalogue whose mapping defines no level are
+unmarked. Its resource's owners reach it with count, view and export, and so do its curators where the resource allows it, a
+setting on the resource that is off by default and changes under the update operation's rules for
+widening and narrowing. No grant rule names `unmarked`, and a grant naming it is refused unless its
+role is curator on a resource allowing it. An owner reaching staged records departs from "an owner
+is not a wider viewer": reviewing records before they are released is the steward's work, so an
+owner reads staged records, and no others, by owning the resource.
+
+**A resource's tier stays, as a cap on what its records' levels reach.** The grant rules already
+grant per tier, so the rules as written are the cap, and no new mechanism is needed:
+
+| Tier       | The anyone level reaches | The signed-in level reaches |
+| ---------- | ------------------------ | --------------------------- |
+| open       | everyone                 | anyone signed in            |
+| registered | anyone signed in         | anyone signed in            |
+| grant      | holders of a grant       | holders of a grant          |
+
+So a resource its owners have closed stays closed, whatever its records' levels.
+
+**A record matching two levels is held to the stricter.** The rendering already excludes, one clause
+per category, every record matching a category the principal lacks, so a record selected by both the
+anyone level and `global.controlled` is withheld from everyone not granted `global.controlled`.
+Overlapping conditions need no check of their own.
+
+**The signed-in rule grants both level categories, on open and registered resources.** So an
+instance turning its baseline off withholds the anyone level from signed-out principals alone, and a
+signed-in principal still reaches it. Decided by the developer, 2026-12-04.
+
+**Staging is Usher's own fallback, never an application's choice.** No ushered application names or
+offers `global.unmarked`: a submission system asks each submitter for a record's category, from those
+its study offers, before a submission is sent, and refuses one without it. Which category a
+submitter's records take is the submission system's to define, so the instance's submitter category
+has no default and is never `global.unmarked`. Decided by the developer, 2026-12-04.
+
+**What this changes:**
+
+- the baseline and the signed-in rule grant the instance's two level categories, and never
+  `global.unmarked`; the default rules grant nothing, and a seed file's rules name no category, since a
+  first run has registered none, so an instance writes its rules through the Management API after
+  registering its categories;
+- the token calculation gives a resource's owners, and its curators where the resource allows it,
+  the `unmarked` grant;
+- a grant naming `unmarked` for any other role confers nothing from then on, and a new one is
+  refused;
+- a resource gains the setting allowing its curators to reach staged records;
+- an enforced catalogue's mapping defines the level categories' conditions, or declares them absent
+  and so stages every record.
+
+**Superseded by this decision:** in "Records not covered by any category are `unmarked`, and open is
+who reaches them", the three settings as who reaches the unmarked records, and an owner granting
+`unmarked` like any other category; in "The baseline is instance configuration, not a role, and it
+may be empty" and "Who holds a grant can follow a rule, and the Controller evaluates it", each rule's
+grant of `global.unmarked`, and the latter's statement that an empty baseline reaches nobody on an
+open resource, signed in or not.
+
 ### A category either partitions or overlays, and only the first decides what `unmarked` covers
 
 A partitioning category configured as an overlay leaves its records inside `unmarked`, so every
@@ -3639,7 +3776,8 @@ each category selects, and there is nowhere else it could go.
 **The failure directions are asymmetric, and the dangerous one is silent.** Mark an overlay as
 partitioning and `unmarked` empties: loud, immediate, and impossible to miss. Mark a partitioning
 category as an overlay and the complement no longer excludes it, so `unmarked` now covers the records it was
-meant to remove, and every principal holding the open grant reaches controlled data. Nothing
+meant to remove, and every principal holding the open grant reaches controlled data. Under
+[Every record is placed at a level, and an unplaced one is staged](#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), a record left in `unmarked` is staged, so this mistake now withholds those records from everyone but their owners instead of exposing them. Nothing
 downstream can notice, because the clause is well-formed and the token is correct; only the adapter's
 own configuration holds the mistake. **That makes it a sixth condition for the reconciliation check,
 and an unusual one: not a mismatch between two declarations, but a single declaration that is wrong.**
@@ -3913,6 +4051,149 @@ study before its records arrive reads as naturally as registering a company befo
 
 The reader-facing documents use the same word: an administrator registers a dataset.
 
+### A resource's data domain is read from the applications serving it
+
+Without it, a submission service could reach the studies of another data domain, and a job writing
+Usher's studies into a data store would have nothing in Usher saying which store a study belongs
+in. Decided by the developer, 2026-12-07.
+
+**The applications serving a resource say which domain it belongs to.** iMicroSeq holds two:
+environmental data, wastewater, submitted through Lyric into one SONG, and clinical data, viral RNA
+sequences, submitted through Muse into another. A study belongs to one domain in practice. A
+registration already names every application serving the resource, and an application reaches only
+the resources registered as served by it:
+
+1. A steward registers a wastewater study, naming Arranger and Lyric as serving it.
+2. Lyric reaches the study; Muse does not.
+3. A job creating Usher's studies in SONG finds Lyric among the serving applications and writes the
+   study to the environmental SONG.
+
+A resource whose records span both domains names both applications.
+
+**No sample-type detail.** The serving applications already say which domain a resource belongs to,
+and a detail repeating them could come to disagree with them.
+
+**Each submission service is registered as an application before anything reads it.** Registering
+needs nothing from the application: the key it issues is held in the instance's secret store until
+the application's Bridge uses it.
+
+### Usher is the record for a resource's display name and description
+
+Without it, each application would show a resource's text from wherever it found it, and two
+applications could show one resource differently. iMicroSeq's portal checked a study against EGO and
+then showed SONG's copy of its text, while EGO's copy differed and not every deployment runs SONG.
+
+Every application showing a resource's display name or description reads it from Usher, never from a
+data service or an access service Usher replaces, such as EGO, SONG or Lyric. A data service is told
+a resource's identifier alone, per § A data service holds a resource's identifier alone. The EGO
+import fills each study's display name and description from SONG, the copy people saw, since EGO's
+copy can differ from it. Decided by the developer, 2026-12-11.
+
+| Alternative                                                   | Why not                                                                                     |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| read the text from the data service holding the records       | not every deployment runs the same data service, and its copy goes stale after an edit here |
+| keep the access service's copy and the data service's in step | two copies of one text come to disagree, as EGO's and SONG's did                            |
+
+### A data service holds a resource's identifier alone
+
+Without it, a data service would hold a copy of a resource's display name, description or
+organization that goes stale after the first edit in Usher, and that nothing reads.
+
+Where Usher's resources are created in a data service, as iMicroSeq's job creating its studies in
+SONG does, the data service is given only what it needs to work, the resource's identifier: no
+display name, description or organization. SONG accepts a study holding its id alone. A study
+created in SONG before this keeps whatever text it held, which nothing shows, since applications read
+a resource's text from Usher. Decided by the developer, 2026-12-11.
+
+| Alternative                                    | Why not                                                                    |
+| ---------------------------------------------- | -------------------------------------------------------------------------- |
+| copy the text at creation, declared a snapshot | a copy nothing reads discloses more and drifts from the record             |
+| keep the data service's copy current           | it needs an update operation SONG lacks, and a second copy to keep in step |
+
+### An application serving a resource reports when it cannot serve it
+
+Without it, a resource a data service failed to take would sit in Usher with grants while the data
+service lacked it, and its submitters' uploads would fail with nothing saying why: iMicroSeq's
+study-creation failure in reverse.
+
+Each application serving a resource can report that it cannot serve it, and clear the report once it
+can. A resource's owners and the platform administrators see the report on the resource in the
+management UI. iMicroSeq's job creating its studies in SONG reports a study SONG refuses, and Lyric
+and Muse report the same way for a resource they cannot take submissions for.
+
+**An application reports with a subkey of its own key, which a process that only reports holds
+alone.** The report-only subkey is derived from the application key as the key's other subkeys are,
+so iMicroSeq's study-creation job for SONG holds that subkey and nothing else: it can report and
+clear a report, and can neither exchange a credential, read a notice nor open a token. A report holds
+a code the application chooses and at most 256 code points of detail, never a record's data. The
+resource's owners and the platform administrators see it. Decided by the developer, 2026-12-11.
+
+| Alternative                | Why not                                                             |
+| -------------------------- | ------------------------------------------------------------------- |
+| operator alerts alone      | owners and submitters stay uninformed, and the resource looks ready |
+| the job's own output alone | nobody who can act on it sees it                                    |
+
+### A resource shows its name and description without a grant only once its owners opt in
+
+Without it, a public page about a resource, such as a study's page in a data explorer, could show a
+`grant`-level resource's name only by disclosing it to everyone, with nobody having chosen to.
+
+A `grant`-level resource answers anyone without a live grant as one that does not exist, so its
+existence is not disclosed. Its owners may opt in to its display name and description being readable
+by anyone, signed in or not. It is off by default. Turning it on is a widening, so it takes effect
+only once someone else confirms it, per § A widening takes effect only once someone else confirms it,
+within 14 days; turning it off is a narrowing, done alone. Where a data explorer shows resources'
+display names as labels, a label reaches a viewer only for a resource that has opted in or that the
+viewer holds a grant on. For Indigenous data, whether a study's existence and description are public
+can be the community's decision, which is why it is chosen per resource rather than following the
+access level. Built when a public page needs it. Decided by the developer, 2026-12-11.
+
+| Alternative                                       | Why not                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| make every resource's name and description public | a `grant`-level resource's existence can itself need protecting               |
+| make them public at the `open` access level       | the access level governs records, not whether a resource's existence is known |
+
+### A widening takes effect only once someone else confirms it, within 14 days
+
+Without it, one person could open a resource's records to more people alone: an owner or an
+administrator widening its access level, or letting its curators reach staged records, exposes
+records nobody else agreed to expose. Decided by the developer, 2026-12-04 and 2026-12-08.
+
+**Narrowing is done alone, and a widening is asked.** An owner or a platform administrator narrows a
+resource's access level alone. A widening is recorded as a widening request and changes nothing until
+someone else confirms it:
+
+| Asker                                                             | Who confirms                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| An owner, an administrator who is also an owner included          | a fellow owner, or a platform administrator other than the asker |
+| An administrator who is not an owner, on a resource with an owner | an owner                                                         |
+| An administrator, on a resource with no owner                     | another platform administrator                                   |
+
+Who may confirm is judged at the decision, against the resource as it then stands. Where nobody else
+could confirm, counted when the widening is asked, the asker widens alone, and the record names the
+exception.
+
+**A widening request lapses after 14 days.** It is asked for a present need, and one confirmed weeks
+later would act on reasoning that may no longer hold. Its asker may withdraw it while it waits, and a
+second widening of the same resource is refused while one waits. A later change to the same setting,
+by any path, closes it, and so does its asker losing the standing to ask, since two people agreeing
+must still hold when the change applies. A request mixing a widening with other changes is refused,
+so a confirmer never confirms half of one. A retired resource holds no open widening request: retiring one closes
+any it has, and widening
+one is refused, since a retired resource's access is never widened. Confirming needs a recent step-up, because it is the act
+that exposes records. Confirmers find waiting requests in a list, as with grant requests; notifying
+them belongs to Usher's notification mechanism.
+
+### A pending grant lapses after 14 days unaccepted
+
+Without it, a grant offered and never answered waits indefinitely, so a person can accept access long
+after whoever granted it had a reason to. Decided by the developer, 2026-12-08.
+
+A pending grant confers nothing until its holder accepts it. Fourteen days after it was created it
+lapses: it can no longer be accepted or changed, it no longer shows its holder the resource, and it
+does not stop a new grant to the same holder. An invitation keeps its 7 days. A grant recorded with
+its holder's acceptance, as the EGO import's grants are, is never pending.
+
 ### The two planes are the same four acts on different objects, which is why `curator` came back
 
 This defends nothing; it is vocabulary. Without a name for the data-plane write role, documents
@@ -4012,7 +4293,7 @@ the token is written, so there is nothing to collapse into a single field.
 **Ownership is absent from the token for a second, independent reason.** An owner's powers are
 management operations, granting, revoking and setting visibility, performed against Usher's own API,
 which checks them directly. No adapter enforces them, so the enforcement payload never has to say
-who is an owner.
+who is an owner, and an owner's `unmarked` entry, its reach to staged records, does not say so either.
 
 **The same move retired the detached permission list and the empty list.** With open content a
 category like any other, a resource maps to the categories held on it, every reachable record is

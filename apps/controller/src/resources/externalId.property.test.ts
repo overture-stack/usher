@@ -53,7 +53,7 @@ suite("an externalId's rules, every one listed", () => {
 		fastCheck.assert(
 			fastCheck.property(EXTERNAL_ID, (externalId) => {
 				assert.equal(
-					externalIdRuleBroken(externalId),
+					externalIdRuleBroken(externalId, 128),
 					ruleBrokenBefore(externalId),
 					JSON.stringify(externalId),
 				);
@@ -66,7 +66,7 @@ suite("an externalId's rules, every one listed", () => {
 		fastCheck.assert(
 			fastCheck.property(EXTERNAL_ID, (externalId) => {
 				assert.equal(
-					externalIdRulesBroken(externalId).length === 0,
+					externalIdRulesBroken(externalId, 128).length === 0,
 					ruleBrokenBefore(externalId) === undefined,
 				);
 			}),

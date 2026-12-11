@@ -21,7 +21,7 @@ import { insertResource, registeredApplications, serveResource } from '../resour
 import type { ControllerSettings } from '../settings/index.js';
 import { IMPORT_PROBLEMS } from './importProblems.js';
 import { importLookups } from './importLookups.js';
-import { readImportState, writeFieldValues } from './importStore.js';
+import { readImportState, writeDetailValues } from './importStore.js';
 import { lookUpAll } from './lookUpAll.js';
 import { planImport } from './planImport.js';
 import { type ImportRequest, readImportRequest } from './readImportRequest.js';
@@ -42,8 +42,14 @@ export interface ImportRouteSettings {
 	/** Where a dry run's line is written. */
 	eventLog: Pick<EventLog, 'info'>;
 
-	/** The clock, the schema, the trusted issuer, and the submitter category an imported grant takes. */
-	settings: Pick<ControllerSettings, 'clock' | 'databaseSchema' | 'identityProviderIssuer' | 'submitterCategory'>;
+	/**
+	 * The clock, the schema, the trusted issuer, the instance's maximum externalId length, and the
+	 * submitter category an imported grant takes.
+	 */
+	settings: Pick<
+		ControllerSettings,
+		'clock' | 'databaseSchema' | 'externalIdMaximumLength' | 'identityProviderIssuer' | 'submitterCategory'
+	>;
 
 	/** Where a dry run reads the store, on the control pool. */
 	store: StoreReader;
@@ -99,7 +105,8 @@ const planned = (input: Parameters<typeof planImport>[0]): ImportPlan => {
 
 /**
  * Creates the route of the EGO import, `POST /admin/imports/ego`, for platform administrators, reading
- * a body of up to {@link IMPORT_BODY_LIMIT_BYTES} once the administrator is admitted.
+ * a body of up to {@link IMPORT_BODY_LIMIT_BYTES} once the administrator is admitted. The instance's
+ * `externalIdMaximumLength` is read once per run: a study whose id is longer is reported `tooLong`.
  *
  * A run names its configuration, its audiences and EGO's export in its body, as
  * {@link readImportRequest} reads them. A run naming no audience is refused 422
@@ -109,10 +116,13 @@ const planned = (input: Parameters<typeof planImport>[0]): ImportPlan => {
  *
  * A dry run reads the store, plans the run as {@link planImport} does, writes one
  * `egoImport.dryRun` line naming the administrator and the counts, and answers the report with
- * `dryRun` true. A real run does the same inside one transaction of its own timeout: an audience
+ * `dryRun` true; a plan writing a submitter grant while the instance sets no submitter category is
+ * refused 422 `submitterCategoryUnset` instead, as a real run is. A real run does the same inside one transaction of its own timeout: an audience
  * naming no registered application refuses it 422 `unknownApplication`; it registers each resource
  * the plan registers, served by every audience, and writes each grant the plan writes, a submitter
- * grant on the instance's submitter category with its holder's acceptance recorded on their behalf.
+ * grant on the instance's submitter category with its holder's acceptance recorded on their behalf. A
+ * plan writing a submitter grant while the instance sets no submitter category refuses it 422
+ * `submitterCategoryUnset`, before anything is written.
  * Every registration, grant and acceptance it records carries `origin` `egoImport` and `causedBy`,
  * the id of the `import.run` event recorded last, at `warning` severity, with the run's counts. If
  * another request registers one of the run's resources while it runs, the run is refused 409
@@ -133,6 +143,7 @@ export const createImportRoute = (
 		answers: DirectoryAnswers,
 		principal: Principal,
 		sourceIp: string,
+		externalIdMaximumLength: number,
 	): Promise<OperationOutcome> => {
 		const now = new Date(clock.now());
 		const runId = randomUUID();
@@ -145,6 +156,7 @@ export const createImportRoute = (
 						refuseWithin(IMPORT_PROBLEMS.unknownApplication);
 					}
 					const state = await readImportState(connection, {
+						externalIdMaximumLength,
 						issuer: identityProviderIssuer,
 						now,
 						schema: databaseSchema,
@@ -156,6 +168,12 @@ export const createImportRoute = (
 						export: exported,
 						store: state,
 					});
+					// A run writing submitter grants needs the category they take, so one finding none is
+					// refused before anything is written, and the transaction rolls back whole.
+					const submitterCategory =
+						plan.writes.grants.length === 0
+							? undefined
+							: (settings.submitterCategory ?? refuseWithin(IMPORT_PROBLEMS.submitterCategoryUnset));
 					const grants = sqlGrantStore(connection, {
 						issuer: identityProviderIssuer,
 						schema: databaseSchema,
@@ -181,7 +199,7 @@ export const createImportRoute = (
 									registeredBy: administrator,
 								})) ?? refuseWithin(IMPORT_PROBLEMS.alreadyExists);
 							await serveResource(connection, databaseSchema, { applicationIds, resourceId: id });
-							await writeFieldValues(connection, databaseSchema, id, resource.fieldValues);
+							await writeDetailValues(connection, databaseSchema, id, resource.detailValues);
 							await record({
 								data: {
 									...imported,
@@ -222,9 +240,9 @@ export const createImportRoute = (
 						})();
 					const role = plan.writes.grants.length === 0 ? undefined : await grants.findRole('submitter');
 					const category =
-						plan.writes.grants.length === 0
+						submitterCategory === undefined
 							? undefined
-							: ((await grants.findOfferedCategory(settings.submitterCategory, '')) ??
+							: ((await grants.findOfferedCategory(submitterCategory, '')) ??
 								refuseWithin(IMPORT_PROBLEMS.submitterCategoryMissing));
 					await plan.writes.grants.reduce<Promise<unknown>>(
 						(earlier, { externalId, subject }) =>
@@ -290,8 +308,10 @@ export const createImportRoute = (
 		{ configuration, export: exported }: ImportRequest,
 		answers: DirectoryAnswers,
 		principal: Principal,
+		externalIdMaximumLength: number,
 	): Promise<OperationOutcome> => {
 		const state = await readImportState(store, {
+			externalIdMaximumLength,
 			issuer: identityProviderIssuer,
 			now: new Date(clock.now()),
 			schema: databaseSchema,
@@ -303,6 +323,9 @@ export const createImportRoute = (
 			export: exported,
 			store: state,
 		});
+		if (plan.writes.grants.length > 0 && settings.submitterCategory === null) {
+			return { kind: 'refused', problem: IMPORT_PROBLEMS.submitterCategoryUnset };
+		}
 		eventLog.info('egoImport.dryRun', { actorId: principal.subject, ...countsOf(plan.report) });
 		return answered(plan.report, true);
 	};
@@ -319,7 +342,11 @@ export const createImportRoute = (
 			if (input.audiences.length === 0) {
 				return { kind: 'refused', problem: IMPORT_PROBLEMS.importNeedsAnAudience };
 			}
-			const lookedUp = await lookUpAll(directory, importLookups(input.export, input.configuration));
+			const externalIdMaximumLength = settings.externalIdMaximumLength;
+			const lookedUp = await lookUpAll(
+				directory,
+				importLookups(input.export, input.configuration, externalIdMaximumLength),
+			);
 			if (lookedUp.kind === 'unconfigured') {
 				return { kind: 'unavailable', problem: IMPORT_PROBLEMS.directoryNotConfigured, severity: 'warning' };
 			}
@@ -327,8 +354,8 @@ export const createImportRoute = (
 				return { kind: 'unavailable', problem: IMPORT_PROBLEMS.directoryUnavailable };
 			}
 			return input.apply
-				? realRun(input, lookedUp.answers, principal, sourceIp)
-				: dryRun(input, lookedUp.answers, principal);
+				? realRun(input, lookedUp.answers, principal, sourceIp, externalIdMaximumLength)
+				: dryRun(input, lookedUp.answers, principal, externalIdMaximumLength);
 		},
 	};
 	return managementRoute(operation, dependencies);

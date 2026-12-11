@@ -17,7 +17,7 @@ const EXPORT = {
 		},
 	],
 	studiesHoldingData: ['A1'],
-	studyDetails: [{ displayName: 'Cardiac', fields: { site: 'Toronto' }, studyId: 'A1' }],
+	studyDetails: [{ details: { site: 'Toronto' }, displayName: 'Cardiac', studyId: 'A1' }],
 	users: [
 		{
 			email: 'ana@example.org',
@@ -116,7 +116,7 @@ suite("reading an EGO import's request", () => {
 			/export.groups, which holds a group that is not an object/u,
 		);
 		assert.match(
-			detailOf(withExport({ studyDetails: [{ fields: { site: 3 }, studyId: 'A1' }] })),
+			detailOf(withExport({ studyDetails: [{ details: { site: 3 }, studyId: 'A1' }] })),
 			/export.studyDetails, which holds details/u,
 		);
 	});

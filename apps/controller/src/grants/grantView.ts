@@ -1,10 +1,10 @@
 import { eventInstant, type JsonValue } from '../eventLog/index.js';
-import { isLive } from '../resourceStanding/index.js';
+import { isLive, PENDING_GRANT_LAPSE_DAYS, pendingGrantLapsed } from '../resourceStanding/index.js';
 import type { PeopleNaming } from './listedPeople.js';
 import type { ListedCapability, ViewedGrant } from './types.js';
 
 /** A grant's state, as an answer names it. */
-export type GrantState = 'accepted' | 'declined' | 'expired' | 'pending' | 'revoked';
+export type GrantState = 'accepted' | 'declined' | 'expired' | 'lapsed' | 'pending' | 'revoked';
 
 const instantOrNull = (instant: Date | null): string | null =>
 	instant === null ? null : eventInstant(instant.getTime());
@@ -12,13 +12,20 @@ const instantOrNull = (instant: Date | null): string | null =>
 /**
  * A grant's state on the configured clock: `revoked` once revoked; `expired` once its expiry has
  * passed or a grant on its terms has replaced it; otherwise its holder's latest decision,
- * `accepted` or `declined`, and `pending` while there is none.
+ * `accepted` or `declined`, which no age lapses; and, while there is none, `lapsed` from
+ * {@link PENDING_GRANT_LAPSE_DAYS} days after it was given, exactly, and `pending` before.
  *
- * @param grant the grant's ends and its latest decision.
+ * @param grant the grant's ends, when it was given, and its latest decision.
  * @param now the configured clock's instant, in milliseconds since the Unix epoch.
  */
 export const grantStateOf = (
-	{ decision, endedAt, expiresAt, revokedAt }: Pick<ViewedGrant, 'decision' | 'endedAt' | 'expiresAt' | 'revokedAt'>,
+	{
+		decision,
+		endedAt,
+		expiresAt,
+		grantedAt,
+		revokedAt,
+	}: Pick<ViewedGrant, 'decision' | 'endedAt' | 'expiresAt' | 'grantedAt' | 'revokedAt'>,
 	now: number,
 ): GrantState => {
 	if (revokedAt !== null) {
@@ -27,7 +34,10 @@ export const grantStateOf = (
 	if (!isLive({ endedAt, expiresAt, revokedAt }, now)) {
 		return 'expired';
 	}
-	return decision?.decision ?? 'pending';
+	if (decision !== null) {
+		return decision.decision;
+	}
+	return pendingGrantLapsed(grantedAt, new Date(now), PENDING_GRANT_LAPSE_DAYS) ? 'lapsed' : 'pending';
 };
 
 // People as the answer to a principal's own act shows them: by subject, the holder as one with an

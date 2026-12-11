@@ -209,7 +209,7 @@ export const combinedPolicy = (...policies: readonly PolicyFixture[]): PolicyFix
 			applications: { ...combined.applications, ...policy.applications },
 			categories: { ...combined.categories, ...policy.categories },
 			decisions: [...(combined.decisions ?? []), ...(policy.decisions ?? [])],
-			fields: { ...combined.fields, ...policy.fields },
+			details: { ...combined.details, ...policy.details },
 			grants: { ...combined.grants, ...policy.grants },
 			groups: { ...combined.groups, ...policy.groups },
 			invitations: [...(combined.invitations ?? []), ...(policy.invitations ?? [])],

@@ -97,8 +97,9 @@ const payloadWith = (
 	return assert.fail(`the test's payload is refused: ${JSON.stringify(result.problems)}`);
 };
 
-/** The catalogue rendered by the tampering rows. */
+/** The catalogue rendered by the tampering rows, declaring absent the level categories every corpus payload lists. */
 const registration: RecordKeyRegistration = {
+	absentCategories: ['global.anyone', 'global.signed_in'],
 	categories: {
 		global: {
 			'global.community-governed': COMMUNITY_GOVERNED,

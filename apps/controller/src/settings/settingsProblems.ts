@@ -20,4 +20,30 @@ export const SETTINGS_PROBLEMS = Object.freeze({
 		'Stored settings invalid',
 		'A stored setting breaks its rule, so the settings cannot be answered. Correct its row in the store, then try again.',
 	),
+	unregisteredRuleCategory: problem(
+		'unregisteredRuleCategory',
+		422,
+		'Unregistered rule category',
+		'Each category a grant rule names is a global category the instance has registered.',
+	),
+	unregisteredSubmitterCategory: problem(
+		'unregisteredSubmitterCategory',
+		422,
+		'Unregistered submitter category',
+		'The submitter category is a global category the instance has registered.',
+	),
 }) satisfies Readonly<Record<string, Problem>>;
+
+/**
+ * The refusal of a lowering of `externalIdMaximumLength` below the longest externalId a resource holds, a retired
+ * one included. It names that length and never the externalId.
+ *
+ * @param longest the length, in characters, of the longest externalId held.
+ */
+export const longerExternalIdHeld = (longest: number): Problem =>
+	problem(
+		'longerExternalIdHeld',
+		409,
+		'Longer externalId held',
+		`A resource holds an externalId of ${longest} characters, a retired one included, so externalIdMaximumLength cannot be set below ${longest}.`,
+	);

@@ -78,9 +78,10 @@ export type EventLogSettings = Pick<ControllerSettings, 'clock' | 'logStream'>;
 
 /**
  * Who acts, by the kinds `audit-events.md` names: a person or a service account by the identity
- * provider's subject, which is never empty; a system or anonymous actor names nobody.
+ * provider's subject, an application by its id, each never empty; a system or anonymous actor names
+ * nobody.
  */
-export type Actor = { id: string; type: 'human' | 'serviceAccount' } | { type: 'anonymous' | 'system' };
+export type Actor = { id: string; type: 'application' | 'human' | 'serviceAccount' } | { type: 'anonymous' | 'system' };
 
 /**
  * Every event the Controller records: the Controller's rows of the Events table in
@@ -123,6 +124,7 @@ export type AuditEventType =
 	| 'invitation.claim'
 	| 'invitation.creation'
 	| 'invitation.lapse'
+	| 'invitation.withdrawal'
 	| 'logoutToken.refusal'
 	| 'logoutToken.refusalTally'
 	| 'managementToken.refusal'
@@ -136,7 +138,12 @@ export type AuditEventType =
 	| 'resource.restoration'
 	| 'resource.retirement'
 	| 'resource.revocation'
+	| 'resource.servingReport'
 	| 'resource.suppression'
+	| 'resource.wideningDecision'
+	| 'resource.wideningRequest'
+	| 'resource.wideningWithdrawal'
+	| 'resourceDetail.definition'
 	| 'settings.change'
 	| 'settings.seeding'
 	| 'token.exchange'

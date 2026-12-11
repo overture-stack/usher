@@ -147,7 +147,9 @@ suite('the settings table', () => {
 
 		await as(runtime, ANA_ACTING, [`UPDATE ${SETTINGS} SET value = '${rules}'::jsonb WHERE name = 'grantRules'`]);
 		const unchanged = await baselineNoticesOf(owner);
-		await as(runtime, ANA_ACTING, [`UPDATE ${SETTINGS} SET value = '[]'::jsonb WHERE name = 'grantRules'`]);
+		await as(runtime, ANA_ACTING, [
+			`UPDATE ${SETTINGS} SET value = '[{"resources": [], "to": "everyone"}]'::jsonb WHERE name = 'grantRules'`,
+		]);
 		const changed = await baselineNoticesOf(owner);
 
 		assert.deepEqual([seeded, unchanged, changed], [0, 0, 1]);

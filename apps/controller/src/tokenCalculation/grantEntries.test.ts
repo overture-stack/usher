@@ -8,10 +8,12 @@ const GRANT: ReachingGrant = {
 	expiresAt: null,
 	externalId: 'HEART_STUDY',
 	fieldCategory: null,
+	heldDirectly: true,
 	latestDecision: { capabilities: ['record.view'], decision: 'accepted' },
 	plane: 'data',
 	recordCategory: { name: 'controlled', scope: 'global' },
 	roleCapabilities: ['record.view'],
+	roleName: 'viewer',
 };
 
 suite('the grants reaching a signed-in principal', () => {

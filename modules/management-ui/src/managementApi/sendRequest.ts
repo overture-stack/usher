@@ -1,6 +1,7 @@
 import { LABELLED_PROBLEM_CODES } from '../labels/problemCodes.js';
 import type { DraftFields, DraftStore } from './draftStore.js';
 import type { ManagementHost, ManagementRequest, ManagementResponse, StepUpChallenge } from './hostInterface.js';
+import type { OperationKey } from './operations.js';
 import { outcomeOf } from './outcomeOf.js';
 
 /** What a screen does with a request it sent, once any step-up is over. */
@@ -21,8 +22,8 @@ export type RequestResult =
 export interface RequestDraft {
 	fields: DraftFields;
 
-	/** The operation being sent, such as `revokeGrant`. */
-	operation: string;
+	/** The operation being sent, by the contract's operationId, such as `revokeGrant`. */
+	operation: OperationKey;
 
 	/** The screen and what it shows, such as `grants:STUDY-A1`. */
 	screen: string;

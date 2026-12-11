@@ -49,8 +49,9 @@ power in Usher once an admin accepts. Its identity provider marks it with a role
 by default. See [admin-model.md](admin-model.md) § Bootstrap.
 
 **Base user**
-A user holding no grant, who reaches only what resources' base tiers allow. Anonymous visitors reach
-a base tier too, but hold no account, so they are not users.
+A user holding no grant, who reaches only the records placed at the anyone or signed-in level, as far
+as each resource's base tier allows. Anonymous visitors reach the anyone level too, but hold no
+account, so they are not users.
 
 **Identity**
 What the identity provider validates and asserts _about_ a principal: the answer to who someone is,
@@ -244,9 +245,8 @@ for compliance, which is why both are written out here.
 Usher's half of the access control plane: making each grant hold in every ushered application, on
 every request, until it expires or is revoked. Usher enforces as a system. The Controller keeps the
 grants and computes each person's permissions, the Bridge turns them into each request's
-**enforcement result**, and the adapter applies that result at its application's own hook. Every
-application's switch for it is named for this half, `ENABLE_ACCESS_ENFORCEMENT`, since approval
-happens elsewhere.
+**enforcement result**, and the adapter applies that result at its application's own hook. Approval
+happens elsewhere, so the term names this half and not access control as a whole.
 
 **Approval**
 A decision reached before a grant and outside Usher: an ethics approval, a data access committee's
@@ -281,13 +281,13 @@ recipient. Enable for instances where explicit acceptance is not operationally a
 (machine-to-machine sharing, internal pipelines). See [permissions-model.md](permissions-model.md).
 
 **Base tier**
-A resource's property naming who reaches its unmarked records: everyone (open), anyone signed in
+A resource's property capping who its records' levels reach: everyone (open), anyone signed in
 (registered), or only the holders of a grant on it (by grant).
 
 Every resource has one, named when it is registered. The instance holds no default to fall back on.
 
-What the open and registered tiers grant is set by the instance's grant rules. A resource's
-categories add restrictions on top of its base tier.
+The instance's grant rules, written per tier, carry the cap out. A resource's categories add
+restrictions on top of its base tier. A staged record is reached by no tier.
 
 The same thing is spelled differently in each layer. These spellings all mean the base tier:
 
@@ -498,8 +498,13 @@ period it sits, and, on its governance side, who granted it and when. As a verb,
 act: X grants permissions to Y in Z, and the record of that act is the grant.
 
 **Grant rules** _(the baseline and the signed-in rule)_
-An instance's settings granting record actions to every principal, or to every signed-in principal,
-on the unmarked records of resources at a given base tier.
+An instance's settings granting record actions to every principal (the baseline), or to every
+signed-in principal (the signed-in rule), in the instance's level categories, written per base tier.
+
+The baseline grants the anyone category, and the signed-in rule grants both. By default they grant
+nothing, and no rule may name `global.unmarked`. A rule naming a category the instance has not
+registered is refused, so a seed file's rules name no category: an instance writes its rules through
+`PUT /admin/settings/grant-rules` after registering its categories.
 
 They grant as a grant does, and the token carries what they grant as ordinary entries, but nothing
 is recorded against a holder: everyone has no subject to record it against. So they are changed as
@@ -547,6 +552,16 @@ grants are created, or the invitation lapses unused. Where the person already ha
 invitation is needed and the grant is created directly, with a start date if it is not to begin
 immediately.
 
+**Level** _(of a record)_
+Who may reach a record, as a data manager sets it: anyone, anyone signed in, or only those whose
+access was reviewed.
+
+Usher holds each level as a category. The instance registers the anyone and signed-in categories as
+ordinary global categories under names of its own choosing, and the reviewed level is a concrete
+category such as `global.controlled`, reached by grant. A record placed at two levels is held to the
+stricter. A record placed at none is staged. See
+[decisions.md](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged).
+
 **Name, display name, description** _(three fields, three jobs)_
 A **name** is an identifier people write and the system matches exactly, such as the resource name
 a record carries. A **display name** is the label people read in place of an identifier not meant to
@@ -592,6 +607,15 @@ the grants on one resource, as [Terms borrowed from other systems](#terms-borrow
 maps it. An organization's policy in the everyday sense, such as iMS's rule for who stewards a new
 submission, is a decision that organization makes. It reaches Usher as the grants that carry it out.
 
+**Provenance** _(of an artifact)_
+The resources an artifact drew on when it was made, recorded with it and used on the server alone: a
+saved set's are the resources its records held when it was saved. A saved set's also names each
+category of each resource its records fell in, paired with that resource.
+
+**Disambiguation note:** Usher's documents also use the word for the immutable record of who
+uploaded each piece of data, under **Role**. Bare, "provenance" means an artifact's; the other is
+written as who uploaded the data.
+
 **Record**
 One row of data in a catalogue, which is what access is ultimately about. Records live in the
 applications served by Usher; Usher's own store holds grants.
@@ -612,6 +636,15 @@ A list of the grants held by a principal on that resource, each naming one categ
 permissions it carries, such as `{ "global.controlled": { "record": ["view"] } }`. Only grants held by the principal appear, so a category they lack is absent rather than named, revealing nothing about what exists.
 The list never appears empty: holding no grant on a resource means what the resource being absent
 already means, which is no access.
+
+**Resource details**
+What describes a resource: its display name and description, which every instance has, and the
+details an instance defines for its resources, such as an organization.
+
+An administrator defines the instance's details at `/admin/resource-details`, and a resource holds
+their values in its `details` member; the display name and description sit beside that member, not
+in it. No access rule reads a detail. Not a **resource field**, which names a record's resource inside
+a catalogue.
 
 **Resource-wide default**
 The resource-wide permission set the superseded subtractive model subtracted from.
@@ -688,6 +721,17 @@ Settings are distinct from the Controller's environment, which holds what comes 
 its secrets, how it reaches its store, and the identity provider's identifiers. Those are never
 called settings.
 
+**Staged records**
+Records placed at no level, held in the category `global.unmarked`.
+
+A blank value, a value outside the dictionary's list, and every record of an enforced catalogue whose
+mapping defines no level are all staged. No grant rule reaches them. A resource's owners reach them
+with count, view and export, through their accepted owner grant. Its curators reach them through a
+grant naming `global.unmarked` with the curator role, on a resource whose setting
+`curatorsReachStagedRecords` is on. The setting is off by default and set at registration. Turning
+it on through the update operation is a widening, which needs a second person to confirm it. Turning
+it off is a narrowing, recorded at `critical` with the values before and after.
+
 **Submitter** _(a role, and separately a record of who uploaded)_
 Someone who may write to a resource.
 
@@ -700,6 +744,14 @@ having uploaded nothing. The tell is the article: **the** submitter is one fixed
 submitter is whoever currently holds the role.
 
 ---
+
+**Widening**
+A change letting more principals reach a resource's records: a wider access level, or its curators
+reaching staged records.
+
+It takes effect only once someone else confirms it, within 14 days, except where nobody else could.
+Narrowing, the opposite, is done alone. See
+[decisions.md](decisions.md#a-widening-takes-effect-only-once-someone-else-confirms-it-within-14-days).
 
 ## Who governs access
 
@@ -735,8 +787,9 @@ See [permissions-model.md](permissions-model.md).
 **Owner**
 A user designated with management rights over a specific resource: granting and revoking access,
 setting its base tier, suppressing and restoring it, and transferring ownership. Owner is the
-control-plane role and carries no data access at all; reading the resource's records takes a grant
-naming a data-plane role, and the same person may hold one separately. Distinct from the submitter
+control-plane role. It carries data access only to the resource's staged records, with count, view
+and export, through the owner's accepted owner grant. Reading any other record takes a grant naming
+a data-plane role, and the same person may hold one separately. Distinct from the submitter
 role, though a single person can hold both.
 
 **Viewer**
@@ -874,7 +927,8 @@ categories, held or not. See [decisions.md](decisions.md), "A catalogue's catego
 the Bridge".
 
 **Open access**
-A data tier in which records require no authentication. The Controller issues an anonymous grants
+The reach of records at the anyone level on a resource of the open tier: they require no
+authentication. The Controller issues an anonymous grants
 token (no IdP bearer required); Bridge and adapter handle it identically to an authenticated token.
 See [security-workflow.md § Permission computation pipeline](security-workflow.md#permission-computation-pipeline).
 
@@ -889,6 +943,7 @@ carried in each framework's own per-request store under the key `usher`. See
 
 **Resource field**
 The field naming a record's resource, tested by every enforcement clause.
+Not one of a resource's **resource details**, which describe it.
 Its field name is per-catalogue adapter configuration, which Usher never holds; its value is the
 resource's identifier. See [adapter-integration.md](adapter-integration.md) § Writing an adapter
 design document.
@@ -982,6 +1037,16 @@ A PEP adapter's call to Usher, presenting an IdP bearer token and receiving a sc
 return. The `audience` parameter identifies the calling service; Usher returns a token containing
 only the resources managed by that service. Modelled on OAuth 2.0 Token
 Exchange (RFC 8693). See [adapter-integration.md](adapter-integration.md).
+
+**`usher` value** _(a data store's declaration of its content's protection)_
+What the data store itself says about whether its content needs Usher's enforcement: `protected`,
+`unprotected`, or unset. It lives with the data, so every application reading the data or writing it
+sees the same declaration, and it changes without moving the data. It is named `usher`, not
+`controlled` or `open`, so the declaration says it relies on Usher's design and means nothing outside
+it, rather than naming a sensitivity class another system might read differently. An application's own
+configuration says the same thing from the application's side; where the two disagree, the
+catalogue fails rather than either side winning. See "Content declaring protection is withheld
+whenever access cannot be established" in [adapter-integration.md](adapter-integration.md).
 
 ---
 

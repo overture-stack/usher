@@ -10,7 +10,7 @@ export type ExternalId = string;
 export type CapabilityName = string;
 
 /** The states a grant may be in (the contract's `GrantState`). */
-export const GRANT_STATES = ['accepted', 'declined', 'expired', 'pending', 'revoked'] as const;
+export const GRANT_STATES = ['accepted', 'declined', 'expired', 'lapsed', 'pending', 'revoked'] as const;
 
 /** A grant's state. */
 export type GrantState = (typeof GRANT_STATES)[number];
@@ -231,7 +231,7 @@ export interface GrantRevocation {
  * marks neither field required.
  */
 export interface Holder {
-	/** An address resolved through the directory and never stored. */
+	/** An address resolved through the directory, stored only on a pending invitation and erased once it has lapsed or been withdrawn. */
 	email?: string;
 	subject?: string;
 }
@@ -245,10 +245,29 @@ export interface ProblemDetails {
 	code: string;
 
 	detail?: string;
+
+	/** On a refusal of a registration whose externalId a resource holds already, that resource's externalId as stored. */
+	existingExternalId?: string;
+
 	instance?: string;
 	status?: number;
 	title?: string;
 	type?: string;
+}
+
+/** An application's report that it cannot serve a resource (the contract's `ServingReport`). */
+export interface ServingReport {
+	/** The application that reported. */
+	applicationId: ApplicationId;
+
+	/** The code the application chose: a camelCase identifier, such as `resourceRefused` or `submissionsClosed`. */
+	code: string;
+
+	/** Plain text, `null` when none was sent. */
+	detail: string | null;
+
+	/** When the report was set, or last replaced. */
+	reportedAt: Instant;
 }
 
 /** A resource as a listing shows it (the contract's `Resource`). */
@@ -259,14 +278,17 @@ export interface Resource {
 	/** The resource's own categories, scoped. */
 	categories: readonly string[];
 
+	/** Whether its curators reach its staged records, `global.unmarked`, through a grant naming that category. */
+	curatorsReachStagedRecords: boolean;
+
 	/** `null` for a resource with no description. */
 	description: string | null;
 
+	/** Values by resource detail name; a cleared value is left out. */
+	details: Readonly<Record<string, string>>;
+
 	displayName: string;
 	externalId: ExternalId;
-
-	/** Values by resource field name; a cleared value is left out. */
-	fields: Readonly<Record<string, string>>;
 
 	/** Its grants, revoked ones left out, each with its holder; given in a platform administrator's listing. */
 	grants?: readonly Grant[];
@@ -280,6 +302,10 @@ export interface Resource {
 	registeredBy?: PrincipalBySubject | null;
 
 	retired: boolean;
+
+	/** The reports of the applications that cannot serve it, sorted by application id; given to platform administrators and the resource's owners. */
+	servingReports?: readonly ServingReport[];
+
 	suppressed: boolean;
 	updatedAt: Instant;
 }
@@ -411,26 +437,33 @@ export const PRINCIPAL_BY_SUBJECT_FIELDS: FieldManifest<PrincipalBySubject> = fi
 
 /** {@link ProblemDetails}'s fields, for the contract test. */
 export const PROBLEM_DETAILS_FIELDS: FieldManifest<ProblemDetails> = fieldsOf<ProblemDetails>()({
-	optional: ['categoryIndex', 'detail', 'instance', 'status', 'title', 'type'],
+	optional: ['categoryIndex', 'detail', 'existingExternalId', 'instance', 'status', 'title', 'type'],
 	required: ['code'],
 });
 
 /** {@link Resource}'s fields, for the contract test. */
 export const RESOURCE_FIELDS: FieldManifest<Resource> = fieldsOf<Resource>()({
-	optional: ['grants', 'grantSummary', 'registeredBy'],
+	optional: ['grants', 'grantSummary', 'registeredBy', 'servingReports'],
 	required: [
 		'accessLevel',
 		'applications',
 		'categories',
+		'curatorsReachStagedRecords',
 		'description',
+		'details',
 		'displayName',
 		'externalId',
-		'fields',
 		'registeredAt',
 		'retired',
 		'suppressed',
 		'updatedAt',
 	],
+});
+
+/** {@link ServingReport}'s fields, for the contract test. */
+export const SERVING_REPORT_FIELDS: FieldManifest<ServingReport> = fieldsOf<ServingReport>()({
+	optional: [],
+	required: ['applicationId', 'code', 'detail', 'reportedAt'],
 });
 
 /** {@link ResourcePage}'s fields, for the contract test. */
