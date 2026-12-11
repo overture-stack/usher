@@ -255,6 +255,21 @@ export interface ProblemDetails {
 	type?: string;
 }
 
+/** An application's report that it cannot serve a resource (the contract's `ServingReport`). */
+export interface ServingReport {
+	/** The application that reported. */
+	applicationId: ApplicationId;
+
+	/** The code the application chose: a camelCase identifier, such as `resourceRefused` or `submissionsClosed`. */
+	code: string;
+
+	/** Plain text, `null` when none was sent. */
+	detail: string | null;
+
+	/** When the report was set, or last replaced. */
+	reportedAt: Instant;
+}
+
 /** A resource as a listing shows it (the contract's `Resource`). */
 export interface Resource {
 	accessLevel: AccessLevel;
@@ -287,6 +302,10 @@ export interface Resource {
 	registeredBy?: PrincipalBySubject | null;
 
 	retired: boolean;
+
+	/** The reports of the applications that cannot serve it, sorted by application id; given to platform administrators and the resource's owners. */
+	servingReports?: readonly ServingReport[];
+
 	suppressed: boolean;
 	updatedAt: Instant;
 }
@@ -424,7 +443,7 @@ export const PROBLEM_DETAILS_FIELDS: FieldManifest<ProblemDetails> = fieldsOf<Pr
 
 /** {@link Resource}'s fields, for the contract test. */
 export const RESOURCE_FIELDS: FieldManifest<Resource> = fieldsOf<Resource>()({
-	optional: ['grants', 'grantSummary', 'registeredBy'],
+	optional: ['grants', 'grantSummary', 'registeredBy', 'servingReports'],
 	required: [
 		'accessLevel',
 		'applications',
@@ -439,6 +458,12 @@ export const RESOURCE_FIELDS: FieldManifest<Resource> = fieldsOf<Resource>()({
 		'suppressed',
 		'updatedAt',
 	],
+});
+
+/** {@link ServingReport}'s fields, for the contract test. */
+export const SERVING_REPORT_FIELDS: FieldManifest<ServingReport> = fieldsOf<ServingReport>()({
+	optional: [],
+	required: ['applicationId', 'code', 'detail', 'reportedAt'],
 });
 
 /** {@link ResourcePage}'s fields, for the contract test. */

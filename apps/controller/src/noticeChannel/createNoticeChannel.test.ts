@@ -300,6 +300,7 @@ suite('the poll', () => {
 					actor: { type: 'system' },
 					data: {
 						applicationId: KEY.applicationId,
+						assertion: 'channel',
 						reason: 'expiredAssertion',
 						result: 'denied',
 						sourceIp: '127.0.0.1',
@@ -310,6 +311,7 @@ suite('the poll', () => {
 					actor: { type: 'system' },
 					data: {
 						applicationId: KEY.applicationId,
+						assertion: 'channel',
 						reason: 'notYetValid',
 						result: 'denied',
 						sourceIp: '127.0.0.1',
@@ -686,6 +688,7 @@ suite('the push', () => {
 					actor: { type: 'system' },
 					data: {
 						applicationId: KEY.applicationId,
+						assertion: 'channel',
 						reason: 'reusedAssertion',
 						result: 'denied',
 						sourceIp: '127.0.0.1',

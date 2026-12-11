@@ -8,7 +8,7 @@
 				}
 			},
 			"RetryAfter": {
-				"description": "The whole seconds to wait before trying again, at least 1. Sent with `signingKeyUnconfirmed`, and at the exchange with `admissionShareExceeded`.",
+				"description": "The whole seconds to wait before trying again, at least 1. Sent with `signingKeyUnconfirmed`, and with `admissionShareExceeded` at the exchange and at the serving report routes.",
 				"schema": {
 					"minimum": 1,
 					"type": "integer"
@@ -479,6 +479,33 @@
 				"headers": {
 					"Retry-After": {
 						"$ref": "#/components/headers/RetryAfter"
+					}
+				}
+			},
+			"ServingReportAssertionRefused": {
+				"content": {
+					"application/problem+json": {
+						"schema": {
+							"allOf": [
+								{
+									"$ref": "#/components/schemas/ProblemDetails"
+								},
+								{
+									"properties": {
+										"code": {
+											"enum": ["servingReportAssertionRefused"]
+										}
+									},
+									"type": "object"
+								}
+							]
+						}
+					}
+				},
+				"description": "The serving report assertion is missing or refused: no Bearer credential, one that is no `usher-report+jwt` naming an application in `iss`, one signed under another key or subkey, a channel assertion, one expired or not yet valid, with an `aud` other than `usher:controller`, living more than 60 seconds, or already presented. An unknown application, an application holding no live key, and an assertion verified by no live key receive this one answer; `servingReportAssertionRefused`.",
+				"headers": {
+					"WWW-Authenticate": {
+						"$ref": "#/components/headers/WwwAuthenticateBearer"
 					}
 				}
 			},
@@ -2081,6 +2108,13 @@
 					"retired": {
 						"type": "boolean"
 					},
+					"servingReports": {
+						"description": "The reports of the applications serving the resource that they cannot serve it, sorted by `applicationId`, empty when there are none. Given to platform administrators and the resource's owners, and left out of anyone else's read. A retired resource keeps the reports it held when it was retired.",
+						"items": {
+							"$ref": "#/components/schemas/ServingReport"
+						},
+						"type": "array"
+					},
 					"suppressed": {
 						"type": "boolean"
 					},
@@ -3099,6 +3133,53 @@
 				},
 				"required": ["requests"],
 				"type": "object"
+			},
+			"ServingReport": {
+				"additionalProperties": false,
+				"description": "A report by an application serving a resource that it cannot serve it, as a platform administrator or a counted owner of the resource reads it.",
+				"properties": {
+					"applicationId": {
+						"$ref": "#/components/schemas/ApplicationId",
+						"description": "The application that reported."
+					},
+					"code": {
+						"description": "The code the application chose: a camelCase identifier of 1 to 64 characters. `resourceRefused` and `submissionsClosed` are recommended, and no code is required; see `reportServing`.",
+						"maxLength": 64,
+						"minLength": 1,
+						"pattern": "^[a-z][A-Za-z0-9]*$",
+						"type": "string"
+					},
+					"detail": {
+						"description": "Plain text of at most 256 code points, `null` when none was sent. Never a record's data.",
+						"maxLength": 256,
+						"type": ["string", "null"]
+					},
+					"reportedAt": {
+						"$ref": "#/components/schemas/Instant",
+						"description": "When the report was set, or last replaced."
+					}
+				},
+				"required": ["applicationId", "code", "detail", "reportedAt"],
+				"type": "object"
+			},
+			"ServingReportRequest": {
+				"additionalProperties": false,
+				"description": "A report that the application cannot serve a resource. A member other than `code` and `detail` is refused with `400`, as is `code` left out and either given as other than a string.",
+				"properties": {
+					"code": {
+						"description": "A camelCase identifier the application chooses, 1 to 64 characters, a lowercase letter first and letters and digits after it. A code breaking that is refused with `422` `servingReportCode`. The recommended codes are `resourceRefused`, the data service refused to create the resource, such as SONG refusing a study, and `submissionsClosed`, the service accepts no submissions for it now; any other code is accepted.",
+						"maxLength": 64,
+						"minLength": 1,
+						"pattern": "^[a-z][A-Za-z0-9]*$",
+						"type": "string"
+					},
+					"detail": {
+						"description": "Optional plain text of at most 256 code points, an astral character counting once, in Unicode normalization form C, holding no control character (Unicode category Cc). It is never normalized for the sender: one breaking a rule is refused with `422` `servingReportDetail`. It carries no record's data.",
+						"type": "string"
+					}
+				},
+				"required": ["code"],
+				"type": "object"
 			}
 		},
 		"securitySchemes": {
@@ -3113,11 +3194,17 @@
 				"description": "An access token from the identity provider, naming the management API's configured audience in `aud` and a configured management client in `azp`. A platform administrator is one Usher's own list of administrators holds, read from the store by the token's subject on every request, never from the token. A principal holding the configured first-user realm role, read from each request's token, is the first user, who nominates Usher's first administrator while none has accepted; the role confers nothing once one has. A service account's token is refused on every operation with `serviceAccountNotPermitted`, whether or not it also holds the first-user role: a token carrying a `client_id` claim that is text, a `preferred_username` starting `service-account-`, or the configured service-account realm role is a service account's.",
 				"scheme": "bearer",
 				"type": "http"
+			},
+			"servingReportAssertion": {
+				"bearerFormat": "JWT",
+				"description": "A serving report assertion: a JWT signed by the application serving a resource with HS256 under the serving-report subkey of its application key, HKDF-SHA256 over the key with an empty salt and the label `usher/v1/serving-report`, typed `usher-report+jwt`, naming its application's id in `iss` and `usher:controller` in `aud`, living at most 60 seconds, with a `jti`. The Controller's clock tolerance is 30 seconds: an assertion whose `exp` passed 30 seconds ago or more, or whose `iat` is 30 seconds or more ahead, is refused. Each assertion is accepted once: a second presentation is refused `401`, whatever else the request carries. When an application holds two live keys, the Controller checks the assertion against each. The subkey signs serving reports and nothing else, so a process holding it alone can report and clear a report and can neither exchange a credential nor read a notice: the Controller refuses a channel assertion on these routes, and a serving report assertion on the token exchange and the revocation channel. Revoking the application key ends what the subkey may do.",
+				"scheme": "bearer",
+				"type": "http"
 			}
 		}
 	},
 	"info": {
-		"description": "The Usher Controller's HTTP API.\n\nA Bridge calls the token exchange and the revocation channel under a channel assertion. A principal calls the management API, under `/admin`, with an access token from the identity provider. The identity provider's sign-out relay and the health checks carry no credential of their own.\n\nEvery refusal from the management API is RFC 9457 problem details, `application/problem+json`, carrying a `code` and repeating no value the request carried. A `2XX` answer is a success of any status from 200 to 299. At the token exchange and the revocation channel, every refusal of one status is identical to every other refusal of that status.\n\nA request schema states only what is refused with `400`: each member's type and the required members. Each operation's `422` names the rules it applies beyond them, and which members it refuses with `422` rather than `400`.\n\nWhere an operation says that a principal may see a resource, or may not, it means who may see a resource as `createGrant` defines it.",
+		"description": "The Usher Controller's HTTP API.\n\nA Bridge calls the token exchange and the revocation channel under a channel assertion. An application serving a resource reports that it cannot serve it, and clears the report, under a serving report assertion. A principal calls the management API, under `/admin`, with an access token from the identity provider. The identity provider's sign-out relay and the health checks carry no credential of their own.\n\nEvery refusal from the management API is RFC 9457 problem details, `application/problem+json`, carrying a `code` and repeating no value the request carried. A `2XX` answer is a success of any status from 200 to 299. At the token exchange and the revocation channel, every refusal of one status is identical to every other refusal of that status.\n\nA request schema states only what is refused with `400`: each member's type and the required members. Each operation's `422` names the rules it applies beyond them, and which members it refuses with `422` rather than `400`.\n\nWhere an operation says that a principal may see a resource, or may not, it means who may see a resource as `createGrant` defines it.",
 		"title": "Usher Controller API",
 		"version": "0.0.0"
 	},
@@ -9732,6 +9819,226 @@
 				"summary": "Opens the revocation channel's stream",
 				"tags": ["Revocation channel"]
 			}
+		},
+		"/serving-reports/{externalId}": {
+			"delete": {
+				"description": "Once the application can serve a resource again, a report that it cannot would go on telling the resource's owners and the platform administrators that it is unavailable.\n\nClears the calling application's report on a resource it serves, under a serving report assertion. Clearing a report the application does not hold succeeds and records nothing. A report cleared is recorded as the audit event `resource.servingReport` at `info`, naming the code the cleared report held.\n\nChecked as `reportServing` checks, but for the body, which this operation does not take: one is refused `400` `unreadableBody`.",
+				"operationId": "clearServingReport",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/ExternalId"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "The application holds no report on the resource.",
+						"headers": {
+							"Cache-Control": {
+								"$ref": "#/components/headers/NoStore"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/ServingReportAssertionRefused"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["resourceNotServed"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The application serves no resource with the externalId, or none exists; `resourceNotServed`, one answer for both."
+					},
+					"413": {
+						"$ref": "#/components/responses/BodyTooLarge"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"admissionShareExceeded",
+														"outcomeUnknown",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "Nothing is written. `admissionShareExceeded`: the application's requests in flight fill its share of this instance and no connection is free to lend; try again once the seconds in `Retry-After` have passed. `storeUnavailable`: the policy store cannot take the request now. `outcomeUnknown`: the store did not confirm whether the change was made; send the request again with a new assertion.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"servingReportAssertion": []
+					}
+				],
+				"summary": "Clears the report that a resource cannot be served",
+				"tags": ["Serving reports"]
+			},
+			"put": {
+				"description": "Without a report, a resource a data service failed to take would sit in Usher with grants while the data service lacked it, and its submitters' uploads would fail with nothing saying why. A process creating a study in SONG that SONG refuses, and a submission service that cannot take submissions for a resource, say so here.\n\nSets the calling application's one report on a resource it serves, replacing the one it held, for the application alone, under a serving report assertion. Platform administrators and the resource's owners then see it on the resource, as `servingReports`. The report holds a `code` the application chooses and a `detail` in plain text, never a record's data. The recommended codes are `resourceRefused`, the data service refused to create the resource, such as SONG refusing a study, and `submissionsClosed`, the service accepts no submissions for it now; neither is required, and any camelCase code is accepted. The application reports with the serving report subkey of its key, which a process that only reports holds alone.\n\nA set or replaced report is recorded as the audit event `resource.servingReport` at `warning`, naming the code and never the detail.\n\nChecked in this order:\n\n1. The serving report assertion: missing, unreadable, unverified by a live key, expired, not yet valid, for another audience, living too long or already presented: `401` `servingReportAssertionRefused`, the one answer for every cause. A refusal of an assertion that verified is recorded as `channelAssertion.rejection`, and one that could not be verified is counted in `channelAssertion.rejectionTally`.\n2. The application's share: the assertion is recorded as used within the application's share of this instance's exchange connections, as the token exchange takes a place, and a request past the share while the instance's connections are all in use is refused `503` `admissionShareExceeded` with `Retry-After`, recording nothing, the assertion unspent.\n3. The body, in `application/json`: not one object, naming a member twice or other than `code` and `detail`, lacking `code`, or holding either as other than a string: `400` `unreadableBody`; another media type: `415`; larger than 64 KiB: `413`.\n4. The code and then the detail against their rules: `422` `servingReportCode` or `servingReportDetail`, which never repeat the value sent.\n5. No resource holds the externalId, or the application does not serve the one that does: `404` `resourceNotServed`, the same answer for both, so an application cannot probe which resources exist.\n\nA report is removed with the application's place in the resource's served set, and with a registration deleted. A retirement leaves it.",
+				"operationId": "reportServing",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/ExternalId"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ServingReportRequest"
+							}
+						}
+					},
+					"description": "The report.",
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "The application's report on the resource is set.",
+						"headers": {
+							"Cache-Control": {
+								"$ref": "#/components/headers/NoStore"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/ServingReportAssertionRefused"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["resourceNotServed"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "The application serves no resource with the externalId, or none exists; `resourceNotServed`, one answer for both."
+					},
+					"413": {
+						"$ref": "#/components/responses/BodyTooLarge"
+					},
+					"415": {
+						"$ref": "#/components/responses/JsonOnly"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["servingReportCode", "servingReportDetail"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "A rule is broken. `servingReportCode`: the code is not a camelCase identifier of 1 to 64 characters, a lowercase letter then letters and digits. `servingReportDetail`: the detail is longer than 256 code points, is not in Unicode normalization form C, or holds a control character."
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": [
+														"admissionShareExceeded",
+														"outcomeUnknown",
+														"storeUnavailable"
+													]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "Nothing is written. `admissionShareExceeded`: the application's requests in flight fill its share of this instance and no connection is free to lend; try again once the seconds in `Retry-After` have passed. `storeUnavailable`: the policy store cannot take the request now. `outcomeUnknown`: the store did not confirm whether the change was made; send the request again with a new assertion.",
+						"headers": {
+							"Retry-After": {
+								"$ref": "#/components/headers/RetryAfter"
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"servingReportAssertion": []
+					}
+				],
+				"summary": "Reports that a resource cannot be served",
+				"tags": ["Serving reports"]
+			}
 		}
 	},
 	"tags": [
@@ -9742,6 +10049,10 @@
 		{
 			"description": "A Bridge reads the notices that drop its cached access: a poll, and a stream.",
 			"name": "Revocation channel"
+		},
+		{
+			"description": "An application serving a resource reports that it cannot serve it, and clears the report.",
+			"name": "Serving reports"
 		},
 		{
 			"description": "The identity provider relays a sign-out.",

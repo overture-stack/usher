@@ -173,6 +173,13 @@ erDiagram
     uuid application_id PK, FK
     uuid resource_id PK, FK
   }
+  serving_reports {
+    uuid application_id PK, FK
+    uuid resource_id PK, FK
+    text code
+    text detail "nullable"
+    timestamptz reported_at
+  }
   key_fingerprints {
     text key_name PK
     bytea fingerprint
@@ -184,6 +191,8 @@ erDiagram
   users |o--o{ application_keys : "revoked_by"
   applications ||--o{ application_resources : "application_id"
   resources ||--o{ application_resources : "resource_id"
+  applications ||--o{ serving_reports : "application_id"
+  resources ||--o{ serving_reports : "resource_id"
 ```
 
 ## Capabilities, roles and permissions

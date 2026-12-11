@@ -16,6 +16,9 @@ export interface ApplicationSubkeys {
 	/** Encrypts poll answers: AES-256-GCM. */
 	pollAnswer: KeyObject;
 
+	/** Verifies the serving report assertion: HMAC-SHA256. */
+	servingReport: KeyObject;
+
 	/** Tags a subject as principal notices name it: HMAC-SHA256. */
 	subjectTag: KeyObject;
 

@@ -143,6 +143,7 @@ export const sqlLifecycleStore = (
 			]);
 			await connection.query(`DELETE FROM ${table('widening_requests')} WHERE resource_id = $1`, [resourceId]);
 			await connection.query(`DELETE FROM ${table('categories')} WHERE resource_id = $1`, [resourceId]);
+			await connection.query(`DELETE FROM ${table('serving_reports')} WHERE resource_id = $1`, [resourceId]);
 			await connection.query(`DELETE FROM ${table('resources')} WHERE id = $1`, [resourceId]);
 		},
 		retire: async (resourceId, now, retiredBy) => {

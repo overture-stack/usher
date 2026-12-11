@@ -68,6 +68,7 @@ const {
 	resources,
 	roles,
 	identityProviderConfiguration,
+	servingReports,
 	settings,
 	schemaMigrations,
 	sidSignOuts,
@@ -366,6 +367,7 @@ suite("the schema's shape", () => {
 				[resources.columns.updatedAt, 2],
 			],
 			identityProviderConfiguration: [[identityProviderConfiguration.columns.recordedAt, 45]],
+			servingReports: [[servingReports.columns.reportedAt, 53]],
 			settings: [[settings.columns.changedAt, 46]],
 			sidSignOuts: [
 				[sidSignOuts.columns.expiresAt, 58],
@@ -434,6 +436,12 @@ suite("the schema's shape", () => {
 				[applications.columns.id]: randomUUID(),
 				[applications.columns.registeredBy]: steward,
 				...timed(times.applications),
+			});
+			await insertRow(toronto, servingReports, {
+				[servingReports.columns.applicationId]: application[applications.columns.id] ?? null,
+				[servingReports.columns.code]: 'resourceRefused',
+				[servingReports.columns.resourceId]: resource[resources.columns.id] ?? null,
+				...timed(times.servingReports),
 			});
 			const applicationKey = await insertRow(toronto, applicationKeys, {
 				[applicationKeys.columns.applicationId]: application[applications.columns.id] ?? null,
@@ -597,6 +605,12 @@ suite("the schema's shape", () => {
 					key: applicationKeys.columns.id,
 					keyValue: applicationKey[applicationKeys.columns.id],
 					table: applicationKeys,
+				},
+				{
+					columns: times.servingReports,
+					key: servingReports.columns.applicationId,
+					keyValue: application[applications.columns.id],
+					table: servingReports,
 				},
 				{
 					columns: times.keyFingerprints,

@@ -28,6 +28,7 @@ import {
 	PROBLEM_DETAILS_FIELDS,
 	RESOURCE_FIELDS,
 	RESOURCE_PAGE_FIELDS,
+	SERVING_REPORT_FIELDS,
 } from './types.js';
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -85,6 +86,7 @@ const MIRRORED: Readonly<Record<string, ListedFields>> = {
 	ProblemDetails: PROBLEM_DETAILS_FIELDS,
 	Resource: RESOURCE_FIELDS,
 	ResourcePage: RESOURCE_PAGE_FIELDS,
+	ServingReport: SERVING_REPORT_FIELDS,
 };
 
 describe("the package's types for the Management API", () => {

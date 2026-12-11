@@ -4117,9 +4117,14 @@ study-creation failure in reverse.
 Each application serving a resource can report that it cannot serve it, and clear the report once it
 can. A resource's owners and the platform administrators see the report on the resource in the
 management UI. iMicroSeq's job creating its studies in SONG reports a study SONG refuses, and Lyric
-and Muse report the same way for a resource they cannot take submissions for. How an application
-sends a report, and what it holds, is designed with its unit; a report never carries a record's
-data. Decided by the developer, 2026-12-11.
+and Muse report the same way for a resource they cannot take submissions for.
+
+**An application reports with a subkey of its own key, which a process that only reports holds
+alone.** The report-only subkey is derived from the application key as the key's other subkeys are,
+so iMicroSeq's study-creation job for SONG holds that subkey and nothing else: it can report and
+clear a report, and can neither exchange a credential, read a notice nor open a token. A report holds
+a code the application chooses and at most 256 code points of detail, never a record's data. The
+resource's owners and the platform administrators see it. Decided by the developer, 2026-12-11.
 
 | Alternative                | Why not                                                             |
 | -------------------------- | ------------------------------------------------------------------- |

@@ -139,7 +139,7 @@ export const createAuditTrail = <Connection extends TrailConnection>({
 		confirmsAuthority: boolean,
 	): Promise<Result> => {
 		if (actorIdOf(actor) === '') {
-			throw new TypeError('an actor who is a person or a service account names their subject');
+			throw new TypeError('an actor who is a person, a service account or an application names their id');
 		}
 		// The work's failure once its failure event is recorded in its place, which the transaction throws
 		// however its COMMIT then ends.

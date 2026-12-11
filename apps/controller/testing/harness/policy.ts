@@ -7,10 +7,10 @@ import { type Cleanup, eventually } from './waiting.js';
 
 /**
  * Who acts in a transaction, by the kinds of actor `audit-events.md` names. A person or a service
- * account is named by the identity provider's subject, as `actorId` names it; a system or anonymous
- * actor has nobody to name.
+ * account is named by the identity provider's subject, an application by its id, as `actorId` names
+ * them; a system or anonymous actor has nobody to name.
  */
-export type Actor = { id: string; type: 'human' | 'serviceAccount' } | { type: 'anonymous' | 'system' };
+export type Actor = { id: string; type: 'application' | 'human' | 'serviceAccount' } | { type: 'anonymous' | 'system' };
 
 /** The actor SQL seeding and migrations declare. */
 export const SYSTEM_ACTOR: Actor = Object.freeze({ type: 'system' });
@@ -437,6 +437,16 @@ export const POLICY_TABLES = {
 	schemaMigrations: {
 		columns: { appliedAt: 'applied_at', checksum: 'checksum', name: 'name' },
 		name: 'schema_migrations',
+	},
+	servingReports: {
+		columns: {
+			applicationId: 'application_id',
+			code: 'code',
+			detail: 'detail',
+			reportedAt: 'reported_at',
+			resourceId: 'resource_id',
+		},
+		name: 'serving_reports',
 	},
 	settings: {
 		columns: {

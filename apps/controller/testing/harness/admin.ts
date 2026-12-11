@@ -2107,6 +2107,14 @@ export interface ResourceView {
 	registrantSubject: unknown;
 
 	retired: unknown;
+
+	/**
+	 * The reports of the applications that cannot serve the resource, as the member holds them: to
+	 * administrators and owners alone (the contract's `Resource.servingReports`), so absent from anyone
+	 * else's read.
+	 */
+	servingReports: unknown;
+
 	suppressed: unknown;
 	updatedAt: unknown;
 }
@@ -2179,6 +2187,7 @@ export const resourceView = (value: unknown): ResourceView => {
 		registeredAt: member(value, 'registeredAt'),
 		registrantSubject: member(member(value, 'registeredBy'), 'subject'),
 		retired: member(value, 'retired'),
+		servingReports: member(value, 'servingReports'),
 		suppressed: member(value, 'suppressed'),
 		updatedAt: member(value, 'updatedAt'),
 	};

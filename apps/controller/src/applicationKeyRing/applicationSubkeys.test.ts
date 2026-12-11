@@ -15,6 +15,7 @@ suite('the subkeys of an application key', () => {
 			channelAssertion: 'usher/v1/channel-assertion',
 			notice: 'usher/v1/notice-encryption',
 			pollAnswer: 'usher/v1/poll-answer',
+			servingReport: 'usher/v1/serving-report',
 			subjectTag: 'usher/v1/subject-tag',
 			token: 'usher/v1/token-encryption',
 		});
@@ -39,7 +40,7 @@ suite('the subkeys of an application key', () => {
 
 		assert.equal(subkeys.token.type, 'secret');
 		assert.equal(subkeys.token.symmetricKeySize, 32);
-		assert.equal(held.length, 6);
+		assert.equal(held.length, 7);
 		assert.equal(new Set(held).size, held.length);
 	});
 });

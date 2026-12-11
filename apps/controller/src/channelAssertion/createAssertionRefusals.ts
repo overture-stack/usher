@@ -170,20 +170,25 @@ export const createAssertionRefusals = ({
 	const everyRoutePending = new Set<Promise<void>>();
 	const unrecorded = createUnrecordedCounts(clock, log);
 
-	const forRoute = ({ pendingLimit, trail, within = RUN_AT_ONCE }: RefusalRoute): RefusalRecorder => {
+	const forRoute = ({
+		assertion = 'channel',
+		pendingLimit,
+		trail,
+		within = RUN_AT_ONCE,
+	}: RefusalRoute): RefusalRecorder => {
 		const pending = new Set<Promise<void>>();
 
 		// Forgotten and counted, so the assertion's next refusal is taken as its first.
 		const forgetAndCount = (refusal: VerifiedRefusal): void => {
 			refusedAssertions.forget(refusal.signingInputDigest);
-			rejections.count(refusal.reason, refusal.applicationId);
+			rejections.count(refusal.reason, refusal.applicationId, assertion);
 		};
 
 		// The route's limit is checked before a place in the share is asked for, so a refusal past the
 		// limit takes no place; both are taken in the same turn as the refusal.
 		const recorded = (refusal: VerifiedRefusal): void => {
 			const recording = within(refusal.applicationId, async () => {
-				await trail.inTransaction(SYSTEM, ({ record }) => record(rejectionEvent(refusal)));
+				await trail.inTransaction(SYSTEM, ({ record }) => record(rejectionEvent({ ...refusal, assertion })));
 			})
 				.then(
 					(admitted) => {
@@ -214,7 +219,7 @@ export const createAssertionRefusals = ({
 					refusedAssertions.isFull() ||
 					pending.size >= pendingLimit
 				) {
-					rejections.count(reason, applicationId);
+					rejections.count(reason, applicationId, assertion);
 					return;
 				}
 				refusedAssertions.remember(signingInputDigest);

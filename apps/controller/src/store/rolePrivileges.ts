@@ -98,6 +98,7 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 		},
 		role_permissions: { deletes: true, inserts: true, updates: [] },
 		roles: { deletes: false, inserts: true, updates: ['description'] },
+		serving_reports: { deletes: true, inserts: true, updates: ['code', 'detail', 'reported_at'] },
 		settings: {
 			deletes: false,
 			inserts: false,

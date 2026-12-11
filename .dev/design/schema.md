@@ -285,6 +285,14 @@ by. A definition is never removed or renamed, which is why a lookup of a detail 
       resource_id        uuid         not null  references resources
       primary key (application_id, resource_id)
 
+    serving_reports
+      application_id     uuid         not null  references applications
+      resource_id        uuid         not null  references resources
+      code               text         not null  check (code ~ '^[a-z][A-Za-z0-9]{0,63}$')
+      detail             text                   check (char_length(detail) <= 256 and no control character)
+      reported_at        timestamptz  not null
+      primary key (application_id, resource_id)
+
 `applications.id` is the audience, as `aud` names it, generated like every other identifier.
 `display_name` is the label people read in its place and is never matched against anything. It is
 stored trimmed and normalized to NFC, the form in which its length is counted. `description` says
@@ -335,6 +343,15 @@ the observations `applicationKey.confirmation` and, at `critical`, `applicationK
 [token-calculation.md](token-calculation.md) reads: a grant on a resource the audience does not serve
 is left out of that audience's token. A resource can be served by several applications. Who may write
 the mapping is open, with resource registration in [admin-model.md](admin-model.md).
+
+`serving_reports` holds the one report an application serving a resource may hold on it, that it cannot serve
+the resource, per [decisions.md](decisions.md) § An application serving a resource reports when it cannot serve it.
+It is operational, like `used_channel_assertions`; each change is recorded by its `resource.servingReport` event,
+without the detail, so no trigger copies a row into the change records. Removing an application from a resource's
+served set deletes its report, and deleting a registration deletes the resource's, each by the operation doing it;
+a retirement keeps them. The key refers to the application and the resource rather than to `application_resources`
+for that reason: a retirement takes the resource out of every served set, and a key cascading from the set would
+delete the reports with it.
 
 ### Capabilities, roles and permissions
 
@@ -563,11 +580,11 @@ decided here.
       row_key            jsonb        not null
       old_row            jsonb
       new_row            jsonb
-      actor_type         text         not null  check (actor_type in ('anonymous', 'human',
-                                                'serviceAccount', 'system'))
+      actor_type         text         not null  check (actor_type in ('anonymous', 'application',
+                                                'human', 'serviceAccount', 'system'))
       idp_subject_id     text
       recorded_at        timestamptz  not null
-      check ((actor_type in ('human', 'serviceAccount')) = (idp_subject_id is not null and
+      check ((actor_type in ('application', 'human', 'serviceAccount')) = (idp_subject_id is not null and
              idp_subject_id <> ''))
       check ((old_row is null) = (operation = 'INSERT') and (new_row is null) = (operation = 'DELETE'))
 
@@ -578,9 +595,15 @@ audit log says what a person did; the change record says what each row became. A
 never copied: an application key's record leaves out `encrypted_key`.
 
 **The changing transaction declares its actor**, with `set_config('usher.actor_type', ..., true)`,
-one of `human`, `serviceAccount`, `anonymous` or `system`, and `set_config('usher.actor_id', ...,
-true)`, the subject, or empty for nobody. A change declaring no actor is refused, and a start's
+one of `human`, `serviceAccount`, `application`, `anonymous` or `system`, and
+`set_config('usher.actor_id', ..., true)`, the subject, or for an application its id, or empty for
+nobody. A change declaring no actor is refused, and a start's
 seeding declares the system.
+
+**`idp_subject_id` holds a different value for each kind of actor**, so a query of it filters on
+`actor_type` first rather than reading every value as a subject. For a person or a service account
+it holds the identity provider's subject; for an application, the application's id; for the system
+or an anonymous visitor, nothing. It keeps its name because every named actor is held in it.
 
 **The policy tables are the ones whose rows decide what a token holds**: `resources`, `categories`,
 `resource_categories`, `application_resources`, `resource_details`, `resource_detail_values`,

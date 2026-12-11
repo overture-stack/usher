@@ -30,7 +30,7 @@ export const SCHEMA_AREAS: readonly DiagramArea[] = Object.freeze([
 		title: 'Resources and categories',
 	},
 	{
-		tables: ['applications', 'application_keys', 'application_resources', 'key_fingerprints'],
+		tables: ['applications', 'application_keys', 'application_resources', 'serving_reports', 'key_fingerprints'],
 		title: 'Applications',
 	},
 	{

@@ -68,6 +68,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	resourceRestoration: 'resource.restoration',
 	resourceRetirement: 'resource.retirement',
 	resourceRevocation: 'resource.revocation',
+	resourceServingReport: 'resource.servingReport',
 	resourceSuppression: 'resource.suppression',
 	resourceWideningDecision: 'resource.wideningDecision',
 	resourceWideningRequest: 'resource.wideningRequest',

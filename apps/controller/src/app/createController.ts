@@ -21,9 +21,11 @@ import { createApiDocsRoutes } from '../apiDocs/index.js';
 import { createApplicationKeyRing } from '../applicationKeyRing/index.js';
 import { createApplicationKeyCipher, createApplicationRoutes } from '../applications/index.js';
 import {
+	type AssertionKind,
 	createAssertionRefusals,
 	createChannelAssertionVerifier,
 	createRefusedAssertions,
+	createServingReportVerifier,
 	pendingRecordingLimit,
 	REJECTION_TALLY_INTERVAL_MILLISECONDS,
 	type RejectionReason,
@@ -53,6 +55,7 @@ import { createPlannedOperationRoutes } from '../plannedOperations/index.js';
 import { createReadiness } from '../readiness/index.js';
 import { createResourceDetailRoutes, createResourceRoutes } from '../resources/index.js';
 import { createRetentionSweep } from '../retention/index.js';
+import { createServingReportRoutes } from '../servingReports/index.js';
 import { judgeSignInCredential, readStoredRefusal } from '../signInTokens/index.js';
 import { createSignOutRoute, logoutTokenRefusalTallyEvent, SIGN_OUTS_RELAYING_OFF } from '../signOuts/index.js';
 import { createSettingsRoutes, createSettingsSource, liveSettingsOf } from '../settings/index.js';
@@ -70,10 +73,11 @@ import { createWindowedRefusals } from '../windowedRefusals/index.js';
 import { afterCommitTrail, runAfterCommit } from './afterCommitTrail.js';
 import type { AfterCommitStep, Controller } from './types.js';
 
-// A refused channel assertion, as its tally counts it: by reason, and by the registered application it
-// names, or none.
+// A refused assertion, as its tally counts it: by reason, by the registered application it names, or
+// none, and by the kind of assertion it was.
 interface RejectionCounted {
 	applicationId: string | undefined;
+	assertion: AssertionKind;
 	reason: RejectionReason;
 }
 
@@ -167,7 +171,13 @@ const READINESS_CONNECTIONS = 1;
  * exchanges within a share of the exchange pool, divided among the applications the key ring holds
  * as registered, lending the pool's idle connections past a share, and counts the exchanges it
  * refuses in a tally of its own; its recordings of refused assertions take a place in those shares
- * too. The token exchange answers every exchange by its deadline,
+ * too.
+ * The serving report routes, which an application reports that it cannot serve a resource through
+ * and clears the report through, check serving report assertions through a verifier of their own,
+ * under the serving-report subkey alone, record each assertion as used in the same store table as the
+ * stream's, and run their store work on the exchange pool within those same shares, counting the
+ * requests they refuse over a share in the exchange's tally; their recordings of refused assertions
+ * take a place in the shares too. The token exchange answers every exchange by its deadline,
  * `CONTROLLER_EXCHANGE_DEADLINE_MILLISECONDS` from the request's arrival on the monotonic clock, so
  * its store work runs within that deadline too. Its stop first stops the sweep, so no run of it
  * begins once the stop has, then ends every stream, then closes the server, letting requests in
@@ -237,25 +247,34 @@ export const createController = (configuration: ControllerConfiguration): Contro
 	});
 	const assertionRejections = createTally<RejectionCounted>({
 		clock: configuration.clock,
-		eventOf: ({ applicationId, reason }, count) => rejectionTallyEvent(reason, applicationId, count),
+		eventOf: ({ applicationId, assertion, reason }, count) =>
+			rejectionTallyEvent(reason, applicationId, count, assertion),
 		intervalMilliseconds: REJECTION_TALLY_INTERVAL_MILLISECONDS,
-		// By reason, then by application, a count naming none first.
-		partsOf: ({ applicationId, reason }) => [reason, applicationId ?? ''],
+		// By reason, then by application, a count naming none first, then by kind of assertion.
+		partsOf: ({ applicationId, assertion, reason }) => [reason, applicationId ?? '', assertion],
 		trail,
 	});
-	// Counts every refused channel assertion not recorded one by one, from either route.
-	const rejections = {
-		count: (reason: RejectionReason, applicationId?: string): void => {
-			assertionRejections.count({ applicationId, reason });
+	// Counts every refused assertion not recorded one by one, from any route, each route counting the
+	// kind of assertion it reads.
+	const rejectionsOf = (
+		assertion: AssertionKind,
+	): { count: (reason: RejectionReason, applicationId?: string) => void } => ({
+		count: (reason, applicationId) => {
+			assertionRejections.count({ applicationId, assertion, reason });
 		},
-	};
+	});
+	const channelRejections = rejectionsOf('channel');
 	// One memory of refused assertions for the instance, shared by every route reading an assertion, its
 	// failed recordings written to the log on the configured clock.
 	const assertionRefusals = createAssertionRefusals({
 		clock: configuration.clock,
 		log: eventLog,
 		refusedAssertions: createRefusedAssertions(configuration.clock),
-		rejections,
+		rejections: {
+			count: (reason, applicationId, assertion) => {
+				assertionRejections.count({ applicationId, assertion, reason });
+			},
+		},
 	});
 	const sharesExceeded = createTally<string>({
 		clock: configuration.clock,
@@ -298,7 +317,7 @@ export const createController = (configuration: ControllerConfiguration): Contro
 		eventLog,
 		keyRing,
 		reader: createNoticeReader(reader, configuration.databaseSchema),
-		rejections,
+		rejections: channelRejections,
 		settings,
 		usedAssertions: createUsedAssertions(reader, configuration.databaseSchema),
 		verifier: assertionVerifier,
@@ -330,7 +349,7 @@ export const createController = (configuration: ControllerConfiguration): Contro
 		admission,
 		assertionRecordingLimit: pendingRecordingLimit(configuration.databaseExchangeConnections),
 		assertionRefusals,
-		assertionRejections: rejections,
+		assertionRejections: channelRejections,
 		assertions: assertionVerifier,
 		deadlineMilliseconds: EXCHANGE_DEADLINE_MILLISECONDS,
 		eventLog,
@@ -473,6 +492,26 @@ export const createController = (configuration: ControllerConfiguration): Contro
 		...createPlannedOperationRoutes(management),
 		...channel.routes,
 		exchange.route,
+		...createServingReportRoutes({
+			admission,
+			// Its recordings of refused assertions take a place in the application's share, as the
+			// exchange's do, on the exchange pool.
+			assertionRefusals: assertionRefusals.forRoute({
+				assertion: 'servingReport',
+				pendingLimit: pendingRecordingLimit(configuration.databaseExchangeConnections),
+				trail: exchangeTrail,
+				within: async (applicationId, recording) =>
+					(await admission.within(applicationId, 'credential', recording)).kind === 'admitted',
+			}),
+			clock: configuration.clock,
+			databaseSchema: configuration.databaseSchema,
+			eventLog,
+			rejections: rejectionsOf('servingReport'),
+			sharesExceeded,
+			trail: exchangeTrail,
+			usedAssertions: createUsedAssertions(exchangeReader, configuration.databaseSchema),
+			verifier: createServingReportVerifier({ clock: configuration.clock, keyRing }),
+		}),
 		createSignOutRoute({
 			eventLog,
 			refusals,

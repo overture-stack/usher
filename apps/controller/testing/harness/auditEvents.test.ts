@@ -555,7 +555,7 @@ suite("the controller's events, as the document registers them", () => {
 				{
 					actor: { kind: 'system' },
 					fields: {
-						always: ['reason', 'applicationId'],
+						always: ['assertion', 'reason', 'applicationId'],
 						conditional: [],
 						onRefusal: [],
 						onSuccess: [],
@@ -565,7 +565,7 @@ suite("the controller's events, as the document registers them", () => {
 				{
 					actor: { kind: 'system' },
 					fields: {
-						always: ['reason', 'count'],
+						always: ['assertion', 'reason', 'count'],
 						conditional: ['applicationId'],
 						onRefusal: [],
 						onSuccess: [],

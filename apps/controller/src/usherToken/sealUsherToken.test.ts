@@ -118,6 +118,6 @@ suite('sealing an Usher token', () => {
 			refusals,
 			otherKeys.map(() => 'ERR_JWE_DECRYPTION_FAILED'),
 		);
-		assert.equal(otherKeys.length, 6);
+		assert.equal(otherKeys.length, 7);
 	});
 });

@@ -1131,6 +1131,7 @@ suite('the token exchange', () => {
 					event: {
 						data: {
 							applicationId: APPLICATION,
+							assertion: 'channel',
 							reason: 'expiredAssertion',
 							result: 'denied',
 							sourceIp: '127.0.0.1',

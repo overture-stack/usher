@@ -441,3 +441,19 @@ export const checkConfiguration = (input: BridgeConfiguration): ConfigurationChe
 		reason,
 	};
 };
+
+/**
+ * The Controller's base URL as a client reaching it uses it, ending in `/`: an `https` URL, or an
+ * `http` one only to `127.0.0.1`, `localhost` or `[::1]`, holding no credentials, query or fragment.
+ *
+ * @param value the URL as given.
+ * @returns the URL with its trailing slash, or `undefined` for any other value.
+ */
+export const plainControllerUrlOf = (value: unknown): URL | undefined => {
+	const url = parsedUrl(value);
+	return url !== undefined &&
+		isPlainControllerUrl(url) &&
+		(url.protocol === 'https:' || LOOPBACK_HOSTS.has(url.hostname))
+		? withTrailingSlash(url)
+		: undefined;
+};

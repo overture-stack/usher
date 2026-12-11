@@ -7,6 +7,7 @@ export const SUBKEY_LABELS: Readonly<Record<keyof ApplicationSubkeys, string>> =
 	channelAssertion: 'usher/v1/channel-assertion',
 	notice: 'usher/v1/notice-encryption',
 	pollAnswer: 'usher/v1/poll-answer',
+	servingReport: 'usher/v1/serving-report',
 	subjectTag: 'usher/v1/subject-tag',
 	token: 'usher/v1/token-encryption',
 });
@@ -34,6 +35,7 @@ export const applicationSubkeys = (key: Uint8Array): ApplicationSubkeys => {
 		channelAssertion: derived(SUBKEY_LABELS.channelAssertion),
 		notice: derived(SUBKEY_LABELS.notice),
 		pollAnswer: derived(SUBKEY_LABELS.pollAnswer),
+		servingReport: derived(SUBKEY_LABELS.servingReport),
 		subjectTag: derived(SUBKEY_LABELS.subjectTag),
 		token: derived(SUBKEY_LABELS.token),
 	};

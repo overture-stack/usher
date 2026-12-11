@@ -17,6 +17,14 @@ const STORED: StoredResource = Object.freeze({
 	registeredAt: new Date(Date.UTC(2026, 10, 4, 12, 0, 0, 250)),
 	registeredBy: 'subject-administrator',
 	retired: false,
+	servingReports: [
+		{
+			applicationId: '0b8f7f43-2b4c-4b55-9a39-6c1b7f6f0a11',
+			code: 'resourceRefused',
+			detail: null,
+			reportedAtMilliseconds: Date.UTC(2026, 10, 6, 8, 15, 0, 125),
+		},
+	],
 	suppressed: true,
 	updatedAt: new Date(Date.UTC(2026, 10, 5, 9, 30, 0)),
 });
@@ -36,6 +44,14 @@ suite('a resource as an answer shows it', () => {
 			registeredAt: '2026-11-04T12:00:00.250Z',
 			registeredBy: { subject: 'subject-administrator' },
 			retired: false,
+			servingReports: [
+				{
+					applicationId: '0b8f7f43-2b4c-4b55-9a39-6c1b7f6f0a11',
+					code: 'resourceRefused',
+					detail: null,
+					reportedAt: '2026-11-06T08:15:00.125Z',
+				},
+			],
 			suppressed: true,
 			updatedAt: '2026-11-05T09:30:00.000Z',
 		});
@@ -45,7 +61,7 @@ suite('a resource as an answer shows it', () => {
 		assert.deepEqual(resourceView(STORED, 'owner'), resourceView(STORED, 'administrator'));
 	});
 
-	test('shows anyone else, a holder of a grant on it among them, no grant summary and no registrant at all', () => {
+	test('shows anyone else, a holder of a grant on it among them, no grant summary, no registrant and no serving reports at all', () => {
 		assert.deepEqual(resourceView(STORED, 'signedIn'), {
 			accessLevel: 'grant',
 			applications: ['0b8f7f43-2b4c-4b55-9a39-6c1b7f6f0a11'],

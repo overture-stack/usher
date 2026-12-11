@@ -96,6 +96,47 @@ Each route mounted after the middleware reads its request's access from `res.loc
 `readAccess` from `@overture-stack/usher-types`. On shutdown, `await bridge.stop()`, which settles
 once every exchange in flight has ended.
 
+## Reporting that a resource cannot be served
+
+An application serving a resource reports when it cannot serve it, and clears the report once it
+can, so the resource's owners and the platform administrators see it. A process that only reports,
+such as a job creating a study in a data service, holds the application's serving report subkey and
+nothing else: it can report and clear a report, and can neither exchange a credential nor read a
+notice. Derive it from the application's key with `servingReportKeyOf`, once, where the key is
+held, and give it to the job as a secret:
+
+```ts
+import {
+  createServingReporter,
+  servingReportKeyOf,
+} from '@overture-stack/usher-bridge--express';
+
+// Where the application's key is held:
+const reportKey = servingReportKeyOf(applicationKey);
+
+// In the job, which holds only `reportKey` and the application's id:
+const reporter = createServingReporter({
+  applicationId,
+  controllerUrl: 'https://usher.example.org',
+  reportKey,
+});
+
+await reporter.reportServing('STUDY-A1', {
+  code: 'resourceRefused',
+  detail: 'SONG refused the study',
+});
+await reporter.clearServingReport('STUDY-A1');
+```
+
+Each call answers `succeeded`, `notServed` (the application serves no such resource, or none exists),
+`refused` with the problem code for a code or detail breaking its rule, or `failed` with a cause. A
+process holding the application's whole key makes its reporter with `createServingReporterFromKey`.
+Rotating the application's key means deriving the subkey again, and revoking the key ends the
+reporting. A code is a camelCase identifier of 1 to 64 characters, and a detail is plain text of at most 256
+code points, never a record's data; `resourceRefused` and `submissionsClosed` are the recommended
+codes. The reporter uses the `fetch` it is given, or the global `fetch`, and not the agent the core's own
+client owns, so a host that wants those connection controls passes its own `fetch`.
+
 ## The exchange timeout
 
 Three terms name the timing of an exchange with the Controller:

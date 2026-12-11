@@ -208,6 +208,21 @@ export interface ListingQuery {
 	limit: number;
 }
 
+/** The report an application serving a resource made that it cannot serve it, as the store holds it. */
+export interface StoredServingReport {
+	/** The id of the application that reported. */
+	applicationId: string;
+
+	/** The code the application chose. */
+	code: string;
+
+	/** Plain text, or `null` when none was sent. */
+	detail: string | null;
+
+	/** When it was set or last replaced, in milliseconds since the Unix epoch. */
+	reportedAtMilliseconds: number;
+}
+
 /** A resource as the store holds it, as an answer shows it to a platform administrator. */
 export interface StoredResource {
 	accessLevel: AccessLevel;
@@ -240,6 +255,10 @@ export interface StoredResource {
 	registeredBy: string | null;
 
 	retired: boolean;
+
+	/** The reports of the applications that cannot serve it, sorted by application id. */
+	servingReports: readonly StoredServingReport[];
+
 	suppressed: boolean;
 	updatedAt: Date;
 }

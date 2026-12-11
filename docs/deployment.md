@@ -569,6 +569,26 @@ A name is the key of the `details` object every consumer of a resource reads, so
 
 A registration gives a resource's values in `details`, each name one the instance defines and each value a string. A name not defined refuses the whole registration with `422` `unknownResourceDetail`, and nothing is written. `PATCH /admin/resources/{externalId}` sets a value later, or clears it with `null`. The registration's `resource.registration` event names the details given, as `detailNames`, and never their values.
 
+### Serving reports
+
+**An application serving a resource reports that it cannot serve it, and clears the report once it can.** A job creating a study in a data service that refuses it reports the study, so its owners are not left to find out when an upload fails. A platform administrator and the resource's owners see each report in `servingReports` on `GET /admin/resources/{externalId}` and on each entry of `GET /admin/resources`, as the application's id, a `code` the application chose, a `detail` in plain text or `null`, and when it was reported. The recommended codes are `resourceRefused`, the data service refused to create the resource, and `submissionsClosed`, the service accepts no submissions for it now. A report holds at most 256 code points of detail and never a record's data.
+
+**A process that only reports holds a subkey of the application's key, never the key.** The subkey signs reports and nothing else, so it can neither exchange a credential nor read a notice nor open a token. To give one to a job, derive it from the application's key with the Bridge's helper, once, where the key is held:
+
+```ts
+import { servingReportKeyOf } from '@overture-stack/usher-bridge--express';
+
+process.stdout.write(servingReportKeyOf(applicationKey));
+```
+
+Store the output as a secret for the job, beside the application's id. The job then reports with `createServingReporter({ applicationId, controllerUrl, reportKey })`, calling `reportServing(externalId, { code, detail })` and `clearServingReport(externalId)`. A process holding the application's whole key makes its reporter with `createServingReporterFromKey`.
+
+- **Rotating the application's key means deriving the subkey again.** A new key gives a new subkey, so derive it from the new key and replace the job's secret. While the application holds two live keys, a subkey derived from either is accepted.
+- **Revoking the application's key ends the reporting.** A report signed under the subkey of a revoked key is refused with `401`, and a job still holding that subkey can do nothing.
+- **A report goes with the application's place in the resource's served set.** Removing the application from the resource removes its report. Retiring a resource keeps the reports it held, which an administrator still sees.
+- **Each report request takes a place in the application's share of the exchange connections.** `USHER_DATABASE_EXCHANGE_CONNECTIONS` sets them. A request past the share while every connection is in use is refused with `503` `admissionShareExceeded` and `Retry-After`, as an exchange is. Keep the report subkey as secret as the application key: whoever holds it can report and clear reports for the application's resources, and its requests count against the application's exchange share.
+- **Each report is recorded.** The audit event `resource.servingReport` has the application as its actor, and names the resource, the code and whether the report was set or cleared, and never the detail.
+
 ---
 
 ## Readiness and liveness

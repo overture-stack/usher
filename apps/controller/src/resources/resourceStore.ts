@@ -1,6 +1,7 @@
 import pg from 'pg';
 
 import type { StoreReader } from '../managementApi/index.js';
+import { holdServingReportLock } from '../servingReports/index.js';
 import { letterCaseKey } from '../store/index.js';
 import {
 	countedOwnerCondition,
@@ -77,6 +78,15 @@ const resourceColumns = (schema: string, now: string): string => {
             WHERE identity.user_id = resource.registered_by
             ORDER BY identity.idp_issuer = $1 DESC, identity.added_at, identity.id LIMIT 1) AS "registeredBy",
           resource.retired_at IS NOT NULL AS retired,
+          coalesce((SELECT json_agg(json_build_object(
+                                      'applicationId', report.application_id::text,
+                                      'code', report.code,
+                                      'detail', report.detail,
+                                      'reportedAtMilliseconds',
+                                      floor(extract(epoch FROM report.reported_at) * 1000)::bigint)
+                                    ORDER BY report.application_id::text COLLATE "C")
+                      FROM ${table('serving_reports')} report
+                     WHERE report.resource_id = resource.id), '[]'::json) AS "servingReports",
           resource.suppressed,
           resource.updated_at AS "updatedAt"`;
 };
@@ -296,7 +306,8 @@ export const serveResource = async (
 				.toSorted();
 
 /**
- * Removes one application from a resource's served set.
+ * Removes one application from a resource's served set, and the report it held on the resource, if
+ * it held one: an application that serves a resource no more reports nothing on it.
  *
  * @param connection a connection in the change's transaction.
  * @param schema the Controller's schema.
@@ -307,14 +318,25 @@ export const stopServingResource = async (
 	connection: pg.ClientBase,
 	schema: string,
 	{ applicationId, resourceId }: { applicationId: string; resourceId: string },
-): Promise<boolean> =>
-	(
+): Promise<boolean> => {
+	await holdServingReportLock(connection, { applicationId, resourceId });
+	const removed =
+		(
+			await connection.query(
+				`DELETE FROM ${tableIn(schema)('application_resources')}
+        WHERE application_id = $1 AND resource_id = $2`,
+				[applicationId, resourceId],
+			)
+		).rowCount === 1;
+	if (removed) {
 		await connection.query(
-			`DELETE FROM ${tableIn(schema)('application_resources')}
+			`DELETE FROM ${tableIn(schema)('serving_reports')}
         WHERE application_id = $1 AND resource_id = $2`,
 			[applicationId, resourceId],
-		)
-	).rowCount === 1;
+		);
+	}
+	return removed;
+};
 
 /**
  * The resource and the application a serving change names and the store holds, for the event

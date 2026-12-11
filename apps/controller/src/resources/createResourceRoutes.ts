@@ -341,6 +341,7 @@ export const createResourceRoutes = (
 								registeredAt: now,
 								registeredBy: principal.subject,
 								retired: false,
+								servingReports: [],
 								suppressed: false,
 								updatedAt: now,
 							},

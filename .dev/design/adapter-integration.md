@@ -300,8 +300,9 @@ Options considered and not taken:
 
 The contract is `apps/controller/openapi.json`, served with the API documentation page at
 `/api-docs/openapi.json`. It defines every endpoint, request and answer shape, problem code and
-authentication scheme: the Management API, the token exchange at `/exchange`, and the revocation
-channel's poll at `/notices` and push at `/notices/stream`.
+authentication scheme: the Management API, the token exchange at `/exchange`, the revocation
+channel's poll at `/notices` and push at `/notices/stream`, and the serving reports at
+`/serving-reports/{externalId}`, where an application serving a resource reports that it cannot serve it.
 
 ### Per-app translation design
 
