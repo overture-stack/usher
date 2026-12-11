@@ -266,13 +266,14 @@ export interface ResourceOperationsSettings {
 
 	/**
 	 * Whether an owner grant written at registration is accepted with it, the clock each time written
-	 * is read from, the schema, the trusted issuer people are found under, and the step-up's level and
-	 * window, which confirming a widening needs.
+	 * is read from, the schema, the trusted issuer people are found under, the step-up's level and
+	 * window, which confirming a widening needs, and the longest externalId a registration accepts.
 	 */
 	settings: Pick<
 		ControllerSettings,
 		| 'clock'
 		| 'databaseSchema'
+		| 'externalIdMaximumLength'
 		| 'grantAutoAccept'
 		| 'identityProviderIssuer'
 		| 'stepUpLevel'

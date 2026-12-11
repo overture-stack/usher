@@ -128,9 +128,9 @@ export interface ResourceRegistration {
 }
 
 /**
- * The longest a resource's externalId may be, in characters after NFC (`docs/deployment.md`
- * § Registering resources): a registration with a longer one is refused, and the EGO import reports
- * a study whose id is longer as `tooLong`.
+ * The platform's maximum length of a resource's externalId, in characters after NFC
+ * (`docs/deployment.md` § Registering resources): the default of an instance's
+ * `externalIdMaximumLength`, and the most that setting may be.
  */
 export const EXTERNAL_ID_MAXIMUM_LENGTH = 128;
 

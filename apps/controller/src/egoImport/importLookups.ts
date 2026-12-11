@@ -31,11 +31,16 @@ const lookupsOf = (user: EgoUser): { addresses: readonly string[]; subjects: rea
  *
  * @param exported the export.
  * @param configuration the import's configuration.
+ * @param maximumLength the instance's cap on an externalId's length, as the plan judges it.
  */
-export const importLookups = (exported: EgoExport, configuration: EgoImportConfiguration): ImportLookups => {
+export const importLookups = (
+	exported: EgoExport,
+	configuration: EgoImportConfiguration,
+	maximumLength: number,
+): ImportLookups => {
 	const index = indexOf(exported);
 	const sought = [
-		...readStudies(exported, configuration)
+		...readStudies(exported, configuration, maximumLength)
 			.filter(({ reasons }) => reasons.length === 0)
 			.flatMap(({ policies }) => membersOf(holdingsOf(policies, index)))
 			.filter((member) => reasonBeforeSeeking(member) === null)

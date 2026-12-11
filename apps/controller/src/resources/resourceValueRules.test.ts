@@ -14,7 +14,7 @@ import {
 } from './externalId.js';
 import { descriptionRuleBroken, displayNameRuleBroken } from './resourceDetailRules.js';
 import { DESCRIPTION_MAXIMUM_LENGTH, DISPLAY_NAME_MAXIMUM_LENGTH } from './resourceProblems.js';
-import { RESOURCE_VALUE_RULES } from './resourceValueRules.js';
+import { resourceValueRules } from './resourceValueRules.js';
 import type { CharacterRange, ResourceValueRules } from './types.js';
 
 // The checker reads only the rules object it is given, never externalId.ts, so a value is judged by
@@ -61,9 +61,16 @@ const acceptsDisplayName = (rules: ResourceValueRules, displayName: string): boo
 const acceptsDescription = (rules: ResourceValueRules, description: string): boolean =>
 	lengthOnce(description) <= rules.description.maximumLength;
 
-// The externalIds the rules and enforcement judge differently. Empty while they agree.
-const externalIdDisagreements = (rules: ResourceValueRules, values: readonly string[]): readonly string[] =>
-	values.filter((value) => acceptsExternalId(rules, value) !== (externalIdRulesBroken(value).length === 0));
+// The externalIds the rules and enforcement judge differently, enforcement at the cap given. Empty while they agree.
+const externalIdDisagreements = (
+	rules: ResourceValueRules,
+	values: readonly string[],
+	enforcedMaximumLength: number,
+): readonly string[] =>
+	values.filter(
+		(value) =>
+			acceptsExternalId(rules, value) !== (externalIdRulesBroken(value, enforcedMaximumLength).length === 0),
+	);
 
 // The display names the rules and enforcement judge differently. Empty while they agree.
 const displayNameDisagreements = (rules: ResourceValueRules, values: readonly string[]): readonly string[] =>
@@ -189,8 +196,6 @@ const withDescription = (
 	changes: Partial<ResourceValueRules['description']>,
 ): ResourceValueRules => ({ ...rules, description: { ...rules.description, ...changes } });
 
-const RULES = RESOURCE_VALUE_RULES;
-
 // The answer as published, pinned by value: the teeth are judged against this literal, so a change to the
 // constants cannot move the base they alter. A change to the answer that this does not match fails the pin.
 const PUBLISHED: ResourceValueRules = {
@@ -219,47 +224,54 @@ const PUBLISHED: ResourceValueRules = {
 	},
 };
 
-suite('the checker of the published answer, against enforcement', () => {
-	test('agrees with enforcement over the externalId witnesses, the empty one included', () => {
-		assert.deepEqual(externalIdDisagreements(RULES, EXTERNAL_ID_WITNESSES), []);
-	});
+// The caps the agreement suite runs at: the least, a cap an instance might set, and the platform's maximum.
+const CAPS = [1, 36, EXTERNAL_ID_MAXIMUM_LENGTH];
 
-	test('agrees with enforcement for every code point from U+0000 to U+10FFFF, lone surrogates included, alone and beside an a', () => {
-		const disagreements = Array.from({ length: 0x110000 }, (_, code) => textOf(code)).flatMap((character) =>
-			externalIdDisagreements(RULES, [character, `a${character}`, `${character}a`]),
-		);
+CAPS.forEach((cap) =>
+	suite(`the checker of the answer at a cap of ${cap}, against enforcement at that cap`, () => {
+		const RULES = resourceValueRules(cap);
 
-		assert.deepEqual(disagreements, []);
-	});
+		test('agrees with enforcement over the externalId witnesses, the empty one included', () => {
+			assert.deepEqual(externalIdDisagreements(RULES, EXTERNAL_ID_WITNESSES, cap), []);
+		});
 
-	test('agrees with enforcement for display names and descriptions of every witness', () => {
-		assert.deepEqual(displayNameDisagreements(RULES, DISPLAY_NAME_WITNESSES), []);
-		assert.deepEqual(descriptionDisagreements(RULES, DESCRIPTION_WITNESSES), []);
-	});
+		test('agrees with enforcement for every code point from U+0000 to U+10FFFF, lone surrogates included, alone and beside an a', () => {
+			const disagreements = Array.from({ length: 0x110000 }, (_, code) => textOf(code)).flatMap((character) =>
+				externalIdDisagreements(RULES, [character, `a${character}`, `${character}a`], cap),
+			);
 
-	test('agrees with enforcement for generated texts near every limit, built from allowed, refused, marker and decomposed fragments', () => {
-		fastCheck.assert(
-			fastCheck.property(NEAR_LIMIT, (value) => {
-				assert.equal(
-					acceptsExternalId(RULES, value),
-					externalIdRulesBroken(value).length === 0,
-					`externalId ${JSON.stringify(value)}`,
-				);
-				assert.equal(
-					acceptsDisplayName(RULES, value),
-					displayNameRuleBroken(value) === undefined,
-					`displayName ${JSON.stringify(value)}`,
-				);
-				assert.equal(
-					acceptsDescription(RULES, value),
-					descriptionRuleBroken(value) === undefined,
-					`description ${JSON.stringify(value)}`,
-				);
-			}),
-			{ numRuns: 3000 },
-		);
-	});
-});
+			assert.deepEqual(disagreements, []);
+		});
+
+		test('agrees with enforcement for display names and descriptions of every witness', () => {
+			assert.deepEqual(displayNameDisagreements(RULES, DISPLAY_NAME_WITNESSES), []);
+			assert.deepEqual(descriptionDisagreements(RULES, DESCRIPTION_WITNESSES), []);
+		});
+
+		test('agrees with enforcement for generated texts near every limit, built from allowed, refused, marker and decomposed fragments', () => {
+			fastCheck.assert(
+				fastCheck.property(NEAR_LIMIT, (value) => {
+					assert.equal(
+						acceptsExternalId(RULES, value),
+						externalIdRulesBroken(value, cap).length === 0,
+						`externalId ${JSON.stringify(value)}`,
+					);
+					assert.equal(
+						acceptsDisplayName(RULES, value),
+						displayNameRuleBroken(value) === undefined,
+						`displayName ${JSON.stringify(value)}`,
+					);
+					assert.equal(
+						acceptsDescription(RULES, value),
+						descriptionRuleBroken(value) === undefined,
+						`description ${JSON.stringify(value)}`,
+					);
+				}),
+				{ numRuns: 3000 },
+			);
+		});
+	}),
+);
 
 suite('the drift guard has teeth: an altered answer disagrees with enforcement', () => {
 	// Each range of the default character set, dropped in turn, is caught by the ASCII witnesses.
@@ -269,7 +281,10 @@ suite('the drift guard has teeth: an altered answer disagrees with enforcement',
 				characters: PUBLISHED.externalId.characters.filter((range) => range !== dropped),
 			});
 
-			assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES), []);
+			assert.notDeepEqual(
+				externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES, EXTERNAL_ID_MAXIMUM_LENGTH),
+				[],
+			);
 		});
 	});
 
@@ -279,26 +294,29 @@ suite('the drift guard has teeth: an altered answer disagrees with enforcement',
 				firstCharacters: PUBLISHED.externalId.firstCharacters.filter((range) => range !== dropped),
 			});
 
-			assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES), []);
+			assert.notDeepEqual(
+				externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES, EXTERNAL_ID_MAXIMUM_LENGTH),
+				[],
+			);
 		});
 	});
 
 	test('an externalId maximumLength of 127 disagrees with enforcement at 128 characters', () => {
 		const altered = withExternalId(PUBLISHED, { maximumLength: EXTERNAL_ID_MAXIMUM_LENGTH - 1 });
 
-		assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES), []);
+		assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES, EXTERNAL_ID_MAXIMUM_LENGTH), []);
 	});
 
 	test('an externalId maximumLength of 129 disagrees with enforcement at 129 characters', () => {
 		const altered = withExternalId(PUBLISHED, { maximumLength: EXTERNAL_ID_MAXIMUM_LENGTH + 1 });
 
-		assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES), []);
+		assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES, EXTERNAL_ID_MAXIMUM_LENGTH), []);
 	});
 
 	test('an externalId minimumLength of 2 disagrees with enforcement at one character', () => {
 		const altered = withExternalId(PUBLISHED, { minimumLength: EXTERNAL_ID_MINIMUM_LENGTH + 1 });
 
-		assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES), []);
+		assert.notDeepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES, EXTERNAL_ID_MAXIMUM_LENGTH), []);
 	});
 
 	// Not a tooth: an empty externalId has no first character, so the firstCharacters rule already
@@ -307,7 +325,7 @@ suite('the drift guard has teeth: an altered answer disagrees with enforcement',
 	test('an externalId minimumLength of 0 changes no judgement, since the first-character rule already refuses the empty one', () => {
 		const altered = withExternalId(PUBLISHED, { minimumLength: 0 });
 
-		assert.deepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES), []);
+		assert.deepEqual(externalIdDisagreements(altered, EXTERNAL_ID_WITNESSES, EXTERNAL_ID_MAXIMUM_LENGTH), []);
 	});
 
 	test('a displayName maximumLength of 255 disagrees with enforcement at 256 characters', () => {
@@ -347,7 +365,7 @@ suite('the drift guard has teeth: an altered answer disagrees with enforcement',
 			),
 		});
 
-		assert.notDeepEqual(externalIdDisagreements(altered, ['a__missing__b']), []);
+		assert.notDeepEqual(externalIdDisagreements(altered, ['a__missing__b'], EXTERNAL_ID_MAXIMUM_LENGTH), []);
 	});
 
 	// Not teeth: under the default character set `*` and `set_id:` hold a character outside the set, so
@@ -382,8 +400,16 @@ suite('the drift guard has teeth: an altered answer disagrees with enforcement',
 });
 
 suite('the published answer', () => {
+	const RESOURCE_VALUE_RULES = resourceValueRules(EXTERNAL_ID_MAXIMUM_LENGTH);
+
 	test('is the literal answer the Management API publishes, pinned by value', () => {
 		assert.deepEqual(RESOURCE_VALUE_RULES, PUBLISHED);
+	});
+
+	test("answers the instance's cap as the externalId's maximumLength, whatever it is", () => {
+		assert.equal(resourceValueRules(1).externalId.maximumLength, 1);
+		assert.equal(resourceValueRules(36).externalId.maximumLength, 36);
+		assert.equal(resourceValueRules(36).externalId.minimumLength, EXTERNAL_ID_MINIMUM_LENGTH);
 	});
 
 	test('is built from the constants enforcement reads', () => {

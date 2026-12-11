@@ -10,6 +10,7 @@ const REQUIRED = '{"eventSource":"usher","issuer":"https://access.example.org/us
 const defaultsWith = (overrides: Readonly<Record<string, unknown>>): Record<string, unknown> => ({
 	backChannelLogout: SETTING_DEFINITIONS.backChannelLogout.fallback,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },

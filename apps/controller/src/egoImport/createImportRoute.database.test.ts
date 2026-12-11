@@ -3,7 +3,13 @@ import { suite, test, type TestContext } from 'node:test';
 
 import pg from 'pg';
 
-import { administratorCaller, assertRefused, assertSucceeded, importFromEgo } from '../../testing/harness/admin.js';
+import {
+	administratorCaller,
+	assertRefused,
+	assertSucceeded,
+	importFromEgo,
+	updateSettings,
+} from '../../testing/harness/admin.js';
 import { rowCounts, storedGrants } from '../../testing/fixtures/grants.js';
 import { type Harness, withHarness } from '../../testing/harness/harness.js';
 import { POLICY_TABLES, qualified } from '../../testing/harness/policy.js';
@@ -175,6 +181,97 @@ suite("the EGO import's study details", () => {
 				description: 'a'.repeat(4096),
 				name: `e\u0301${'a'.repeat(255)}`,
 			});
+		});
+	});
+});
+
+suite("the EGO import's study ids under an instance's cap on an externalId's length", () => {
+	const LONG_STUDY = 'A'.repeat(37);
+
+	// EGO's export of one study whose id is 37 characters, holding data, with no member and no grant to write.
+	const longStudyExport = () => ({
+		formatVersion: 1,
+		groups: [],
+		policies: [
+			{
+				groupPermissions: [],
+				id: 'policy-long',
+				name: `WW-STUDY-${LONG_STUDY}`,
+				userPermissions: [],
+			},
+		],
+		studiesHoldingData: [LONG_STUDY],
+		users: [],
+	});
+
+	test('reports a dry run study holding data whose id is 37 characters as tooLong under an instance cap of 36', async (context: TestContext) => {
+		await withDirectory(context, 'global.anyone', async (harness) => {
+			const administrator = await administratorCaller(harness);
+			assertSucceeded(
+				await updateSettings(administrator, { externalIdMaximumLength: 36 }),
+				'capping the externalId length at 36',
+			);
+
+			const dry = await importFromEgo(administrator, longStudyExport(), {
+				apply: false,
+				audiences: [harness.applications[0]?.id ?? ''],
+				configuration: CONFIGURATION,
+			});
+
+			assertSucceeded(dry, 'the dry run');
+			const { studies } = dry.body as { studies: { outcome: string; reasons: string[]; studyId: string }[] };
+			assert.deepEqual(
+				studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+				[{ outcome: 'reported', reasons: ['tooLong'], studyId: LONG_STUDY }],
+			);
+		});
+	});
+
+	test('registers a 36-character study and reports a data-holding 37-character one, writing no resource for it, under a cap of 36', async (context: TestContext) => {
+		await withDirectory(context, 'global.anyone', async (harness) => {
+			const administrator = await administratorCaller(harness);
+			assertSucceeded(
+				await updateSettings(administrator, { externalIdMaximumLength: 36 }),
+				'capping the externalId length at 36',
+			);
+			const fitting = 'A'.repeat(36);
+			const long = 'B'.repeat(37);
+			const exported = {
+				formatVersion: 1,
+				groups: [],
+				policies: [fitting, long].map((studyId) => ({
+					groupPermissions: [],
+					id: `policy-${studyId.length}-${studyId.slice(0, 1)}`,
+					name: `WW-STUDY-${studyId}`,
+					userPermissions: [],
+				})),
+				studiesHoldingData: [long],
+				users: [],
+			};
+			const externalIdsHeld = async (): Promise<string[]> =>
+				(
+					await harness.clients.migration.query<{ externalId: string }>(
+						`SELECT external_id AS "externalId" FROM ${pg.escapeIdentifier(harness.database.schema)}.resources`,
+					)
+				).rows.map(({ externalId }) => externalId);
+			const before = await externalIdsHeld();
+
+			const real = await importFromEgo(administrator, exported, {
+				apply: true,
+				audiences: [harness.applications[0]?.id ?? ''],
+				configuration: CONFIGURATION,
+			});
+
+			assertSucceeded(real, 'the run');
+			const { studies } = real.body as { studies: { outcome: string; reasons: string[]; studyId: string }[] };
+			assert.deepEqual(
+				studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+				[
+					{ outcome: 'registered', reasons: [], studyId: fitting },
+					{ outcome: 'reported', reasons: ['tooLong'], studyId: long },
+				],
+			);
+			assert.deepEqual((await externalIdsHeld()).toSorted(), [...before, fitting].toSorted());
 		});
 	});
 });

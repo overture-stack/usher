@@ -1,3 +1,4 @@
+import { EXTERNAL_ID_MAXIMUM_LENGTH } from '../externalIdMaximumLength.js';
 import { readFirstUser } from './readFirstUser.js';
 import { readGrantRateThreshold } from './readGrantRateThreshold.js';
 import { DEFAULT_GRANT_RULES, readGrantRules } from './readGrantRules.js';
@@ -107,6 +108,12 @@ const TIMER_MILLISECONDS = wholeNumber(1, LONGEST_TIMER_MILLISECONDS);
 export const SETTING_DEFINITIONS: { readonly [Name in SettingName]: SettingDefinition<Name> } = {
 	backChannelLogout: { changeable: true, fallback: true, read: switchValue, severity: 'critical' },
 	eventSource: { changeable: false, read: text(true) },
+	externalIdMaximumLength: {
+		changeable: true,
+		fallback: EXTERNAL_ID_MAXIMUM_LENGTH,
+		read: wholeNumber(1, EXTERNAL_ID_MAXIMUM_LENGTH),
+		severity: 'warning',
+	},
 	firstUser: { changeable: false, fallback: { realmRole: 'usher-first-user' }, read: readFirstUser },
 	grantAutoAccept: { changeable: true, fallback: false, read: switchValue, severity: 'critical' },
 	grantRateThreshold: {

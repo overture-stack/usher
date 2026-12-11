@@ -45,6 +45,9 @@ export const liveSettingsOf = (
 	get eventSource() {
 		return source.current().eventSource;
 	},
+	get externalIdMaximumLength() {
+		return source.current().externalIdMaximumLength;
+	},
 	get firstUser() {
 		return source.current().firstUser;
 	},

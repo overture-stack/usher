@@ -238,7 +238,7 @@ both folders hold, `channel.ts` and `database.ts`, mean the harness's; the fixtu
   `sendSlowly` sends an operation's headers at once and a large body slowly, and tells whether the
   answer came before the body ended; `BODY_LIMIT_BYTES` holds each endpoint's body limit, and
   `namesBodyLimit` finds it in a `bodyTooLarge` refusal's detail. `EXTERNAL_ID_MAXIMUM_LENGTH` is the
-  longest externalId [`registerResource`](../openapi.json) allows, beside the registration helpers. `MANAGEMENT_ROUTES` holds every
+  platform's longest externalId, which an instance's `externalIdMaximumLength` may not pass, beside the registration helpers. `MANAGEMENT_ROUTES` holds every
   Management API operation as the contract's routes name it, `managementRouteOf` matches a request's
   method and path to one, and `managementRouteOfOperation` reads the route an operation reaches from
   the request it sends to a recording server.

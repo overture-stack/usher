@@ -21,6 +21,7 @@ interface FakeStore {
 const HELD_ROWS: readonly StoredRow[] = [
 	{ name: 'backChannelLogout', value: true },
 	{ name: 'eventSource', value: 'usher' },
+	{ name: 'externalIdMaximumLength', value: 128 },
 	{ name: 'firstUser', value: { realmRole: 'usher-first-user' } },
 	{ name: 'grantAutoAccept', value: false },
 	{ name: 'grantRateThreshold', value: { operationCount: 10, windowSeconds: 60 } },
@@ -79,6 +80,7 @@ const readerOf = (store: FakeStore) => ({
 const HELD_SETTINGS: HeldSettings = {
 	backChannelLogout: true,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },

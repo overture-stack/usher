@@ -90,6 +90,7 @@ export const readSeedFile = (text: string): SeedReading => {
 	const readings: Readings = {
 		backChannelLogout: readSetting(members, 'backChannelLogout'),
 		eventSource: readSetting(members, 'eventSource'),
+		externalIdMaximumLength: readSetting(members, 'externalIdMaximumLength'),
 		firstUser: readSetting(members, 'firstUser'),
 		grantAutoAccept: readSetting(members, 'grantAutoAccept'),
 		grantRateThreshold: readSetting(members, 'grantRateThreshold'),

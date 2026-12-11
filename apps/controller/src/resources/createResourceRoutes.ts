@@ -37,7 +37,7 @@ import {
 } from './resourceStore.js';
 import { resourceUpdateOperation } from './resourceUpdateOperation.js';
 import { resourceView } from './resourceView.js';
-import { RESOURCE_VALUE_RULES } from './resourceValueRules.js';
+import { resourceValueRules } from './resourceValueRules.js';
 import type { ListingQuery, Reader, Registration, ResourceOperationsSettings } from './types.js';
 import { wideningRequestOperations } from './wideningRequestOperations.js';
 
@@ -157,8 +157,8 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
  * succeeds and writes nothing. A refusal inside a change's transaction rolls it back whole.
  *
  * `GET /admin/resource-value-rules` answers the rules a resource's externalId, display name and
- * description keep, from {@link RESOURCE_VALUE_RULES}, to any signed-in principal, and records
- * nothing.
+ * description keep, from {@link resourceValueRules} with the instance's current `externalIdMaximumLength`
+ * as the externalId's maximum length, to any signed-in principal, and records nothing.
  *
  * A read and a listing record no event. A read answers a resource to a principal who may see it: a
  * platform administrator, who sees a retired resource too; a holder of a live grant on it that
@@ -238,7 +238,7 @@ export const createResourceRoutes = (
 		body: 'required',
 		event: { named: async () => ({}), type: 'resource.registration' },
 		method: 'POST',
-		readInput: (body, { principal }) => readRegistration(body, principal.subject),
+		readInput: (body, { principal }) => readRegistration(body, principal.subject, settings.externalIdMaximumLength),
 		route: '/admin/resources',
 		run: async ({ input, principal, sourceIp }) => {
 			const named = await ownerSubjects(directory, input.owners, principal.subject);
@@ -423,7 +423,7 @@ export const createResourceRoutes = (
 		method: 'GET',
 		readInput: noInput,
 		route: '/admin/resource-value-rules',
-		run: async () => answered(200, RESOURCE_VALUE_RULES),
+		run: async () => answered(200, resourceValueRules(settings.externalIdMaximumLength)),
 	};
 
 	const lifecycle = resourceLifecycleOperations({ settings, store, trail });

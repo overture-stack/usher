@@ -25,9 +25,10 @@ suite('a registration refused for an externalId a resource holds already', () =>
 
 suite("the refusals naming an externalId's rule, their details as they were written", () => {
 	test('keep each detail byte for byte, built from the limits and the filter markers they name', () => {
-		assert.equal(externalIdProblem('length').detail, 'externalId holds from 1 to 128 characters.');
+		assert.equal(externalIdProblem('length', 128).detail, 'externalId holds from 1 to 128 characters.');
+		assert.equal(externalIdProblem('length', 36).detail, 'externalId holds from 1 to 36 characters.');
 		assert.equal(
-			externalIdProblem('filterMarker').detail,
+			externalIdProblem('filterMarker', 128).detail,
 			'externalId holds none of the filter markers *, __missing__ and set_id:.',
 		);
 	});

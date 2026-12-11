@@ -11,6 +11,7 @@ const HISTORY = [{ recordedAt: 100, seconds: 300 }] as unknown as SignInTokenMax
 const HELD: HeldSettings = {
 	backChannelLogout: true,
 	eventSource: 'https://usher.example.org/controller',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },

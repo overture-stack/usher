@@ -1,6 +1,6 @@
 import { type Problem, problem } from '../http/index.js';
 import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
-import { EXTERNAL_ID_MAXIMUM_LENGTH, EXTERNAL_ID_MINIMUM_LENGTH, FILTER_MARKERS } from './externalId.js';
+import { EXTERNAL_ID_MINIMUM_LENGTH, FILTER_MARKERS } from './externalId.js';
 import { RESOURCE_DETAIL_NAME_MAXIMUM_LENGTH } from './resourceDetailName.js';
 import type { ExternalIdRule, ResourceDetailNameRule } from './types.js';
 import { WIDENING_LAPSE_DAYS } from './wideningRequest.js';
@@ -185,8 +185,8 @@ const inProse = (items: readonly string[]): string => {
 	return items.length < 2 ? last : `${items.slice(0, -1).join(', ')} and ${last}`;
 };
 
-// One refusal for each rule of an externalId's form, each naming its rule alone.
-const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.freeze({
+// One refusal for each rule of an externalId's form that names no length, each naming its rule alone.
+const EXTERNAL_ID_PROBLEMS: Readonly<Record<Exclude<ExternalIdRule, 'length'>, Problem>> = Object.freeze({
 	characters: problem(
 		'externalIdCharacters',
 		422,
@@ -199,12 +199,6 @@ const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.f
 		'externalId holds a filter marker',
 		`externalId holds none of the filter markers ${inProse(FILTER_MARKERS)}.`,
 	),
-	length: problem(
-		'externalIdLength',
-		422,
-		'externalId length',
-		`externalId holds from ${EXTERNAL_ID_MINIMUM_LENGTH} to ${EXTERNAL_ID_MAXIMUM_LENGTH} characters.`,
-	),
 	normalization: problem(
 		'externalIdNotNormalized',
 		422,
@@ -213,12 +207,24 @@ const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.f
 	),
 });
 
+// The refusal of an externalId holding too many or too few characters, naming the instance's maximum.
+const externalIdLengthProblem = (maximumLength: number): Problem =>
+	problem(
+		'externalIdLength',
+		422,
+		'externalId length',
+		`externalId holds from ${EXTERNAL_ID_MINIMUM_LENGTH} to ${maximumLength} characters.`,
+	);
+
 /**
- * The refusal of an externalId breaking a rule of its form, naming that rule.
+ * The refusal of an externalId breaking a rule of its form, naming that rule. A length rule names the instance's
+ * maximum, and no refusal quotes the externalId sent.
  *
  * @param rule the rule broken.
+ * @param maximumLength the instance's `externalIdMaximumLength` setting.
  */
-export const externalIdProblem = (rule: ExternalIdRule): Problem => EXTERNAL_ID_PROBLEMS[rule];
+export const externalIdProblem = (rule: ExternalIdRule, maximumLength: number): Problem =>
+	rule === 'length' ? externalIdLengthProblem(maximumLength) : EXTERNAL_ID_PROBLEMS[rule];
 
 // One refusal for each rule of a resource detail's name, each naming its rule alone.
 const RESOURCE_DETAIL_NAME_PROBLEMS: Readonly<Record<ResourceDetailNameRule, Problem>> = Object.freeze({

@@ -9,6 +9,7 @@ import {
 	PROBLEMS,
 	personCaller,
 	readResourceValueRules,
+	updateSettings,
 } from '../../testing/harness/admin.js';
 import { auditRows } from '../../testing/harness/auditEvents.js';
 import { PEOPLE } from '../../testing/harness/exchange.js';
@@ -45,6 +46,31 @@ const PUBLISHED_RULES = {
 };
 
 suite('the resource value rules operation', () => {
+	test("answers the instance's externalIdMaximumLength as maximumLength, following a change of the setting without a restart", async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+				const before = await readResourceValueRules(administrator);
+				assertSucceeded(before, 'reading the value rules at the default cap');
+				assert.deepEqual(before.body, PUBLISHED_RULES);
+
+				assertSucceeded(
+					await updateSettings(administrator, { externalIdMaximumLength: 36 }),
+					'capping the externalId length at 36',
+				);
+				const after = await readResourceValueRules(administrator);
+
+				assertSucceeded(after, 'reading the value rules at the cap of 36');
+				assert.deepEqual(after.body, {
+					...PUBLISHED_RULES,
+					externalId: { ...PUBLISHED_RULES.externalId, maximumLength: 36 },
+				});
+			},
+			context,
+		);
+	});
+
 	test('answers the published rules 200 to a signed-in person who is no administrator, and to an administrator alike, recording nothing', async (context) => {
 		await withHarness(
 			{ fixture: FIXTURE },

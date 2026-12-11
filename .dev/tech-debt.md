@@ -212,3 +212,17 @@ fix: have `endReplaceableGrant` lock the live grant on its terms in a statement 
 `UPDATE`, so the `UPDATE` reads the acceptance it waited on, ends nothing, and the creation answers
 409 `alreadyHolds`.
 standalone: yes
+
+No stored externalId may exceed the instance's `externalIdMaximumLength`, but a lowering of that
+setting and a write of a resource can each pass the other's check. A registration reads the maximum
+when its body is checked, and the EGO import once per run, each before the transaction inserting its
+resources, while a change of the setting checks the longest externalId stored inside its own
+transaction. A write that read the old maximum and commits after the change's check stores an
+externalId longer than the new maximum, and the change, which did not see that row, commits. Every
+other Controller instance also keeps the old maximum until it next rereads the settings, within
+`noticeRereadMilliseconds`, so the window spans instances.
+fix: a registration and an import run read the maximum inside the transaction inserting their
+resources, from the settings row `FOR SHARE`, which waits on a change holding that row `FOR UPDATE`,
+and judge each externalId against it there. A change then either sees the rows of a write that
+committed first, or the write waits for it and reads the new maximum.
+standalone: yes

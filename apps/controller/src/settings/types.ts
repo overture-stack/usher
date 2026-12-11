@@ -2,6 +2,7 @@
 export type SettingName =
 	| 'backChannelLogout'
 	| 'eventSource'
+	| 'externalIdMaximumLength'
 	| 'firstUser'
 	| 'grantAutoAccept'
 	| 'grantRateThreshold'
@@ -89,6 +90,12 @@ export interface Settings {
 
 	/** The source named on every audit event. Fixed after the first run. */
 	eventSource: string;
+
+	/**
+	 * The longest externalId a registration or the EGO import accepts, in code points, at most
+	 * 128, the platform's maximum. Lowering it below the longest externalId a resource holds is refused.
+	 */
+	externalIdMaximumLength: number;
 
 	/** The first user nominating the first administrator. Fixed after the first run. */
 	firstUser: FirstUser;

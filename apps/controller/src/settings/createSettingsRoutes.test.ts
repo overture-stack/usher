@@ -31,6 +31,7 @@ interface World {
 const SEEDED_ROWS: readonly { name: string; value: unknown }[] = [
 	{ name: 'backChannelLogout', value: true },
 	{ name: 'eventSource', value: 'https://usher.example.org/controller' },
+	{ name: 'externalIdMaximumLength', value: 128 },
 	{ name: 'firstUser', value: { realmRole: 'usher-first-user' } },
 	{ name: 'grantAutoAccept', value: false },
 	{ name: 'grantRateThreshold', value: { operationCount: 10, windowSeconds: 60 } },
@@ -232,6 +233,7 @@ suite('the settings operations, for platform administrators alone', () => {
 		assert.deepEqual(JSON.parse(answer.body), {
 			backChannelLogout: true,
 			eventSource: 'https://usher.example.org/controller',
+			externalIdMaximumLength: 128,
 			firstUser: { realmRole: 'usher-first-user' },
 			grantAutoAccept: false,
 			grantRateThreshold: { operationCount: 10, windowSeconds: 60 },

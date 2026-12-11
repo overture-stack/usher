@@ -11,6 +11,7 @@ const SETTING_NAMES = Object.keys(SETTING_DEFINITIONS) as readonly SettingName[]
 const DEFAULT_VALUES: Readonly<Record<string, unknown>> = {
 	backChannelLogout: true,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },
@@ -44,6 +45,7 @@ const rowsWith = (
 const settingsOfDefaults = (): Settings => ({
 	backChannelLogout: true,
 	eventSource: 'usher',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRateThreshold: { operationCount: 10, windowSeconds: 60 },

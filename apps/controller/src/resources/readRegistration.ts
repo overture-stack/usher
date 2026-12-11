@@ -123,7 +123,8 @@ const ownersNamed = (owners: unknown, callerSubject: string): InputReading<reado
  * missing; a member holding a value of another type, `null` included, `curatorsReachStagedRecords`
  * holding anything but `true` or `false`, and `details` anything but an object whose values are each a
  * string, `null` among them refused as any other; or an owner naming its subject or its address as
- * anything but a string. Its rules are then judged in turn, each refused 422: the externalId's form;
+ * anything but a string. Its rules are then judged in turn, each refused 422: the externalId's form, its
+ * length judged against the instance's `externalIdMaximumLength`;
  * a display name blank, or longer than 256 characters once normalized to NFC; a description longer
  * than 4096 characters once normalized to NFC; an access level missing, or other than `open`,
  * `registered` and `grant`; an owner naming other than exactly one person, or an address out of an
@@ -138,10 +139,12 @@ const ownersNamed = (owners: unknown, callerSubject: string): InputReading<reado
  *
  * @param body the body's object, or none for a request sending none.
  * @param callerSubject the subject of the platform administrator registering.
+ * @param maximumLength the instance's `externalIdMaximumLength` setting, the longest externalId accepted.
  */
 export const readRegistration = (
 	body: Readonly<Record<string, unknown>> | undefined,
 	callerSubject: string,
+	maximumLength: number,
 ): InputReading<Registration> => {
 	const sent = body ?? {};
 	const shape = shapeProblem(sent) ?? ownerShapeProblem(sent['owners']);
@@ -159,9 +162,9 @@ export const readRegistration = (
 	const curatorsReachStagedRecords = sent['curatorsReachStagedRecords'] === true;
 	const owners = sent['owners'];
 	const applications = sent['applications'];
-	const broken = externalIdRuleBroken(externalId);
+	const broken = externalIdRuleBroken(externalId, maximumLength);
 	if (broken !== undefined) {
-		return refused(externalIdProblem(broken));
+		return refused(externalIdProblem(broken, maximumLength));
 	}
 	const nameProblem = displayNameProblem(displayName);
 	if (nameProblem !== undefined) {

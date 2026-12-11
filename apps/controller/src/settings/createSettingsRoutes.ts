@@ -19,7 +19,7 @@ import type { ChangeableSettingName, GrantRuleCategory, GrantRuleResource, Grant
 import { readGrantRules } from './readGrantRules.js';
 import { SETTING_DEFINITIONS } from './settingDefinitions.js';
 import { readHeldSettings, type StoredSetting } from './readStoredSettings.js';
-import { SETTINGS_PROBLEMS } from './settingsProblems.js';
+import { longerExternalIdHeld, SETTINGS_PROBLEMS } from './settingsProblems.js';
 
 /** What the settings operations are built on: the configuration they judge against, the store and the trail. */
 export interface SettingsOperationsSettings {
@@ -201,6 +201,17 @@ const registeredSubmitterCategory = async (
 	return rows[0] === undefined ? undefined : `global.${rows[0].name}`;
 };
 
+// The length, in characters, of the longest externalId any resource holds, a retired one included, read in the
+// change's transaction: 0 while no resource is registered. A character counts once, as the externalId rules count it.
+const longestExternalIdHeld = async (connection: pg.ClientBase, schema: string): Promise<number> =>
+	Number(
+		(
+			await connection.query<{ longest: number | string | null }>(
+				`SELECT max(char_length(external_id)) AS longest FROM ${pg.escapeIdentifier(schema)}.resources`,
+			)
+		).rows[0]?.longest ?? 0,
+	);
+
 // Whether two lists of grant rules, each read by the validator, are the same rules in the same order.
 const sameRules = (previous: GrantRules, next: GrantRules): boolean =>
 	JSON.stringify(previous) === JSON.stringify(next);
@@ -220,7 +231,9 @@ const refused = (problem: (typeof SETTINGS_PROBLEMS)[keyof typeof SETTINGS_PROBL
  * nothing, a submitter category a change names stored and answered under the spelling its registration gave and
  * refused 422 `unregisteredSubmitterCategory` when it is not a global category the store holds, and `null` unsetting
  * it: a change equal to the stored values writes nothing and records nothing, and a change lays its guards
- * over the caller's own token and over the back-channel logout audiences. A stored row breaking its rule is answered
+ * over the caller's own token and over the back-channel logout audiences. A lowering of `externalIdMaximumLength`
+ * below the longest externalId any resource holds, a retired one included, is refused 409 `longerExternalIdHeld`,
+ * judged inside the change's transaction. A stored row breaking its rule is answered
  * 503 `storedSettingsInvalid`, with no value, and the instance answering a change holds it at once.
  *
  * @param operations the settings the operations read, the store they read it from and the trail a change is made in.
@@ -381,6 +394,13 @@ export const createSettingsRoutes = (
 						backChannelLogoutAudiences.length === 0
 					) {
 						return refused(SETTINGS_PROBLEMS.backChannelLogoutNeedsAudiences);
+					}
+					const maximumLength = changes.find(({ name }) => name === 'externalIdMaximumLength');
+					if (typeof maximumLength?.value === 'number') {
+						const longest = await longestExternalIdHeld(connection, databaseSchema);
+						if (maximumLength.value < longest) {
+							return refused(longerExternalIdHeld(longest));
+						}
 					}
 					const administrator = await administratorStoreOf(connection).findPerson(principal.subject);
 					if (administrator === undefined) {

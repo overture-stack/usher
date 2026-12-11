@@ -80,7 +80,8 @@ const unwritten = (member: Member, reason: ReportedMember['reason']): ReportedMe
  * rule, the import's own (a filter marker, `__proto__` or an empty id) included, or whose id differs
  * only in letter case from another study's or a resource's, or whose resource is retired, is always
  * reported. A study whose display name or description breaks registration's rules is reported too,
- * unless its resource exists already or it is skipped: details never change an existing resource.
+ * unless its resource exists already or it is skipped: details never change an existing resource. The
+ * cap judges a study whose resource does not exist yet, so an existing one over the cap is not `tooLong`.
  *
  * Each member of an imported study gets one submitter grant only when:
  * - EGO holds them as approved;
@@ -101,10 +102,14 @@ export const planImport = (input: ImportInput): ImportPlan => {
 	const definedDetails: ReadonlySet<string> = new Set(store.definedDetailNames);
 	const detailsOf = (studyId: string) => exported.studyDetails?.find((details) => details.studyId === studyId);
 
-	const planned = readStudies(exported, configuration).map((study) => {
+	const planned = readStudies(exported, configuration, store.externalIdMaximumLength).map((study) => {
 		const judged = storeJudgement(study, store.resources);
 		const studyDetails = detailsOf(study.studyId);
-		const baseReasons = [...study.reasons, ...judged.reasons];
+		// The cap judges only a study the run would register: a resource held already keeps its id, so it is not
+		// reported tooLong, and any other id rule it breaks still counts.
+		const idReasons =
+			judged.outcome === 'existing' ? study.reasons.filter((reason) => reason !== 'tooLong') : study.reasons;
+		const baseReasons = [...idReasons, ...judged.reasons];
 		const skipped =
 			baseReasons.length > 0 &&
 			!holdingData.has(study.studyId) &&

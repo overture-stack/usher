@@ -261,4 +261,36 @@ suite('the seed file a run cannot read or parse', () => {
 		);
 		assert.deepEqual(await settingsOf(owner, database.schema), before);
 	});
+
+	test('seeds a first run with externalIdMaximumLength 36 at 36', async (context: TestContext) => {
+		const database = await openEmptyDatabase(context);
+		const seedFile = await writeSeedText(JSON.stringify({ ...FIRST_MEMBERS, externalIdMaximumLength: 36 }));
+
+		await migrateWith(database, seedFile);
+
+		const owner = await database.connect('migration');
+		const { rows } = await owner.query<{ value: unknown }>(
+			`SELECT value FROM ${database.schema}.settings WHERE name = 'externalIdMaximumLength'`,
+		);
+		assert.deepEqual(rows, [{ value: 36 }]);
+	});
+
+	test('refuses a first run whose file gives externalIdMaximumLength 200, naming USHER_SEED_FILE and the rule, writing nothing', async (context: TestContext) => {
+		const database = await openEmptyDatabase(context);
+		const seedFile = await writeSeedText(JSON.stringify({ ...FIRST_MEMBERS, externalIdMaximumLength: 200 }));
+
+		const answer = await spawnSchemaMigrationCommand(
+			schemaMigrationEnvironmentFor({
+				databaseUrl: database.urlFor('migration'),
+				runtimeRole: DATABASE_ROLES.runtime,
+				schema: database.schema,
+				seedFile,
+			}),
+		);
+
+		assert.notEqual(answer.exitCode, 0);
+		assert.match(answer.stderr, /USHER_SEED_FILE/u);
+		assert.match(answer.stderr, /externalIdMaximumLength is not a whole number from 1 to 128/u);
+		assert.deepEqual(await appliedMigrations(await database.connect('migration')), []);
+	});
 });

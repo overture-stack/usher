@@ -68,6 +68,7 @@ const INPUT: fastCheck.Arbitrary<ImportInput> = fastCheck
 		},
 		store: {
 			definedDetailNames: [],
+			externalIdMaximumLength: 128,
 			resources: existing ? [{ externalId: 'A1', retired: false }] : [],
 			submitterGrants: [],
 		},

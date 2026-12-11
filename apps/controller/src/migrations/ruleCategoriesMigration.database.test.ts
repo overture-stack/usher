@@ -41,7 +41,9 @@ const migratedHolding = async (context: TestContext, grantRules: unknown): Promi
 	await owner.query('BEGIN');
 	await owner.query(`SELECT set_config('usher.actor_type', 'system', true), set_config('usher.actor_id', '', true)`);
 	// One connection runs one query at a time, so the inserts run in turn, each after the one before.
-	await Object.entries({ ...TEMPLATE_SETTINGS, grantRules }).reduce<Promise<unknown>>(
+	// The cap is added by 0029, so a store at this target holds no row for it.
+	const { externalIdMaximumLength: _added, ...settingsBefore } = TEMPLATE_SETTINGS;
+	await Object.entries({ ...settingsBefore, grantRules }).reduce<Promise<unknown>>(
 		(previous, [name, value]) =>
 			previous.then(() =>
 				owner.query(`INSERT INTO ${schema}.settings (name, value, changed_at) VALUES ($1, $2::jsonb, now())`, [

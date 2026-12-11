@@ -61,6 +61,7 @@ export const TEMPLATE_RETENTION_FLOOR_SECONDS = 390;
 export const TEMPLATE_SETTINGS: Settings = {
 	backChannelLogout: true,
 	eventSource: 'https://usher.example.org/controller',
+	externalIdMaximumLength: 128,
 	firstUser: { realmRole: 'usher-first-user' },
 	grantAutoAccept: false,
 	grantRules: [],

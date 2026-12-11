@@ -76,6 +76,7 @@ const standUp = (context: TestContext, directory: DirectoryWorld = ACCOUNTS): St
 				clock: { now: () => NOW },
 				grantAutoAccept: false,
 				databaseSchema: 'usher',
+				externalIdMaximumLength: 128,
 				identityProviderIssuer: ISSUER,
 				stepUpLevel: 'confirmation',
 				stepUpWindowSeconds: 300,

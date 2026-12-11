@@ -74,6 +74,9 @@ export interface ImportStore {
 	/** The resource details the instance defines, by name. */
 	definedDetailNames: readonly string[];
 
+	/** The instance's cap on an externalId's length, in characters: an id over it is `tooLong`. */
+	externalIdMaximumLength: number;
+
 	/** Every resource the store holds, retired ones included. */
 	resources: readonly { externalId: string; retired: boolean }[];
 

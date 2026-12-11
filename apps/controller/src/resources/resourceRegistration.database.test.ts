@@ -17,6 +17,7 @@ import {
 	resourceViewOf,
 	serveResource,
 	stopServingResource,
+	updateSettings,
 } from '../../testing/harness/admin.js';
 import { AUDIT_EVENT_TYPES, auditRows, auditRowTexts, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
 import { holdTable, untilBlocked } from '../../testing/harness/database.js';
@@ -867,6 +868,34 @@ suite("a resource's registration giving values for resource details", () => {
 				assertRuleBroken(refused, 'registering before the definition', PROBLEMS.unknownResourceDetail.code);
 				assertSucceeded(accepted, 'registering after the definition');
 				assert.deepEqual(resourceViewOf(accepted, 'the registration').details, { programme: 'Pilot' });
+			},
+			context,
+		);
+	});
+});
+
+suite("a registration under an instance's cap on an externalId's length", () => {
+	test('registers a 36-character externalId and refuses a 37-character one 422 externalIdLength, its detail naming the cap and not the id, under a cap of 36', async (context) => {
+		await withHarness(
+			{ fixture: FIXTURE },
+			async (harness) => {
+				const administrator = await administratorCaller(harness);
+				assertSucceeded(
+					await updateSettings(administrator, { externalIdMaximumLength: 36 }),
+					'capping the externalId length at 36',
+				);
+				const long = 'B'.repeat(37);
+
+				assertSucceeded(
+					await registerResource(administrator, registration('A'.repeat(36))),
+					'registering a 36-character externalId',
+				);
+				const refused = await registerResource(administrator, registration(long));
+
+				assert.equal(refused.status, 422);
+				assert.equal(refused.problem?.code, 'externalIdLength');
+				assert.equal(refused.problem?.detail, 'externalId holds from 1 to 36 characters.');
+				assert.equal(JSON.stringify(refused.body).includes(long), false);
 			},
 			context,
 		);

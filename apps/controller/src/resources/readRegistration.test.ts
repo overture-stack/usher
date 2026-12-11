@@ -6,8 +6,13 @@ import { ACCESS_LEVELS, readRegistration } from './readRegistration.js';
 // The subject of the platform administrator registering.
 const CALLER = 'subject-administrator';
 
-const read = (body: Readonly<Record<string, unknown>> | undefined): ReturnType<typeof readRegistration> =>
-	readRegistration(body, CALLER);
+// The instance's longest externalId, the platform's maximum, unless a test gives another.
+const PLATFORM_MAXIMUM = 128;
+
+const read = (
+	body: Readonly<Record<string, unknown>> | undefined,
+	maximumLength: number = PLATFORM_MAXIMUM,
+): ReturnType<typeof readRegistration> => readRegistration(body, CALLER, maximumLength);
 
 const REGISTRATION = Object.freeze({
 	accessLevel: 'registered',
@@ -22,6 +27,12 @@ const statusOf = (reading: ReturnType<typeof readRegistration>): number =>
 	reading.kind === 'refused' ? reading.problem.status : 200;
 
 suite("reading a resource's registration", () => {
+	test('judges an externalId against the instance maximum given: 36 is kept, 37 refused externalIdLength', () => {
+		assert.equal(statusOf(read({ ...REGISTRATION, externalId: 'A'.repeat(36) }, 36)), 200);
+		assert.equal(codeOf(read({ ...REGISTRATION, externalId: 'A'.repeat(37) }, 36)), 'externalIdLength');
+		assert.equal(codeOf(read({ ...REGISTRATION, externalId: 'A'.repeat(37) })), 'read');
+	});
+
 	test('reads each access level, and the display name, the description and the applications exactly as sent', () => {
 		const readings = ACCESS_LEVELS.map((accessLevel) =>
 			read({

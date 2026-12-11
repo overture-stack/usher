@@ -3,18 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { suite, test, type TestContext } from 'node:test';
 
-import type pg from 'pg';
+import pg from 'pg';
 
 import {
 	type AdminCaller,
 	assertSucceeded,
 	changeGrantRules,
 	readGrantRules,
+	readSettings,
+	registerResource,
+	retireResource,
 	updateSettings,
 } from '../../testing/harness/admin.js';
 import { auditRows, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
 import { exchange, PEOPLE, type Person } from '../../testing/harness/exchange.js';
 import { type Harness, startInstance, withHarness } from '../../testing/harness/harness.js';
+import { committedInsert, committedQuery, resourceRow } from '../../testing/fixtures/database.js';
+import { POLICY_TABLES, qualified } from '../../testing/harness/policy.js';
 import { cleanupFor } from '../../testing/harness/waiting.js';
 
 // A list of grant rules other than the harness's: the signed-in recipient counts open resources' signed-in records
@@ -496,6 +501,163 @@ suite('the settings, changed through the Management API', () => {
 					status = (await exchange(other.url, { application, credential: token })).status;
 				}
 				assert.equal(status, 403, 'the other instance did not take the change within one reread interval');
+			},
+			context,
+		);
+	});
+});
+
+suite('the externalId length cap, changed through the Management API', () => {
+	// A resource holding an externalId of the length given, registered by the administrator.
+	const holdingExternalId = (caller: AdminCaller, length: number, externalId = 'A'.repeat(length)) =>
+		registerResource(caller, { accessLevel: 'registered', displayName: 'Synthetic study', externalId });
+
+	test('applies a change to 36 at warning, recording the previous 128, and reads it back', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+
+				const answer = await patchOf(harness, caller, { externalIdMaximumLength: 36 });
+
+				assertSucceeded(answer, 'changing the externalId maximum length');
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'externalIdMaximumLength'), 36);
+				const [recorded] = await eventsOf(harness, 'settings.change');
+				assert.equal(recorded?.severity, 'warning');
+				assert.deepEqual((recorded?.data as { changes: unknown }).changes, [
+					{ name: 'externalIdMaximumLength', previousValue: 128, value: 36 },
+				]);
+				const read = await readSettings(caller);
+				assertSucceeded(read, 'reading the settings');
+				assert.equal((read.body as { externalIdMaximumLength: unknown }).externalIdMaximumLength, 36);
+			},
+			context,
+		);
+	});
+
+	test('refuses a change to 36 while a resource holds a 40-character externalId 409 longerExternalIdHeld, writing nothing and recording no change', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				assertSucceeded(await holdingExternalId(caller, 40), 'registering a 40-character externalId');
+				const events = await eventsOf(harness, 'settings.change');
+
+				const refused = await patchOf(harness, caller, { externalIdMaximumLength: 36 });
+
+				assert.equal(refused.status, 409);
+				assert.equal(refused.problem?.code, 'longerExternalIdHeld');
+				assert.equal(
+					refused.problem?.detail,
+					'A resource holds an externalId of 40 characters, a retired one included, so externalIdMaximumLength cannot be set below 40.',
+				);
+				assert.equal(JSON.stringify(refused.body).includes('A'.repeat(40)), false);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'externalIdMaximumLength'), 128);
+				const after = await eventsOf(harness, 'settings.change');
+				assert.deepEqual(
+					after.filter(({ data }) => (data as { result: unknown }).result === 'succeeded'),
+					events.filter(({ data }) => (data as { result: unknown }).result === 'succeeded'),
+				);
+				assert.equal((after.at(-1)?.data as { reason: unknown }).reason, 'longerExternalIdHeld');
+			},
+			context,
+		);
+	});
+
+	test('refuses the same change while the resource holding a 40-character externalId is retired, a retired one counting', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				const externalId = 'A'.repeat(40);
+				assertSucceeded(
+					await holdingExternalId(caller, 40, externalId),
+					'registering a 40-character externalId',
+				);
+				assertSucceeded(await retireResource(caller, externalId), 'retiring the resource');
+
+				const refused = await patchOf(harness, caller, { externalIdMaximumLength: 36 });
+
+				assert.equal(refused.status, 409);
+				assert.equal(refused.problem?.code, 'longerExternalIdHeld');
+				assert.equal(refused.problem?.detail?.includes('40 characters'), true);
+				assert.equal(JSON.stringify(refused.body).includes('A'.repeat(40)), false);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'externalIdMaximumLength'), 128);
+			},
+			context,
+		);
+	});
+
+	test('applies a change to 36 while the longest externalId held is exactly 36 characters', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				assertSucceeded(await holdingExternalId(caller, 36), 'registering a 36-character externalId');
+
+				assertSucceeded(await patchOf(harness, caller, { externalIdMaximumLength: 36 }), 'changing to 36');
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'externalIdMaximumLength'), 36);
+			},
+			context,
+		);
+	});
+
+	test('counts a character outside the Basic Multilingual Plane once: a 30-character externalId of 60 UTF-16 units lets the maximum reach 30, and no lower', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				const externalId = '\u{1F600}'.repeat(30);
+				const { rows } = await harness.clients.migration.query<{ id: string }>(
+					`SELECT id::text AS id FROM ${qualified(POLICY_TABLES.users)} LIMIT 1`,
+				);
+				await committedInsert(
+					harness.clients.migration,
+					POLICY_TABLES.resources,
+					resourceRow(externalId, rows[0]?.id ?? ''),
+				);
+
+				assertSucceeded(await patchOf(harness, caller, { externalIdMaximumLength: 30 }), 'changing to 30');
+				const refused = await patchOf(harness, caller, { externalIdMaximumLength: 29 });
+
+				assert.equal(refused.status, 409);
+				assert.equal(refused.problem?.code, 'longerExternalIdHeld');
+				assert.equal(
+					refused.problem?.detail,
+					'A resource holds an externalId of 30 characters, a retired one included, so externalIdMaximumLength cannot be set below 30.',
+				);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'externalIdMaximumLength'), 30);
+			},
+			context,
+		);
+	});
+
+	test('runs only when the change alters the setting: an unrelated change and the value held already both succeed beside a longer externalId', async (context: TestContext) => {
+		await withHarness(
+			{ applications: [] },
+			async (harness) => {
+				const caller = await administratorOf(harness);
+				const { schema } = harness.database;
+				assertSucceeded(await holdingExternalId(caller, 40), 'registering a 40-character externalId');
+				await committedQuery(
+					harness.clients.migration,
+					`UPDATE ${pg.escapeIdentifier(schema)}.settings SET value = '36'::jsonb WHERE name = 'externalIdMaximumLength'`,
+				);
+
+				assertSucceeded(
+					await patchOf(harness, caller, { noticePageLimit: 250 }),
+					'changing an unrelated setting',
+				);
+				assertSucceeded(
+					await patchOf(harness, caller, { externalIdMaximumLength: 36 }),
+					'changing to the value held',
+				);
+				assert.equal(await storedValueOf(harness.clients.migration, schema, 'externalIdMaximumLength'), 36);
 			},
 			context,
 		);

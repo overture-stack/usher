@@ -23,11 +23,17 @@ type Querying = StoreReader;
  * them all: live if any is, else declined if any is, else revoked.
  *
  * @param store a connection or pool.
- * @param settings the Controller's schema, the trusted issuer, and the run's instant.
+ * @param settings the Controller's schema, the trusted issuer, the run's instant, and the instance's cap on an
+ *   externalId's length.
  */
 export const readImportState = async (
 	store: Querying,
-	{ issuer, now, schema }: { issuer: string; now: Date; schema: string },
+	{
+		externalIdMaximumLength,
+		issuer,
+		now,
+		schema,
+	}: { externalIdMaximumLength: number; issuer: string; now: Date; schema: string },
 ): Promise<StoredImportState> => {
 	const table = (name: string): string => `${pg.escapeIdentifier(schema)}.${name}`;
 	const resources = (
@@ -72,6 +78,7 @@ export const readImportState = async (
 	).rows;
 	return {
 		definedDetailNames: definitions.map(({ name }) => name),
+		externalIdMaximumLength,
 		resourceIds: new Map(resources.map(({ externalId, id }) => [externalId, id])),
 		resources: resources.map(({ externalId, retired }) => ({ externalId, retired })),
 		submitterGrants: grants,

@@ -20,7 +20,12 @@ const SELF_GRANT_DEFAULT_SECONDS = 86_400;
 // The settings later migrations add, which the release at f7913299 did not hold: the grant rate's
 // threshold, from the grant operations migration, and the step-up's, from the step-up settings
 // migration.
-const LATER_SETTINGS: ReadonlySet<string> = new Set(['grantRateThreshold', 'stepUpLevel', 'stepUpWindowSeconds']);
+const LATER_SETTINGS: ReadonlySet<string> = new Set([
+	'externalIdMaximumLength',
+	'grantRateThreshold',
+	'stepUpLevel',
+	'stepUpWindowSeconds',
+]);
 
 // What the release at f7913299 seeded: every setting but the self-grant lifetime and the grant rate's threshold,
 // the values the harness gives its fixed settings and the defaults for the rest.

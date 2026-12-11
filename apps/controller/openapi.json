@@ -2326,7 +2326,7 @@
 								"type": "array"
 							},
 							"maximumLength": {
-								"description": "At most this many characters once normalized to NFC; a longer externalId is refused.",
+								"description": "At most this many characters once normalized to NFC; a longer externalId is refused. This is the instance's `externalIdMaximumLength` setting, at most 128.",
 								"type": "integer"
 							},
 							"minimumLength": {
@@ -2454,6 +2454,12 @@
 					"eventSource": {
 						"description": "The source named on every audit event. Fixed after the first run.",
 						"type": "string"
+					},
+					"externalIdMaximumLength": {
+						"description": "The longest externalId a registration or the EGO import accepts, in code points: a whole number from 1 to 128. Lowering it below an externalId a resource holds, a retired one included, is refused with `409` `longerExternalIdHeld`.",
+						"maximum": 128,
+						"minimum": 1,
+						"type": "integer"
 					},
 					"firstUser": {
 						"description": "Who the first user is: one realm role, or one subject at the identity provider.",
@@ -2591,6 +2597,7 @@
 				"required": [
 					"backChannelLogout",
 					"eventSource",
+					"externalIdMaximumLength",
 					"firstUser",
 					"grantAutoAccept",
 					"grantRateThreshold",
@@ -2619,6 +2626,12 @@
 					"backChannelLogout": {
 						"description": "Whether a back-channel logout from the identity provider is relayed.",
 						"type": "boolean"
+					},
+					"externalIdMaximumLength": {
+						"description": "The longest externalId a registration or the EGO import accepts, in code points: a whole number from 1 to 128. Lowering it below an externalId a resource holds, a retired one included, is refused with `409` `longerExternalIdHeld`.",
+						"maximum": 128,
+						"minimum": 1,
+						"type": "integer"
 					},
 					"grantAutoAccept": {
 						"description": "Whether a grant request is accepted without review.",
@@ -6741,7 +6754,7 @@
 				"tags": ["Resources"]
 			},
 			"post": {
-				"description": "A resource registered nowhere is reached by nobody, since an application reaches only the resources registered as served by it. Its externalId is the value its records carry, so one already registered in any letter case is refused: two resources over one identifier would let whoever governs the second grant access to records governed by the first, and an administrator is never named an owner, since an owner grants themself data with nobody else deciding.\n\nRegisters a resource under its externalId, for platform administrators.\n\n`applications` names every application serving the resource from registration on, and each must be registered. `owners` names its first owners, each one person by subject or by address, as a grant's holder is named, and each person once. Each address is resolved through the directory, in the order named, before anything is written: an address held by no single account is refused with `404` `holderNotFound`, one resolving to the registering administrator with `403` `administratorSelfOwnership`, and one person named twice once the addresses are resolved, by a subject and an address or by two addresses, with `422`. Each is written as an owner grant on the whole resource, with no expiry, in the registration's transaction: a holder the Controller has never met is recorded with it, and its acceptance is recorded with it when the instance accepts grants at creation. A platform administrator never names themself. `details` gives values for resource details by name, each a string, and each name must be a detail the instance defines: a registration naming one it does not define is refused with `422` `unknownResourceDetail`, and nothing of it is written. The values are written in the registration's transaction, and the registration's audit event names the details given, never their values.\n\nAn externalId is in Unicode normalization form C, and from 1 to 128 characters long. It starts with a letter or a digit and holds letters, digits, dots, underscores and hyphens, or the wider set configured for the instance, never a filter marker, and is never `__proto__`. One externalId names one resource in any letter case, a retired resource included.",
+				"description": "A resource registered nowhere is reached by nobody, since an application reaches only the resources registered as served by it. Its externalId is the value its records carry, so one already registered in any letter case is refused: two resources over one identifier would let whoever governs the second grant access to records governed by the first, and an administrator is never named an owner, since an owner grants themself data with nobody else deciding.\n\nRegisters a resource under its externalId, for platform administrators.\n\n`applications` names every application serving the resource from registration on, and each must be registered. `owners` names its first owners, each one person by subject or by address, as a grant's holder is named, and each person once. Each address is resolved through the directory, in the order named, before anything is written: an address held by no single account is refused with `404` `holderNotFound`, one resolving to the registering administrator with `403` `administratorSelfOwnership`, and one person named twice once the addresses are resolved, by a subject and an address or by two addresses, with `422`. Each is written as an owner grant on the whole resource, with no expiry, in the registration's transaction: a holder the Controller has never met is recorded with it, and its acceptance is recorded with it when the instance accepts grants at creation. A platform administrator never names themself. `details` gives values for resource details by name, each a string, and each name must be a detail the instance defines: a registration naming one it does not define is refused with `422` `unknownResourceDetail`, and nothing of it is written. The values are written in the registration's transaction, and the registration's audit event names the details given, never their values.\n\nAn externalId is in Unicode normalization form C, and from 1 to the instance's `externalIdMaximumLength` characters long, at most 128. It starts with a letter or a digit and holds letters, digits, dots, underscores and hyphens, or the wider set configured for the instance, never a filter marker, and is never `__proto__`. One externalId names one resource in any letter case, a retired resource included.",
 				"operationId": "registerResource",
 				"requestBody": {
 					"content": {
@@ -8539,7 +8552,11 @@
 										{
 											"properties": {
 												"code": {
-													"enum": ["changeLocksOutCaller", "backChannelLogoutNeedsAudiences"]
+													"enum": [
+														"changeLocksOutCaller",
+														"backChannelLogoutNeedsAudiences",
+														"longerExternalIdHeld"
+													]
 												}
 											},
 											"type": "object"
@@ -8548,7 +8565,7 @@
 								}
 							}
 						},
-						"description": "`changeLocksOutCaller`: the caller's own access token would fail under the new `signInTokenMaximumLifetimeSeconds`, so the change is refused. `backChannelLogoutNeedsAudiences`: `backChannelLogout` cannot be on while `USHER_BACK_CHANNEL_LOGOUT_AUDIENCES` is empty. Nothing of the change is written."
+						"description": "`changeLocksOutCaller`: the caller's own access token would fail under the new `signInTokenMaximumLifetimeSeconds`, so the change is refused. `backChannelLogoutNeedsAudiences`: `backChannelLogout` cannot be on while `USHER_BACK_CHANNEL_LOGOUT_AUDIENCES` is empty. `longerExternalIdHeld`: a resource holds an externalId longer than the `externalIdMaximumLength` given, a retired one included, so the maximum cannot be lowered below its length. Nothing of the change is written."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"
