@@ -456,27 +456,61 @@ with the same rules: no default, and no update by the Controller's role.
 
     invitations
       id                 uuid         primary key
-      email              text         not null
+      email              text                    check (email = lower(email))
       resource_id        uuid         not null  references resources
       record_category_id uuid                   references categories
       field_category_id  uuid                   references categories
       role_id            uuid         not null  references roles
-      link_token_hash    bytea        not null  unique
+      link_token_hash    bytea                  unique
       invited_by         uuid         not null  references users
       invited_at         timestamptz  not null
       expires_at         timestamptz
       withdrawn_at       timestamptz
       withdrawn_by       uuid                   references users
+      address_erased_at  timestamptz
       check ((withdrawn_at is null) = (withdrawn_by is null))
+      check ((email is null) = (address_erased_at is not null))
+      check (address_erased_at is null or withdrawn_at is not null
+             or address_erased_at >= invited_at + interval '168 hours')
 
-The link binds the grant to whichever verified account confirms it, so only a hash of its token is
-stored: a leaked table cannot be replayed into grants. `email` is stored lower-cased, since a lookup
-by address must match however the recipient typed it. `expires_at` is the promised grant's expiry,
-and none when empty. The row is deleted once its grants are written. An invitation is pending until
-it is claimed, withdrawn, or seven days pass from `invited_at`. Revoking its resource's access
-withdraws it, setting `withdrawn_at` and `withdrawn_by` together, and the row is kept, so a
-registration that ever held an invitation keeps that history. The Controller's role may update only
-those two columns.
+    invitation_categories
+      invitation_id      uuid         not null  references invitations
+      category_id        uuid         not null  references categories
+      position           integer      not null  check (position >= 0)
+      primary key (invitation_id, category_id)
+      unique (invitation_id, position)
+
+The link binds only to an account holding the invited address, verified, per
+[decisions.md](decisions.md) § An invitation binds only to an account holding the invited address,
+verified: it brings the invitee to sign in, and is never a credential for the grant. So only a hash of
+its token is stored, a leaked table cannot be replayed into grants, and `link_token_hash` stays empty
+until the notification unit issues a link; it stays unique, and an empty value never collides with
+another. `email` is stored lower-cased, since a lookup by address must match however the recipient
+typed it. `expires_at` is the promised grants' expiry, and none when empty.
+
+One invitation promises every grant one call to create grants by address would have written, one for
+each record category, so its categories are rows of `invitation_categories`, in the order the call
+named them by `position`, and its own `record_category_id` and `field_category_id` stay empty. An
+invitation promising a grant on the whole resource has no category rows. A resource's own category is named by an invitation of that resource alone, as it is by a grant, which a trigger holds. A repeat on the same terms,
+the address, the resource, the role, the same set of categories and the same expiry, while one is
+pending, writes nothing.
+
+An invitation is pending until it is claimed, withdrawn, or seven days pass from `invited_at`. A
+claim deletes the row and its categories once the grants it promised are written, the grants carrying
+the history `everHeldAccess` reads. Revoking its resource's access, or withdrawing it, sets
+`withdrawn_at` and `withdrawn_by` together, and the row is kept, so a registration that ever held an
+invitation keeps that history.
+
+The address is personal data, and is not kept once an invitation has lapsed or been withdrawn: the
+retention sweep sets `email` to empty and `address_erased_at` to the instant it did so, after the
+Controller's clock tolerance, and the row and its categories stay. The two are set together, and the
+store refuses erasing the address of an invitation still pending, by the 168 hours its check holds,
+which are the Controller's `INVITATION_LAPSE_DAYS` as hours, so the check reads the same instant in every
+session time zone; if the lapse ever becomes a setting, that check
+has to go. An address is never changed to another, nor is the instant it was erased. The change
+record of an invitation names no address, as an application key's names no encrypted key. The
+Controller's role may insert and delete an invitation and its categories, and update only
+`withdrawn_at`, `withdrawn_by`, `email` and `address_erased_at`.
 
 ### The notice stream
 

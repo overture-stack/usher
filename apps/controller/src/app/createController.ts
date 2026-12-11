@@ -44,7 +44,7 @@ import {
 } from '../exchange/index.js';
 import { ControllerError } from '../failures/index.js';
 import { createGrantRate } from '../grantRate/index.js';
-import { createGrantRoutes, sqlGrantStore } from '../grants/index.js';
+import { createGrantRoutes, sqlGrantStore, sqlInvitationStore } from '../grants/index.js';
 import { createServer } from '../http/index.js';
 import { createTokenVerifier } from '../identityProvider/index.js';
 import { type AfterCommitStepName, type ManagementDependencies, refusalTallyEvent } from '../managementApi/index.js';
@@ -428,6 +428,11 @@ export const createController = (configuration: ControllerConfiguration): Contro
 				grantRate: createGrantRate(settings),
 				grantStoreOf: (connection) =>
 					sqlGrantStore(connection, {
+						issuer: configuration.identityProviderIssuer,
+						schema: configuration.databaseSchema,
+					}),
+				invitationStoreOf: (connection) =>
+					sqlInvitationStore(connection, {
 						issuer: configuration.identityProviderIssuer,
 						schema: configuration.databaseSchema,
 					}),

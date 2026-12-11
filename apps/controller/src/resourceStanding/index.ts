@@ -4,6 +4,7 @@ export {
 	pendingGrantLapseCutoff,
 	pendingGrantLapsed,
 } from './grantLapse.js';
+export { INVITATION_LAPSE_DAYS, invitationLapseCutoff } from './invitationLapse.js';
 export { countedOwnerCondition, isLive, latestDecisionOf, liveGrantCondition } from './liveGrant.js';
 export { maySee } from './maySee.js';
 export { readResourceStanding } from './readResourceStanding.js';

@@ -1,8 +1,7 @@
 import type { AuditEvent } from '../eventLog/index.js';
 import type { OperationOutcome } from '../managementApi/index.js';
-import { GRANT_PROBLEMS } from './grantProblems.js';
 import { grantView } from './grantView.js';
-import { answered, refused } from './operationOutcome.js';
+import { answered } from './operationOutcome.js';
 import type { ViewedGrant } from './types.js';
 
 /** The terms of a grant whose holder is named by address, as its creation names them. */
@@ -19,20 +18,10 @@ export interface AddressedTerms {
 	role: string;
 }
 
-/**
- * What a creation naming its holder by address answers once the directory has resolved the address,
- * and the reason its event records a refusal while the answer does not say so.
- */
-export interface AddressedAnswer {
-	outcome: OperationOutcome;
-
-	/** The refusal the operation's event records though the answer is a success; none otherwise. */
-	recordedRefusal?: string;
-}
-
-// The answer a counted owner is given, whether or not an account holds the address: the terms and
-// the address as given, naming no grant and no holder.
-const ownersAnswer = ({ categories, email, resource, role }: AddressedTerms): OperationOutcome =>
+// The answer of a creation naming its holder by address when it writes no grant the caller is told of:
+// the terms and the address as given, naming no grant, no invitation and no holder, so nothing tells
+// the caller whether an account holds the address.
+const byAddressAnswer = ({ categories, email, resource, role }: AddressedTerms): OperationOutcome =>
 	answered(202, {
 		...(categories === undefined ? {} : { categories: [...categories] }),
 		email,
@@ -42,17 +31,16 @@ const ownersAnswer = ({ categories, email, resource, role }: AddressedTerms): Op
 	});
 
 /**
- * How a creation naming its holder by address is answered, decided here alone. A platform
- * administrator is answered 201 with the grants written for the account holding the address, and is
- * refused 404 `holderNotFound` for an address held by no single account. A counted owner is
- * answered 202 alike in both cases, naming the terms and the address as given, never the grant's id
- * nor the holder's subject; nothing is written for an address held by no single account, and the
- * event records that refusal as `holderNotFound`.
+ * How a creation naming its holder by address is answered, decided here alone. For an address held
+ * by no single account, an invitation is written, and a platform administrator and a counted owner
+ * are answered 202 alike, naming the terms and the address as given, never the invitation's id nor
+ * a holder's subject. For an address an account holds, a counted owner is answered 202 the same,
+ * and a platform administrator 201 with the grants written for the account.
  *
  * @param caller whether the caller is a platform administrator.
  * @param terms the grant's terms and the address as given.
- * @param written the grant written for the account holding the address, or none for an address held
- *   by no single account.
+ * @param written the grants written for the account holding the address, or none for an address held
+ *   by no single account, for which an invitation is written.
  * @param now the configured clock's instant, in milliseconds since the Unix epoch.
  */
 export const addressedAnswer = (
@@ -60,22 +48,10 @@ export const addressedAnswer = (
 	terms: AddressedTerms,
 	written: readonly ViewedGrant[] | undefined,
 	now: number,
-): AddressedAnswer => {
-	if (administrator) {
-		return {
-			outcome:
-				written === undefined
-					? refused(GRANT_PROBLEMS.holderNotFound)
-					: answered(201, { grants: written.map((grant) => grantView(grant, now)) }),
-		};
-	}
-	return written === undefined
-		? {
-				outcome: ownersAnswer(terms),
-				recordedRefusal: GRANT_PROBLEMS.holderNotFound.code,
-			}
-		: { outcome: ownersAnswer(terms) };
-};
+): OperationOutcome =>
+	administrator && written !== undefined
+		? answered(201, { grants: written.map((grant) => grantView(grant, now)) })
+		: byAddressAnswer(terms);
 
 /**
  * The `grant.creation` event recording a creation refused though its answer does not say so: naming

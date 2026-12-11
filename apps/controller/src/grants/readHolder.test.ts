@@ -70,6 +70,15 @@ suite('reading a holder', () => {
 		);
 	});
 
+	test('reads an address of 254 characters, and refuses 422 one of 255, since an address may be stored', () => {
+		const addressOf = (length: number): string => `${'a'.repeat(length - '@example.org'.length)}@example.org`;
+
+		assert.deepEqual(
+			[addressOf(254), addressOf(255)].map((email) => codeOf({ email })),
+			[{ email: addressOf(254), kind: 'address' }, [422, 'addressForm']],
+		);
+	});
+
 	test('reads every address of the form, whether the directory holds it or not', () => {
 		const wellFormed = [
 			'sub.bo@example.org',

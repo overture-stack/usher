@@ -8,6 +8,19 @@ export type ViewedGrantRow = Omit<ViewedGrant, 'decision'> & {
 };
 
 /**
+ * The subject, in SQL, of the person a column names by their id: that of their identity under the
+ * trusted issuer first, else the earliest added.
+ *
+ * @param schema the Controller's schema.
+ * @param issuer the placeholder the trusted issuer is bound to, such as `$1`.
+ * @param column the column holding the person's id, such as `held.granted_by`.
+ */
+export const subjectOfPerson = (schema: string, issuer: string, column: string): string =>
+	`(SELECT identity.idp_subject_id FROM ${pg.escapeIdentifier(schema)}.user_identities identity
+       WHERE identity.user_id = ${column}
+       ORDER BY identity.idp_issuer = ${issuer} DESC, identity.added_at, identity.id LIMIT 1)`;
+
+/**
  * The columns, in SQL, giving a grant as {@link ViewedGrant} holds it, from a statement naming the
  * grant `held`, its resource `resource`, its role `role` and its record category, left joined,
  * `record`. Each person is named by the subject of their identity under the trusted issuer first,
@@ -19,10 +32,7 @@ export type ViewedGrantRow = Omit<ViewedGrant, 'decision'> & {
  */
 export const viewedGrantColumns = (schema: string, issuer: string): string => {
 	const table = (name: string): string => `${pg.escapeIdentifier(schema)}.${name}`;
-	const subjectOf = (column: string): string =>
-		`(SELECT identity.idp_subject_id FROM ${table('user_identities')} identity
-       WHERE identity.user_id = ${column}
-       ORDER BY identity.idp_issuer = ${issuer} DESC, identity.added_at, identity.id LIMIT 1)`;
+	const subjectOf = (column: string): string => subjectOfPerson(schema, issuer, column);
 	return `CASE WHEN record.id IS NULL THEN NULL ELSE record.scope || '.' || record.name END
             AS category,
           (SELECT json_build_object('capabilities', answer.capabilities,

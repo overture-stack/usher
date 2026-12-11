@@ -47,9 +47,14 @@ export type AddressResolution =
 	| { kind: 'unavailable' }
 	| { kind: 'unconfigured' };
 
-/** An account as the directory holds it now: `null` for a name or an address it holds none of. */
+/**
+ * An account as the directory holds it now: `null` for a name or an address it holds none of, and
+ * whether the address is verified, which is false for an account holding none and for one whose
+ * answer does not say.
+ */
 export interface DirectoryAccount {
 	email: string | null;
+	emailVerified: boolean;
 	familyName: string | null;
 	givenName: string | null;
 }

@@ -132,6 +132,12 @@ export const GRANT_PROBLEMS = Object.freeze({
 		'Holder not taken',
 		"A self-grant's holder is the caller: leave holder out.",
 	),
+	invitationNotFound: problem(
+		'invitationNotFound',
+		404,
+		'Invitation not found',
+		'No invitation you may act on has the invitationId named.',
+	),
 	noAuthorityOnResource: STANDING_PROBLEMS.noAuthorityOnResource,
 	noHolderOfAddress: problem(
 		'holderNotFound',

@@ -1,6 +1,6 @@
 import pg from 'pg';
 
-import { countLiveAdministrators } from '../administrators/index.js';
+import { countLiveAdministrators, liveAdministrator } from '../administrators/index.js';
 import { ControllerError } from '../failures/index.js';
 import { findOrRecordPerson } from '../findOrRecordPerson.js';
 import {
@@ -150,6 +150,17 @@ export const sqlGrantStore = (
 					[name],
 				)
 			).rows[0],
+		isLiveAdministrator: async (subject) =>
+			(
+				await connection.query<{ live: boolean }>(
+					`SELECT EXISTS (
+             SELECT 1 FROM ${table('administrators')} held
+               JOIN ${table('user_identities')} identity ON identity.user_id = held.user_id
+              WHERE identity.idp_issuer = $1 AND identity.idp_subject_id = $2
+                AND ${liveAdministrator(schema, 'held')}) AS live`,
+					[issuer, subject],
+				)
+			).rows[0]?.live === true,
 		holdsLiveGrant: async ({ holderUserId, recordCategoryId, resourceId, roleId }, now) =>
 			(
 				await connection.query(

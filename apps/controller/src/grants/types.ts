@@ -550,6 +550,12 @@ export interface GrantStore {
 	findRole(name: string): Promise<StoredRole | undefined>;
 
 	/**
+	 * Whether the person holding a subject's identity under the trusted issuer is a live
+	 * administrator: accepted, not removed and not revoked.
+	 */
+	isLiveAdministrator(subject: string): Promise<boolean>;
+
+	/**
 	 * Whether the holder holds a grant on the terms given that is live at the instant given and has not
 	 * lapsed unanswered, a lapsed grant being one a new grant on its terms replaces.
 	 */
@@ -680,6 +686,152 @@ export interface JudgedCategory {
 	naming: CategoryNaming;
 }
 
+/**
+ * An invitation to write, once every rule of the creation promising it is judged: what a grant
+ * written for the account holding the address would be, for each category.
+ */
+export interface NewInvitation {
+	/** The ids of the record categories the grants take, in the order the call named them; none for the whole resource. */
+	categoryIds: readonly string[];
+
+	/** The address as given, which the store keeps lower-cased. */
+	email: string;
+
+	/** When the promised grants expire; none for grants that never do. */
+	expiresAt: Date | null;
+
+	/** The configured clock's instant. */
+	invitedAt: Date;
+
+	/** The inviter's person. */
+	invitedBy: string;
+
+	resourceId: string;
+	roleId: string;
+}
+
+/** An invitation as a claim or a withdrawal reads it in a change's transaction, its row locked. */
+export interface StoredInvitation {
+	/** The record categories the promised grants take, by id and as a payload names them, in the order the call named them. */
+	categories: readonly { id: string; scopedName: string }[];
+
+	/** When the promised grants expire; none for grants that never do. */
+	expiresAt: Date | null;
+
+	id: string;
+
+	/** The inviter's subject, under the trusted issuer first. */
+	inviterSubject: string;
+
+	/** The inviter's person, whose id never leaves the store's own statements. */
+	inviterUserId: string;
+
+	/** The externalId. */
+	resource: string;
+
+	resourceId: string;
+
+	/** The role's name. */
+	role: string;
+}
+
+/** The place of an invitation among the pending ones, ordered by the instant it was made, then by its id. */
+export interface InvitationPlace {
+	id: string;
+
+	/** The instant it was made, as the store writes it in UTC with microseconds. */
+	invitedAt: string;
+}
+
+/** A pending invitation as a listing shows it, each person by subject and its resource by externalId. */
+export interface ViewedInvitation {
+	/** The scoped record categories, in the order the call named them; none for the whole resource. */
+	categories: readonly string[];
+
+	/** The invited address, lower-cased: a pending invitation always holds one. */
+	email: string;
+
+	/** When the promised grants expire; none for grants that never do. */
+	expiresAt: Date | null;
+
+	id: string;
+	invitedAt: Date;
+
+	/** The inviter's subject, under the trusted issuer first. */
+	inviterSubject: string;
+
+	/** The externalId. */
+	resource: string;
+
+	/** The role's name. */
+	role: string;
+}
+
+/** A pending invitation as a page reads it: as a listing shows it, and its place among the pending ones. */
+export interface ListedInvitation extends ViewedInvitation {
+	place: InvitationPlace;
+}
+
+/** An invitation listing's page, as read from its query. */
+export interface InvitationListing {
+	/** The place of the invitation the page begins after; none for the first page. */
+	after: InvitationPlace | undefined;
+
+	/** The most invitations on the page. */
+	limit: number;
+}
+
+/**
+ * The invitation statements, each on one transaction's connection, every value bound. The trusted
+ * issuer, under which every person is named, is the store's own.
+ */
+export interface InvitationStore {
+	/** Deletes an invitation and its categories, once the grants it promised are written. */
+	deleteInvitation(invitationId: string): Promise<void>;
+
+	/**
+	 * Writes an invitation with its categories, unless one is pending already on the same terms, the
+	 * address in any letter case, the resource, the role, the same set of categories and the same
+	 * expiry: a creation racing another for the same terms waits until that one ends, and writes
+	 * nothing once it commits.
+	 *
+	 * @returns its id, or `undefined` when one on its terms is pending already.
+	 */
+	insertInvitation(invitation: NewInvitation): Promise<string | undefined>;
+
+	/**
+	 * Where an invitation stands, in any state: its resource's id and externalId, read without a lock.
+	 *
+	 * @param invitationId an id in the form the store gives one.
+	 * @returns them, or `undefined` when no invitation has the id.
+	 */
+	locateInvitation(invitationId: string): Promise<{ externalId: string; resourceId: string } | undefined>;
+
+	/**
+	 * Reads the invitation an account holding the address may claim, its row locked until the
+	 * transaction ends: the one the id names, to that address in any letter case, neither withdrawn,
+	 * nor lapsed, nor promising grants that have already expired.
+	 *
+	 * @returns it, or `undefined` for any other, whatever the reason.
+	 */
+	readClaimableInvitation(question: {
+		address: string;
+		invitationId: string;
+		now: Date;
+	}): Promise<StoredInvitation | undefined>;
+
+	/**
+	 * Reads the invitation the id names while it is pending, neither withdrawn nor lapsed, its row
+	 * locked until the transaction ends.
+	 *
+	 * @returns it, or `undefined` for any other.
+	 */
+	readPendingInvitation(question: { invitationId: string; now: Date }): Promise<StoredInvitation | undefined>;
+
+	/** Records an invitation's withdrawal, at the instant given and by the person given. */
+	withdrawInvitation(withdrawal: { invitationId: string; now: Date; withdrawnBy: string }): Promise<void>;
+}
+
 /** What the grant operations are created from. */
 export interface GrantOperationsSettings {
 	/**
@@ -701,6 +853,13 @@ export interface GrantOperationsSettings {
 	 * @param connection the transaction's connection.
 	 */
 	grantStoreOf(connection: pg.PoolClient): GrantStore;
+
+	/**
+	 * The invitation store over one transaction's connection.
+	 *
+	 * @param connection the transaction's connection.
+	 */
+	invitationStoreOf(connection: pg.PoolClient): InvitationStore;
 
 	/**
 	 * Whether a grant is accepted at its creation, the clock each time written is read from, the

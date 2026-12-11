@@ -276,19 +276,25 @@ erDiagram
     timestamptz occurred_at
     timestamptz expires_at
   }
+  invitation_categories {
+    uuid invitation_id PK, FK
+    uuid category_id PK, FK
+    int position
+  }
   invitations {
     uuid id PK
-    text email
+    text email "nullable"
     uuid resource_id FK
     uuid record_category_id FK "nullable"
     uuid field_category_id FK "nullable"
     uuid role_id FK
-    bytea link_token_hash
+    bytea link_token_hash "nullable"
     uuid invited_by FK
     timestamptz invited_at
     timestamptz expires_at "nullable"
     timestamptz withdrawn_at "nullable"
     uuid withdrawn_by FK "nullable"
+    timestamptz address_erased_at "nullable"
   }
   categories |o--o{ grants : "field_category_id"
   users ||--o{ grants : "granted_by"
@@ -308,6 +314,8 @@ erDiagram
   users ||--o{ grant_requests : "requested_by"
   resources ||--o{ grant_requests : "resource_id"
   roles ||--o{ grant_requests : "role_id"
+  categories ||--o{ invitation_categories : "category_id"
+  invitations ||--o{ invitation_categories : "invitation_id"
   categories |o--o{ invitations : "field_category_id"
   users ||--o{ invitations : "invited_by"
   categories |o--o{ invitations : "record_category_id"

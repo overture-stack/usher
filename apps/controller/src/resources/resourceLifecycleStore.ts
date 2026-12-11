@@ -1,14 +1,11 @@
 import pg from 'pg';
 
-import { lapsedGrantCondition, PENDING_GRANT_LAPSE_DAYS, pendingGrantLapseCutoff } from '../resourceStanding/index.js';
-
-/**
- * How long an invitation stays open, in days from its `invited_at`: unclaimed by then, it has
- * lapsed (`.dev/design/permissions-model.md`, "An invitation lapses seven days after it is
- * created"). A pending invitation was made fewer than `INVITATION_LAPSE_DAYS` days ago and is
- * neither claimed nor withdrawn; a lapsed or withdrawn one is history alone.
- */
-export const INVITATION_LAPSE_DAYS = 7;
+import {
+	invitationLapseCutoff,
+	lapsedGrantCondition,
+	PENDING_GRANT_LAPSE_DAYS,
+	pendingGrantLapseCutoff,
+} from '../resourceStanding/index.js';
 
 /** A resource as a change to its lifecycle reads it, its row locked for the change. */
 export interface LifecycleResource {
@@ -131,9 +128,9 @@ export const sqlLifecycleStore = (
 				await connection.query<{ id: string }>(
 					`SELECT id::text AS id FROM ${table('invitations')}
             WHERE resource_id = $1 AND withdrawn_at IS NULL
-              AND invited_at > $2::timestamptz - make_interval(days => $3)
+              AND invited_at > $2::timestamptz
             ORDER BY invited_at, id`,
-					[resourceId, now, INVITATION_LAPSE_DAYS],
+					[resourceId, invitationLapseCutoff(now)],
 				)
 			).rows.map(({ id }) => id),
 		removeRegistration: async (resourceId) => {

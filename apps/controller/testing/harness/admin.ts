@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { ControllerConfiguration } from './controller.js';
-import { mergedHeaders, PEOPLE, type Person } from './exchange.js';
+import { mergedHeaders, PEOPLE, PER_ANSWER_HEADERS, type Person } from './exchange.js';
 import type { Harness } from './harness.js';
 import type { IdentityProvider, MintOptions } from '../peripherals/identityProvider.js';
 import { startRecordingServer } from '../peripherals/recordingServer.js';
@@ -290,6 +290,8 @@ const PATHS = {
 		`admin/grant-requests/${segment(grantRequestId)}/decisions`,
 	grantRequests: 'admin/grant-requests',
 	grants: 'admin/grants',
+	invitation: (invitationId: string): string => `admin/invitations/${segment(invitationId)}`,
+	invitationClaims: (invitationId: string): string => `admin/invitations/${segment(invitationId)}/claims`,
 	liveness: 'health/live',
 	wideningRequest: (wideningRequestId: string): string => `admin/widening-requests/${segment(wideningRequestId)}`,
 	wideningRequestDecisions: (wideningRequestId: string): string =>
@@ -301,6 +303,7 @@ const PATHS = {
 	identityRevocationLifts: 'admin/people/revocations/lifts',
 	identityRevocations: 'admin/people/revocations',
 	ownGrants: 'admin/me/grants',
+	ownInvitations: 'admin/me/invitations',
 	ownNominations: 'admin/me/nominations',
 	personGrants: 'admin/people/grants',
 	readiness: 'health/ready',
@@ -352,6 +355,9 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/me/grants', ['GET']),
 	...routes('/admin/me/nominations', ['GET']),
 	...routes('/admin/imports/ego', ['POST']),
+	...routes('/admin/invitations/{invitationId}', ['DELETE']),
+	...routes('/admin/invitations/{invitationId}/claims', ['POST']),
+	...routes('/admin/me/invitations', ['GET']),
 	...routes('/admin/nominations', ['GET', 'POST']),
 	...routes('/admin/nominations/{nominationId}', ['DELETE']),
 	...routes('/admin/nominations/{nominationId}/decisions', ['POST']),
@@ -364,6 +370,7 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/resources/{externalId}', ['DELETE', 'GET', 'PATCH']),
 	...routes('/admin/resources/{externalId}/applications/{applicationId}', ['DELETE', 'PUT']),
 	...routes('/admin/resources/{externalId}/grants', ['GET']),
+	...routes('/admin/resources/{externalId}/invitations', ['GET']),
 	...routes('/admin/resources/{externalId}/restoration', ['POST']),
 	...routes('/admin/resources/{externalId}/retirement', ['POST']),
 	...routes('/admin/resources/{externalId}/revocations', ['POST']),
@@ -1171,6 +1178,59 @@ export const listResourceGrants = (
 	send(caller, { method: 'GET', path: PATHS.resourceAction(externalId, 'grants') }, overrides);
 
 /**
+ * Lists the pending invitations to a resource (the contract's `listResourceInvitations`):
+ * `GET /admin/resources/{externalId}/invitations`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param externalId the resource.
+ * @param overrides departures from the request, its paging parameters included.
+ */
+export const listResourceInvitations = (
+	caller: AdminCaller,
+	externalId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.resourceAction(externalId, 'invitations') }, overrides);
+
+/**
+ * Lists the pending invitations to the caller's own address (the contract's `listOwnInvitations`):
+ * `GET /admin/me/invitations`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request, its paging parameters included.
+ */
+export const listOwnInvitations = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.ownInvitations }, overrides);
+
+/**
+ * Claims an invitation as an account holding its address, verified (the contract's
+ * `claimInvitation`): `POST /admin/invitations/{invitationId}/claims`, which sends no body.
+ *
+ * @param caller the Controller and the claimant's token.
+ * @param invitationId the invitation's id.
+ * @param overrides departures from the request.
+ */
+export const claimInvitation = (
+	caller: AdminCaller,
+	invitationId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'POST', path: PATHS.invitationClaims(invitationId) }, overrides);
+
+/**
+ * Withdraws an invitation (the contract's `withdrawInvitation`): `DELETE
+ * /admin/invitations/{invitationId}`, which sends no body.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param invitationId the invitation's id.
+ * @param overrides departures from the request.
+ */
+export const withdrawInvitation = (
+	caller: AdminCaller,
+	invitationId: string,
+	overrides?: AdminOverrides,
+): Promise<AdminResponse> => send(caller, { method: 'DELETE', path: PATHS.invitation(invitationId) }, overrides);
+
+/**
  * Lists a person's grants by exact address, the address in the body (the contract's
  * `listPersonGrants`): `POST /admin/people/grants`.
  *
@@ -1706,7 +1766,9 @@ const problem = <Code extends string, Status extends number>(
  *   a caller who may see the resource and holds no authority for the operation on it.
  * - 404: `resourceNotFound`, a resource the caller may not see or that does not exist;
  *   `holderNotFound`, no account, only once the caller's authority on the resource is established;
- *   `grantNotFound`, any grant id the caller may not act on; `applicationNotFound`, an unregistered
+ *   `grantNotFound`, any grant id the caller may not act on; `invitationNotFound`, any invitation id the
+ *   caller may not claim or withdraw, one answer for an id that is malformed, unknown, to another
+ *   address, lapsed, withdrawn, claimed already or on a retired resource; `applicationNotFound`, an unregistered
  *   application in a path, its id unknown or malformed, after the 403 for a non-administrator;
  *   `applicationKeyNotFound`, a key id in a revocation's path that is unknown, malformed or names
  *   another application's key, one answer for all three; `nomineeNotFound`, a nominee who is
@@ -1781,6 +1843,7 @@ export const PROBLEMS = Object.freeze({
 	invalidResourceRevocationReason: problem('invalidResourceRevocationReason', 422),
 	invalidRevocationReason: problem('invalidRevocationReason', 422),
 	invalidSignOutReason: problem('invalidSignOutReason', 422),
+	invitationNotFound: problem('invitationNotFound', 404),
 	noAdministratorYet: problem('noAdministratorYet', 403),
 	noAuthorityOnResource: problem('noAuthorityOnResource', 403),
 	lastAdministrator: problem('lastAdministrator', 409),
@@ -2667,6 +2730,39 @@ export const comparableRefusal = (response: AdminResponse): ComparableRefusal =>
 		status: response.status,
 	};
 };
+
+/** An answer as two that must be identical on the wire are compared. */
+export interface ComparableAnswer {
+	/** The body's text exactly as received, but for the values masked. */
+	body: string;
+
+	/** Every header by lower-case name, sorted, its value left out for those that differ by their nature. */
+	headers: readonly (readonly [string, string | null])[];
+
+	status: number;
+}
+
+/**
+ * An answer as two are compared for being identical on the wire: the same status, the same body text and the
+ * same headers, every name compared and every value but those of the headers differing by their nature, the
+ * `date`, the correlation ids and `content-length`, whose names alone are compared. The values an answer
+ * echoes from its request are masked in the body, and RFC 9457's `instance`, which names one occurrence.
+ *
+ * @param response the answer.
+ * @param echoed the values the answer repeats from its request, such as an address, which may differ.
+ */
+export const comparableAnswer = (response: AdminResponse, echoed: readonly string[] = []): ComparableAnswer => ({
+	body: echoed
+		.reduce((text, value) => text.replaceAll(value, '<echoed>'), response.text)
+		.replaceAll(/"instance":"[^"]*"/gu, '"instance":"<occurrence>"'),
+	headers: [...response.headers]
+		.map(([name, value]): readonly [string, string | null] => [
+			name.toLowerCase(),
+			PER_ANSWER_HEADERS.has(name.toLowerCase()) || name.toLowerCase() === 'content-length' ? null : value,
+		])
+		.toSorted(([first], [second]) => first.localeCompare(second)),
+	status: response.status,
+});
 
 /** The shape of a JSON value: each member's name and the shape of its value, and each value's JSON type. */
 export type Shape = readonly Shape[] | string | { readonly [member: string]: Shape };

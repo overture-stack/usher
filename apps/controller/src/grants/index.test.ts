@@ -13,6 +13,7 @@ suite('the grants module', () => {
 			'idOfCursor',
 			'readHolder',
 			'sqlGrantStore',
+			'sqlInvitationStore',
 			'unresolvedByDirectory',
 			'writeGrant',
 		]);

@@ -344,6 +344,7 @@ suite("the schema's shape", () => {
 			],
 			groups: [[groups.columns.createdAt, 5]],
 			invitations: [
+				[invitations.columns.addressErasedAt, 54],
 				[invitations.columns.expiresAt, 55],
 				[invitations.columns.invitedAt, 10],
 				[invitations.columns.withdrawnAt, 56],
@@ -516,6 +517,7 @@ suite("the schema's shape", () => {
 					roleId,
 				}),
 				...timed(times.invitations),
+				[invitations.columns.email]: null,
 				[invitations.columns.withdrawnBy]: steward,
 			});
 			const notice = await insertRow(toronto, notices, {
@@ -910,7 +912,10 @@ suite("the schema's shape", () => {
 			columns
 				.filter(({ column }) => /mail|address/iu.test(column))
 				.map(({ column, table }) => `${table}.${column}`),
-			[`${invitations.name}.${invitations.columns.email}`],
+			[
+				`${invitations.name}.${invitations.columns.email}`,
+				`${invitations.name}.${invitations.columns.addressErasedAt}`,
+			],
 		);
 	});
 });

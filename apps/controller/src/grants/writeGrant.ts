@@ -102,6 +102,9 @@ export interface GrantToWrite {
 	/** The holder's subject under the trusted issuer. */
 	holderSubject: string;
 
+	/** The id of the invitation whose claim writes it, named on its `grant.creation`; none for any other grant. */
+	invitationId?: string;
+
 	/** How it comes to be written. */
 	origin: GrantOrigin;
 
@@ -121,8 +124,9 @@ export interface GrantToWrite {
  * neither revoked nor ended; with auto-accept, appends its holder's acceptance, showing what its
  * role confers then; and records its `grant.creation`, naming the actor's subject through the
  * transaction, the holder's subject, the resource's externalId, the category as a payload names
- * it, `null` for the whole resource, the role and the grant's id, and the id of the grant it ended
- * as `replacedGrantId` when it ended one.
+ * it, `null` for the whole resource, the role and the grant's id, the id of the invitation whose
+ * claim writes it as `invitationId` when one does, and the id of the grant it ended as
+ * `replacedGrantId` when it ended one.
  *
  * @param store the grant store, on the change's connection.
  * @param record records an event in the change's transaction.
@@ -141,6 +145,7 @@ export const writeGrant = async (
 		grantedAt,
 		granter,
 		holderSubject,
+		invitationId,
 		origin,
 		resource,
 		role,
@@ -173,6 +178,7 @@ export const writeGrant = async (
 			...(causedBy === undefined ? {} : { causedBy }),
 			grantId: id,
 			granteeSubject: holderSubject,
+			...(invitationId === undefined ? {} : { invitationId }),
 			...(origin === 'egoImport' ? { origin } : {}),
 			...(replacedGrantId === undefined ? {} : { replacedGrantId }),
 			resourceId: resource.externalId,

@@ -148,11 +148,15 @@ const accountIn = (body: unknown, subject: string): DirectoryAccount | undefined
 		return undefined;
 	}
 	const email = optionalText(body, 'email');
+	const emailVerified = body['emailVerified'] ?? false;
 	const familyName = optionalText(body, 'lastName');
 	const givenName = optionalText(body, 'firstName');
-	return email === undefined || familyName === undefined || givenName === undefined
+	return email === undefined ||
+		typeof emailVerified !== 'boolean' ||
+		familyName === undefined ||
+		givenName === undefined
 		? undefined
-		: { email, familyName, givenName };
+		: { email, emailVerified, familyName, givenName };
 };
 
 /**

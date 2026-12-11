@@ -231,7 +231,7 @@ export interface GrantRevocation {
  * marks neither field required.
  */
 export interface Holder {
-	/** An address resolved through the directory and never stored. */
+	/** An address resolved through the directory, stored only on a pending invitation and erased once it has lapsed or been withdrawn. */
 	email?: string;
 	subject?: string;
 }

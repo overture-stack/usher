@@ -2245,8 +2245,10 @@ where all parties are institutional accounts rather than individual researchers)
 by default across all instances.
 
 Access offered to an unregistered email address is an `invitations` row rather than a grant, and it
-remains unclaimed until that person registers. On registration the invitation becomes a grant under
-their subject at the identity provider, unanswered, and follows the ordinary path from there. The
+remains unclaimed until the signed-in person whose account holds that address, verified, claims it,
+an explicit act through the portal and never automatic at registration. The claim turns the invitation
+into a grant under their subject at the identity provider, unanswered, and it follows the ordinary
+path from there. The
 two are different tables rather than two states of one thing, which is what keeps an unclaimed offer
 out of every query that reads grants.
 

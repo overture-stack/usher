@@ -54,6 +54,7 @@ export const AUDIT_EVENT_TYPES = Object.freeze({
 	invitationClaim: 'invitation.claim',
 	invitationCreation: 'invitation.creation',
 	invitationLapse: 'invitation.lapse',
+	invitationWithdrawal: 'invitation.withdrawal',
 	logoutTokenRefusal: 'logoutToken.refusal',
 	logoutTokenRefusalTally: 'logoutToken.refusalTally',
 	managementTokenRefusal: 'managementToken.refusal',
@@ -694,9 +695,8 @@ export const IMPORT_RUN_COUNTS = Object.freeze({
  */
 export const NOT_EMITTED_IN_THIS_EPIC: Readonly<Partial<Record<AuditEventType, string>>> = Object.freeze({
 	'admin.override': 'no operation bypassing an instance restriction is defined',
-	'invitation.claim': 'no invitation operation exists in this epic',
-	'invitation.creation': 'no invitation operation exists in this epic',
-	'invitation.lapse': 'no invitation operation exists in this epic',
+	'invitation.lapse':
+		'no operation records an invitation lapsing: it lapses by the clock alone, and the retention sweep erases its address without an event',
 	'ownership.transfer': 'admin.ts holds no ownership transfer operation (`.dev/design/audit-events.md` § Open items)',
 	'resource.orphaned': 'post-MVP in the first release (`.dev/design/audit-events.md` § Open items)',
 });

@@ -35,7 +35,7 @@ const toStudyA1 = (seeded: SeededPolicy, email: string): InvitationParts => ({
 });
 
 suite('invitations', () => {
-	test("stores only a hash of an invitation's link, unique across invitations", async (context) => {
+	test("stores only a hash of an invitation's link, unique across invitations, and none until one is issued", async (context) => {
 		const { owner, seeded } = await openSeededDatabase(context);
 		const linkTokenHash = randomBytes(32);
 		await committedInsert(owner, invitations, {
@@ -50,20 +50,21 @@ suite('invitations', () => {
 			}),
 			violation(INTEGRITY.unique),
 		);
-		await assert.rejects(
-			committedInsert(owner, invitations, {
-				...invitationRow(toStudyA1(seeded, 'cy@example.org')),
-				[invitations.columns.linkTokenHash]: null,
-			}),
-			violation(INTEGRITY.notNull),
-		);
+		await committedInsert(owner, invitations, {
+			...invitationRow(toStudyA1(seeded, 'cy@example.org')),
+			[invitations.columns.linkTokenHash]: null,
+		});
+		await committedInsert(owner, invitations, {
+			...invitationRow(toStudyA1(seeded, 'di@example.org')),
+			[invitations.columns.linkTokenHash]: null,
+		});
 
 		assert.deepEqual(
 			await selectRows<{ email: string }>(
 				owner,
-				`SELECT ${invitations.columns.email} AS email FROM ${qualified(invitations)}`,
+				`SELECT ${invitations.columns.email} AS email FROM ${qualified(invitations)} ORDER BY ${invitations.columns.email}`,
 			),
-			[{ email: 'ana@example.org' }],
+			[{ email: 'ana@example.org' }, { email: 'cy@example.org' }, { email: 'di@example.org' }],
 		);
 	});
 

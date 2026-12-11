@@ -969,6 +969,7 @@ suite('the problem codes and reason vocabularies', () => {
 				'applicationNotFound',
 				'grantNotFound',
 				'holderNotFound',
+				'invitationNotFound',
 				'nominationNotFound',
 				'nomineeNotFound',
 				'requestNotFound',

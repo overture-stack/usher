@@ -449,6 +449,7 @@ const {
 	grantDecisions,
 	grantRequests,
 	grants,
+	invitationCategories,
 	invitations,
 	notificationOutbox,
 	resources,
@@ -738,6 +739,7 @@ export interface RowCounts {
 	/** A person's identities: a grant written to someone never seen writes one beside their person. */
 	identities: number;
 
+	invitationCategories: number;
 	invitations: number;
 	notifications: number;
 	resources: number;
@@ -758,6 +760,7 @@ export const rowCounts = async (harness: Harness): Promise<RowCounts> => {
             ${counted(grantDecisions)} AS decisions,
             ${counted(grants)} AS grants,
             ${counted(userIdentities)} AS identities,
+            ${counted(invitationCategories)} AS "invitationCategories",
             ${counted(invitations)} AS invitations,
             ${counted(notificationOutbox)} AS notifications,
             ${counted(resources)} AS resources,

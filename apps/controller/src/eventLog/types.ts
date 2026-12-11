@@ -124,6 +124,7 @@ export type AuditEventType =
 	| 'invitation.claim'
 	| 'invitation.creation'
 	| 'invitation.lapse'
+	| 'invitation.withdrawal'
 	| 'logoutToken.refusal'
 	| 'logoutToken.refusalTally'
 	| 'managementToken.refusal'

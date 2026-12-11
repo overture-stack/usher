@@ -1,5 +1,5 @@
 import { ENVIRONMENT_VARIABLES } from '../configuration/index.js';
-import type { AddressResolution } from '../directory/index.js';
+import type { AccountReading, AddressResolution } from '../directory/index.js';
 import { problem } from '../http/index.js';
 import type { OperationOutcome } from '../managementApi/index.js';
 
@@ -44,13 +44,16 @@ const NOT_CONFIGURED_CODE = 'directoryNotConfigured';
 
 const NOT_CONFIGURED_TITLE = 'Directory not configured';
 
-// The rule an unconfigured instance breaks, naming the four variables that configure a directory.
-const NO_DIRECTORY = `Addresses cannot be resolved without a configured directory, which the variables ${[
+// The variables that configure a directory, as a sentence names them.
+const DIRECTORY_VARIABLES = [
 	ENVIRONMENT_VARIABLES.directoryUrl,
 	ENVIRONMENT_VARIABLES.directoryRealm,
 	ENVIRONMENT_VARIABLES.directoryClientId,
 	ENVIRONMENT_VARIABLES.directoryClientSecret,
-].join(', ')} configure;`;
+].join(', ');
+
+// The rule an unconfigured instance breaks, naming the four variables that configure a directory.
+const NO_DIRECTORY = `Addresses cannot be resolved without a configured directory, which the variables ${DIRECTORY_VARIABLES} configure;`;
 
 const TITLE = 'Directory unavailable';
 
@@ -107,3 +110,38 @@ export const unnamedByDirectory = (): OperationOutcome => ({
 		"This listing shows people as the identity provider's directory holds them, and the directory cannot answer now. Try again later.",
 	),
 });
+
+/**
+ * How an operation reading the caller's own address is answered when the directory reads nothing:
+ * with no directory configured, 503 `directoryNotConfigured` with no `Retry-After`, its detail
+ * naming the four variables that configure one, recorded `failed` at warning, a fault in the
+ * configuration; with a directory that cannot answer, 503 `directoryUnavailable`, its detail
+ * telling the caller to try again, recorded `failed` at error. It is the answer of claiming an
+ * invitation, which binds only to the address the caller's account holds, verified.
+ *
+ * @param reading what the directory gave in place of the caller's account.
+ */
+export const unreadOwnAddress = ({
+	kind,
+}: Extract<AccountReading, { kind: 'unavailable' | 'unconfigured' }>): OperationOutcome =>
+	kind === 'unconfigured'
+		? {
+				kind: 'unavailable',
+				problem: problem(
+					NOT_CONFIGURED_CODE,
+					503,
+					NOT_CONFIGURED_TITLE,
+					`The address of your account cannot be read without a configured directory, which the variables ${DIRECTORY_VARIABLES} configure.`,
+				),
+				severity: 'warning',
+			}
+		: {
+				kind: 'unavailable',
+				problem: problem(
+					CODE,
+					503,
+					TITLE,
+					"The address of your account is read from the identity provider's directory, which cannot answer now. Try again later.",
+				),
+				severity: 'error',
+			};

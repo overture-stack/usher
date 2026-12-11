@@ -1711,6 +1711,7 @@ const BIGINT = 'bigint';
 const BOOLEAN = 'boolean';
 const BYTES = 'bytea';
 const INSTANT = 'timestamp with time zone';
+const INTEGER = 'integer';
 const JSONB = 'jsonb';
 const TEXT = 'text';
 const TEXTS = 'text[]';
@@ -1853,14 +1854,20 @@ export const DESIGNED_COLUMNS: {
 		recordedAt: optional(INSTANT),
 		value: optional(JSONB),
 	},
+	invitationCategories: {
+		categoryId: required(UUID),
+		invitationId: required(UUID),
+		position: required(INTEGER),
+	},
 	invitations: {
-		email: required(TEXT),
+		addressErasedAt: optional(INSTANT),
+		email: optional(TEXT),
 		expiresAt: optional(INSTANT),
 		fieldCategoryId: optional(UUID),
 		id: required(UUID),
 		invitedAt: required(INSTANT),
 		invitedBy: required(UUID),
-		linkTokenHash: required(BYTES),
+		linkTokenHash: optional(BYTES),
 		recordCategoryId: optional(UUID),
 		resourceId: required(UUID),
 		roleId: required(UUID),

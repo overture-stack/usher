@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { RouteOptions } from 'fastify';
 import pg from 'pg';
 
+import { eventInstant } from '../eventLog/index.js';
 import {
 	type EventMembers,
 	type ManagementDependencies,
@@ -27,6 +28,10 @@ import {
 import { GRANT_PROBLEMS } from './grantProblems.js';
 import { grantRequestDecisionOperation, grantRequestListingOperation } from './grantRequestOperations.js';
 import { grantStateOf, grantView } from './grantView.js';
+import { inOrder } from './inOrder.js';
+import { invitationClaimOperation } from './invitationClaimOperation.js';
+import { ownInvitationListingOperation, resourceInvitationListingOperation } from './invitationListingOperations.js';
+import { invitationWithdrawalOperation } from './invitationWithdrawalOperation.js';
 import {
 	actorOf,
 	answered,
@@ -62,17 +67,6 @@ const categoryNamesOf = (categories: readonly JudgedCategory[]): readonly string
 	const named = categories.flatMap(({ category }) => (category === null ? [] : [category.scopedName]));
 	return named.length === 0 ? undefined : named;
 };
-
-// Runs a step for each item in turn, each after the one before has settled, on one connection, so the
-// first refusal in order is the one answered and nothing runs after it.
-const inOrder = <Item, Result>(
-	items: readonly Item[],
-	step: (item: Item) => Promise<Result>,
-): Promise<readonly Result[]> =>
-	items.reduce<Promise<readonly Result[]>>(
-		async (earlier, item) => [...(await earlier), await step(item)],
-		Promise.resolve([]),
-	);
 
 // Whether a grant makes its holder a counted owner of its resource now: an owner grant, live, whose
 // holder's latest answer accepted it.
@@ -129,9 +123,21 @@ const showsRole = (shown: readonly string[], { capabilities }: StoredRole): bool
  * in a transaction of its own writing nothing, and never while a transaction is open. The grant or
  * the request is then written as for the subject the address resolves to, every rule judged again,
  * so an address resolving to the caller is refused as their own subject is. A grant is answered as
- * {@link addressedAnswer} decides, and a request as one naming its holder by subject is; an address
- * held by no single account is answered as addressedAnswer decides, and a directory resolving
- * nothing as {@link unresolvedByDirectory} decides.
+ * {@link addressedAnswer} decides, and a request as one naming its holder by subject is; and a
+ * directory resolving nothing as {@link unresolvedByDirectory} decides. An address held by no single
+ * account, none, one that has not verified it, or several, is answered as addressedAnswer decides
+ * too, 202 to a platform administrator and a counted owner alike, and an invitation is written in
+ * place of the grants: in one transaction, every rule judged again on the resource's row locked for
+ * share, with the invitation store, which writes nothing for one already pending
+ * on the same terms, and `invitation.creation` recorded, never naming the address. Each category
+ * counts against the grant rate, a repeat included, as the grant it promises would. A platform
+ * administrator's grant that would be a request is refused 404 `holderNotFound` for such an address,
+ * since an invitation could not keep a request. A counted owner is answered 202 alike when the
+ * account holding the address already holds the grant: nothing is written, the refusal is recorded as
+ * `unansweredRefusal` records it, and the call is counted. The invitation operations,
+ * {@link invitationClaimOperation}, {@link invitationWithdrawalOperation}, {@link
+ * resourceInvitationListingOperation} and {@link ownInvitationListingOperation}, are built over the
+ * same stores, directory, settings and trail.
  *
  * Answering a grant, `POST /admin/grants/{grantId}/decisions`, reads its body with {@link
  * readGrantAnswer}. Only the grant's holder answers it, the person holding the caller's identity
@@ -173,7 +179,7 @@ export const createGrantRoutes = (
 	operations: GrantOperationsSettings,
 	dependencies: ManagementDependencies,
 ): readonly RouteOptions[] => {
-	const { directory, grantRate, grantStoreOf, settings, store, trail } = operations;
+	const { directory, grantRate, grantStoreOf, invitationStoreOf, settings, store, trail } = operations;
 	const { clock, databaseSchema } = settings;
 	const recordedWith = countedWithRefusal(operations);
 	const namedGrant = async ({ params }: NamedByRequest): Promise<EventMembers> => {
@@ -187,6 +193,22 @@ export const createGrantRoutes = (
 			[grantId],
 		);
 		return rows[0]?.exists === true ? { grantId } : {};
+	};
+
+	const namedInvitation = async ({ params }: NamedByRequest): Promise<EventMembers> => {
+		const invitationId = params['invitationId'] ?? '';
+		if (!STORED_ID_FORM.test(invitationId)) {
+			return {};
+		}
+		const { rows } = await store.query<{ externalId: string }>(
+			`SELECT resource.external_id AS "externalId"
+         FROM ${pg.escapeIdentifier(databaseSchema)}.invitations invitation
+         JOIN ${pg.escapeIdentifier(databaseSchema)}.resources resource ON resource.id = invitation.resource_id
+        WHERE invitation.id = $1::uuid`,
+			[invitationId],
+		);
+		const [row] = rows;
+		return row === undefined ? {} : { invitationId, resourceId: row.externalId };
 	};
 
 	const namedResource = async ({ body }: NamedByRequest): Promise<EventMembers> => {
@@ -338,9 +360,69 @@ export const createGrantRoutes = (
 		);
 	};
 
+	// Writes the invitation a creation naming an address no single account holds promises, in one
+	// transaction, judging every rule again on the resource's row locked for share, as a creation
+	// does: an invitation on the terms, unless one is pending on them already, in which case nothing
+	// is written; and counts the call against the grant rate once for each grant it promises, as the
+	// grants themselves would be, whichever way it is answered. A platform administrator's grant
+	// asked for as a request, on a resource with no counted owner, promises no grant an invitation
+	// could keep, so it is refused 404 `holderNotFound` as it always was.
+	const writeInvitation = (
+		request: { input: GrantCreation; now: Date; principal: Principal },
+		email: string,
+		sourceIp: string,
+		answer: () => OperationOutcome,
+	): Promise<OperationOutcome> => {
+		const { input, now, principal } = request;
+		return changeOutcome(
+			trail.inTransaction(actorOf(principal), async ({ connection, record }): Promise<OperationOutcome> => {
+				const grants = grantStoreOf(connection);
+				const { authority, categories, resource, role } = await judgeCreation(
+					grants,
+					{ ...request, lock: 'share' },
+					undefined,
+				);
+				if (authority.kind === 'request') {
+					refuseWithin(GRANT_PROBLEMS.holderNotFound);
+				}
+				const invitationId = await invitationStoreOf(connection).insertInvitation({
+					categoryIds: categories.flatMap(({ category }) => (category === null ? [] : [category.id])),
+					email,
+					expiresAt: input.expiresAt ?? null,
+					invitedAt: now,
+					invitedBy: await grants.findOrRecordPerson(principal.subject, now),
+					resourceId: resource.id,
+					roleId: role.id,
+				});
+				if (invitationId !== undefined) {
+					await record({
+						data: {
+							categories: [...(categoryNamesOf(categories) ?? [])],
+							...(input.expiresAt === undefined
+								? {}
+								: { expiresAt: eventInstant(input.expiresAt.getTime()) }),
+							invitationId,
+							resourceId: resource.externalId,
+							result: 'succeeded',
+							role: role.name,
+							sourceIp,
+						},
+						severity: 'info',
+						type: 'invitation.creation',
+					});
+				}
+				await inOrder(categories, () =>
+					grantRate.count({ connection, record }, { sourceIp, subject: principal.subject }),
+				);
+				return answer();
+			}),
+		);
+	};
+
 	// Creates a grant whose holder is named by address: every other rule judged first, in a
 	// transaction writing nothing, then the address resolved, then the grant written as for the
-	// subject it resolves to, and answered as addressedAnswer decides.
+	// subject it resolves to, or, for an address no single account holds, the invitation written
+	// instead, and answered as addressedAnswer decides.
 	const createByAddress = async (
 		request: { input: GrantCreation; now: Date; principal: Principal },
 		email: string,
@@ -365,22 +447,28 @@ export const createGrantRoutes = (
 			resource: judged.resource.externalId,
 			role: judged.role.name,
 		};
-		if (resolution.kind === 'resolved') {
-			return writeCreation(
-				request,
-				resolution.subject,
-				sourceIp,
-				(written) => addressedAnswer(principal, terms, written, now.getTime()).outcome,
+		if (resolution.kind !== 'resolved') {
+			return writeInvitation(request, email, sourceIp, () =>
+				addressedAnswer(principal, terms, undefined, now.getTime()),
 			);
 		}
-		const { outcome, recordedRefusal } = addressedAnswer(principal, terms, undefined, now.getTime());
-		if (recordedRefusal !== undefined) {
-			await trail.inTransaction(actorOf(principal), async (transaction) => {
-				await transaction.record(unansweredRefusal(terms.resource, recordedRefusal, sourceIp));
-				await grantRate.count(transaction, { sourceIp, subject: principal.subject });
-			});
+		const written = await writeCreation(request, resolution.subject, sourceIp, (grants) =>
+			addressedAnswer(principal, terms, grants, now.getTime()),
+		);
+		// A counted owner is answered alike whatever an account holding the address holds, so a grant it already
+		// holds is no refusal: nothing is written, the refusal is recorded and the call counted.
+		if (
+			principal.administrator ||
+			written.kind !== 'refused' ||
+			written.problem.code !== GRANT_PROBLEMS.alreadyHolds.code
+		) {
+			return written;
 		}
-		return outcome;
+		await trail.inTransaction(actorOf(principal), async (transaction) => {
+			await transaction.record(unansweredRefusal(terms.resource, written.problem.code, sourceIp));
+			await grantRate.count(transaction, { sourceIp, subject: principal.subject });
+		});
+		return addressedAnswer(principal, terms, undefined, now.getTime());
 	};
 
 	const creation: ManagementOperation<GrantCreation> = {
@@ -560,5 +648,9 @@ export const createGrantRoutes = (
 		managementRoute(resourceGrantListingOperation(operations), dependencies),
 		managementRoute(personGrantListingOperation(operations), dependencies),
 		managementRoute(submitterRemovalOperation(operations), dependencies),
+		managementRoute(invitationClaimOperation(operations, namedInvitation), dependencies),
+		managementRoute(invitationWithdrawalOperation(operations, namedInvitation, recordedWith), dependencies),
+		managementRoute(ownInvitationListingOperation(operations), dependencies),
+		managementRoute(resourceInvitationListingOperation(operations), dependencies),
 	];
 };

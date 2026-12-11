@@ -63,7 +63,12 @@ export const RUNTIME_WRITES: ReadonlyMap<string, PermittedWrites> = new Map(
 			inserts: false,
 			updates: ['recorded_at', 'value'],
 		},
-		invitations: { deletes: false, inserts: false, updates: ['withdrawn_at', 'withdrawn_by'] },
+		invitation_categories: { deletes: true, inserts: true, updates: [] },
+		invitations: {
+			deletes: true,
+			inserts: true,
+			updates: ['address_erased_at', 'email', 'withdrawn_at', 'withdrawn_by'],
+		},
 		key_fingerprints: { deletes: false, inserts: true, updates: [] },
 		nomination_declines: { deletes: false, inserts: true, updates: [] },
 		nomination_revocations: { deletes: false, inserts: true, updates: [] },

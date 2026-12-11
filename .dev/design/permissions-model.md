@@ -1031,17 +1031,19 @@ That is also what frees `pending` to name one thing. It is a grant state, meanin
 grantee has not yet accepted, and it never means an address with no account behind it. An invitation
 waits until an account holding the invited address, verified, claims it.
 
-The grant attaches only to **an account that holds the invited address, verified**. Three paths:
+The grant attaches only to **an account that holds the invited address, verified**, and only when
+that account's signed-in person claims it: the claim is an explicit act, through the portal, never
+automatic when an account is registered. Three paths:
 
-1. The recipient registers using the invited address. Once they verify it, a lookup by that address
-   finds the invitation.
-2. The recipient already has an account holding the invited address, verified. The claim happens
-   after they sign in through the invitation's link.
+1. The recipient registers using the invited address. Once they verify it and sign in, they claim
+   the invitation, which they find by their own address.
+2. The recipient already has an account holding the invited address, verified. They claim the
+   invitation after they sign in.
 3. The recipient's account holds a different address. Nothing binds, and the steward invites them
    again at the address their account holds.
 
-Matching rows are claimed into `grants`, with no decision row until the recipient answers, under the
-account's Keycloak subject, and the `invitations` row is deleted after claiming. A lookup by address
+Once claimed, the invitation's grants are written into `grants`, with no decision row until the recipient answers, under the
+account's Keycloak subject, and the `invitations` row is deleted after claiming. A claim
 matches any of the account's verified addresses, and only a verified address may bind a grant:
 otherwise claiming an address would be enough to collect grants intended for whoever holds it.
 

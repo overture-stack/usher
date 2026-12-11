@@ -289,8 +289,17 @@ export const POLICY_TABLES = {
 		},
 		name: 'groups',
 	},
+	invitationCategories: {
+		columns: {
+			categoryId: 'category_id',
+			invitationId: 'invitation_id',
+			position: 'position',
+		},
+		name: 'invitation_categories',
+	},
 	invitations: {
 		columns: {
+			addressErasedAt: 'address_erased_at',
 			email: 'email',
 			expiresAt: 'expires_at',
 			fieldCategoryId: 'field_category_id',

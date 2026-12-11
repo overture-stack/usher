@@ -140,8 +140,12 @@ Recorded previously as absent from the design with nothing addressing it. The fl
 critical path in four places: sharing with an existing user, sharing with an unregistered address,
 declining an invitation, and the registration invitation. Revocation and owner-removal notices are
 nice-to-have in both documents. A notice telling a person their own grant lapsed is one more: a refusal cannot say so, by design, so only a notice can, sent by Usher rather than by the application. A design omitting notification does not deliver these flows, so this
-moves from unaddressed to specified-but-undesigned. Which component sends it is undesigned too, but
-it is not Keycloak, which holds no grants and knows nothing of an invitation's link.
+moves from unaddressed to specified-but-undesigned. Which component decides to send it is undesigned
+too, but it is not Keycloak, which holds no grants and knows nothing of an invitation's link, so it
+cannot decide to send one.
+
+Usher sending through Keycloak's email is a candidate to evaluate for invitations and other notices,
+so long as it does not tell an owner whether an address has an account (developer, 2026-12-11).
 
 ### Step-up authentication for controlled categories
 
@@ -594,6 +598,8 @@ Requirements that surfaced while earlier units were reviewed, held here so each 
 - **A second admin's approval, optional and off by default (decided by the developer, 2026-11-18).** An instance with more than one admin can require that a change to the grant rules takes effect only once a second admin approves it, restoring the review a deployment gave before settings moved into the store. Off by default, since many instances have one admin. One setting may also cover an owner grant made by an admin. Once on, turning it off itself needs a second admin's approval, so one admin cannot switch it off and then change the rules alone.
 - **The rollback guard, before the Controller's first versioned release (decided by the developer, 2026-11-16).** Per [decisions.md](design/decisions.md) § A release that cannot honour a recorded restriction does not serve: each migration declares whether it records a restriction, with its sentence, and the runner records both; the Controller refuses to start, and stops reporting ready, on a database holding such a migration it does not know; and the forced-rollback command runs once from the image, as the migration command does, with no particular pipeline required and its procedure in docs/deployment.md for any platform, recording at `critical`. Every existing migration recording a restriction declares it, the sign-out records among them. Migration 0015 records a restriction, since a release before it reads a removed administrator as an administrator, and declares it once the declaration exists.
 - **Unconfirmed service-account registrations, to tighten.** Where no user lookup can confirm a subject, an administrator's typed subject is trusted and only recorded. Find a way to confirm it without the lookup; one candidate takes the subject from a verified token issued to the client rather than from typed text.
+- **Registration naming an owner by address whose account does not exist yet.** It still refuses 404 `holderNotFound`, as before, where a grant to the same address is kept as an invitation. Registering a resource with an owner nobody has met needs its own design: the invitation promises one grant, and the registration needs its owner to answer for the resource from the start.
+- **An administrator's grant of a role other than `owner` or `submitter`, on a resource with no counted owner, to an address no account holds.** It cannot become a request, which an invitation could not keep, and answers 404 `holderNotFound` until it is designed.
 - **Removing or renaming a resource detail (Bridge's sizing, 2026-12-07).** Looking up detail ids takes no lock today, which is safe while details are only defined and listed. A unit that removes or renames details takes `FOR KEY SHARE` on them in both the resource update and the registration, so a value is never written against a detail being removed.
 
 ### Study management: what iMicroSeq's review found uncovered (decided 2026-12-11)
@@ -628,9 +634,6 @@ last. The answer probably belongs in an SOP once ruled. See
 
 Each section here is built and tested for its main rule, and carries a part still to build:
 
-- An invitation for an address no account holds yet, kept until an account claims it:
-  [decisions.md](design/decisions.md) § An invitation binds only to an account holding the invited
-  address, verified.
 - Recording the client, `azp`, as the actor of a delegated request, and the section's two "Decide"
   items: [delegated-access.md](design/delegated-access.md) § The rules.
 - A runtime assertion that effective access never exceeds what a role confers:

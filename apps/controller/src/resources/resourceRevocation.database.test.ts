@@ -7,8 +7,10 @@ import {
 	administratorCaller,
 	assertForbidden,
 	assertNotFound,
+	assertRefused,
 	assertRuleBroken,
 	assertSucceeded,
+	claimInvitation,
 	personCaller,
 	PROBLEMS,
 	RESOURCE_REVOCATION_REASONS,
@@ -17,6 +19,14 @@ import {
 } from '../../testing/harness/admin.js';
 import { AUDIT_EVENT_TYPES, auditRows, dataOf, emittedType } from '../../testing/harness/auditEvents.js';
 import { selectRows } from '../../testing/fixtures/database.js';
+import { CAST as GRANTS_CAST, STUDY_A1 } from '../../testing/fixtures/grants.js';
+import {
+	INVITED_TERMS,
+	administratorAt,
+	callerAt,
+	storedInvitations,
+	withInvitation,
+} from '../../testing/fixtures/invitations.js';
 import { ABSENT, APPLICATIONS, CAST, daysAgo, RESOURCES, resourcesFixture } from '../../testing/fixtures/resources.js';
 import { type Harness, withHarness } from '../../testing/harness/harness.js';
 import { inTurn, isRevoked, POLICY_TABLES, policySnapshot, qualified, seededId } from '../../testing/harness/policy.js';
@@ -203,6 +213,38 @@ suite("revoking a resource's access", () => {
 			assertForbidden(byOwner, "the owner's revocation", PROBLEMS.administratorOnly.code);
 			assertNotFound(absent, 'an absent resource', PROBLEMS.resourceNotFound.code);
 			assert.deepEqual(await policySnapshot(harness.clients.migration), before);
+		});
+	});
+
+	test('withdraws an invitation made by an address with its categories kept, which can then no longer be claimed', async (context) => {
+		await withInvitation(context, async (world) => {
+			world.directory.setAccounts([{ email: GRANTS_CAST.newcomer.email, id: GRANTS_CAST.newcomer.subject }]);
+
+			const revoked = await revokeResourceUsers(await administratorAt(world.harness, world.clock), STUDY_A1, {
+				reason: RESOURCE_REVOCATION_REASONS.securityIncident,
+			});
+			const claimed = await claimInvitation(
+				await callerAt(world.harness, world.clock, GRANTS_CAST.newcomer),
+				world.invitationId,
+			);
+
+			assertSucceeded(revoked, 'the revocation');
+			assert.equal((revoked.body as { invitationsWithdrawn?: number }).invitationsWithdrawn, 1);
+			const [invitation] = await storedInvitations(world.harness, { id: world.invitationId });
+			assert.deepEqual(
+				{
+					categories: invitation?.categories,
+					withdrawn:
+						invitation?.withdrawnAt !== null &&
+						invitation?.withdrawnBySubject === GRANTS_CAST.administrator.subject,
+				},
+				{ categories: INVITED_TERMS.categories, withdrawn: true },
+			);
+			assertRefused(
+				claimed,
+				PROBLEMS.invitationNotFound,
+				'the claim of an invitation withdrawn with the resource',
+			);
 		});
 	});
 });

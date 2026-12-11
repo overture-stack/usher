@@ -3,6 +3,7 @@ import pg from 'pg';
 import { CLOCK_TOLERANCE_MILLISECONDS } from '../configuration/index.js';
 import type { Actor } from '../eventLog/index.js';
 import { failureCodeOf } from '../failures/index.js';
+import { INVITATION_LAPSE_DAYS, invitationLapseCutoff } from '../resourceStanding/index.js';
 import type { RetentionSweep, RetentionSweepSettings } from './types.js';
 
 /** How long after a run has ended the next one begins, in milliseconds of real time: 1 s. */
@@ -20,8 +21,13 @@ export const RETENTION_SWEEP_FAILED = 'retention.sweepFailed';
  */
 export const RETENTION_SWEEP_LOCK = 8_617_207_004;
 
-/** The most rows one run deletes from each table it sweeps, and the most notices its trim deletes. */
+/**
+ * The most rows one run deletes from each table it sweeps, the most invitations whose address it
+ * erases, and the most notices its trim deletes.
+ */
 export const RETENTION_SWEEP_ROWS_PER_TABLE = 1000;
+
+const HOURS_PER_DAY = 24;
 
 // The cause naming a failure that carries no code of its own.
 const STORE_FAILED = 'storeFailed';
@@ -70,7 +76,13 @@ const SWEPT_TABLES: readonly SweptTable[] = [
  * in this order: those of `exchanged_sids` whose `expires_at` is before that reading, then
  * those of `sid_sign_outs`, of `subject_sign_outs` and then of `grant_operations` whose
  * `expires_at` is more than {@link CLOCK_TOLERANCE_MILLISECONDS} before it, then those of `used_channel_assertions`
- * whose `accepted_until` is more than {@link CLOCK_TOLERANCE_MILLISECONDS} before it. It then calls `trim_notices` with that same
+ * whose `accepted_until` is more than {@link CLOCK_TOLERANCE_MILLISECONDS} before it. It then erases, in at most
+ * that many invitations, the address of each that has lapsed or been withdrawn: it sets `email` to
+ * `NULL` and `address_erased_at` to that reading, for an invitation withdrawn more than {@link
+ * CLOCK_TOLERANCE_MILLISECONDS} before it, or one that lapsed, {@link INVITATION_LAPSE_DAYS} days
+ * after it was made, more than that before it. The row and its categories stay, since a
+ * registration that held an invitation keeps that history, and no invitation still pending is
+ * touched, which the store's own check refuses besides. It then calls `trim_notices` with that same
  * bound, which must delete at most that many notices older than the retention floor. The first
  * run begins {@link RETENTION_SWEEP_INTERVAL_MILLISECONDS} after the start, and each later one
  * that long after the one before it has ended, so no two overlap. A run that fails is written
@@ -90,6 +102,17 @@ export const createRetentionSweep = ({ clock, log, schema, trail }: RetentionSwe
 			text: `DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE ${pg.escapeIdentifier(expiryColumn)} < $1 LIMIT $2)`,
 		};
 	});
+	const invitations = qualified('invitations');
+	// An invitation's lapse is judged twice: by the exact milliseconds the claim and the listings count, and
+	// by the interval of hours the table's check holds, so what it erases is lapsed by both, whatever the session's
+	// time zone, and the check never refuses an erasure the sweep makes.
+	const erasure = `UPDATE ${invitations} SET email = NULL, address_erased_at = $1::timestamptz
+    WHERE ctid IN (SELECT ctid FROM ${invitations}
+                    WHERE email IS NOT NULL
+                      AND ((withdrawn_at IS NOT NULL AND withdrawn_at < $2::timestamptz)
+                           OR (invited_at < $3::timestamptz
+                               AND invited_at + make_interval(hours => $4::integer) <= $1::timestamptz))
+                    LIMIT $5)`;
 	const trim = `SELECT ${qualified('trim_notices')}($1::integer)`;
 
 	const state: {
@@ -109,6 +132,14 @@ export const createRetentionSweep = ({ clock, log, schema, trail }: RetentionSwe
 				await earlier;
 				await connection.query(text, [new Date(now - marginMilliseconds), RETENTION_SWEEP_ROWS_PER_TABLE]);
 			}, Promise.resolve());
+			const tolerated = new Date(now - CLOCK_TOLERANCE_MILLISECONDS);
+			await connection.query(erasure, [
+				new Date(now),
+				tolerated,
+				invitationLapseCutoff(tolerated),
+				INVITATION_LAPSE_DAYS * HOURS_PER_DAY,
+				RETENTION_SWEEP_ROWS_PER_TABLE,
+			]);
 			await connection.query(trim, [RETENTION_SWEEP_ROWS_PER_TABLE]);
 		}
 	};

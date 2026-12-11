@@ -563,20 +563,13 @@ is about:
 - **The subject is already a pseudonym.** `actorId` is the identity provider's `sub`, and Usher
   stores no name or email address for a principal. Erasing the account at the identity provider
   leaves Usher's trail naming a subject nothing in Usher can resolve to a person.
-- **The exception is the email address in three invitation events.** `invitation.creation`,
-  `invitation.claim` and `invitation.lapse` carry it in clear, and the claim event joins it to the
-  subject. The invitation row itself is deleted once claimed, so the audit log is the one place Usher
-  keeps an address, permanently, beside the subject it became.
+- **No invitation event carries an email address.** `invitation.creation`, `invitation.claim` and
+  `invitation.withdrawal` name the invitation, the resource and, for a claim, the grants. The address
+  is held on the invitation's row alone, which a claim deletes and the retention sweep erases from one
+  that has lapsed or been withdrawn, so the audit log keeps no address.
 
-| Option for the address in audit events                                                | What an investigator can still answer                                       | What an erasure request leaves                                           |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| keep it in clear, as today                                                            | everything                                                                  | the address, joined to the subject, for as long as the log is kept       |
-| **a keyed digest: HMAC-SHA-256 of the lower-cased address, key in the secrets store** | "was this address invited, by whom, and to what", by anyone holding the key | a digest, unreadable without the key and a guess at the address          |
-| per-invitation encryption, with a deletable key row                                   | everything, until a key is deleted                                          | nothing readable for that invitation, at the cost of a mutable key table |
-
-**Recommended: the keyed digest**, since it keeps the trail's purpose, answering who invited whom,
-without the log holding addresses. Whether a pseudonymous trail is then kept against an erasure request
-is a legal question rather than a design one: it is for the developer and the institution's privacy
+What remains is the pseudonymous trail itself. Whether it is kept against an erasure request is a
+legal question rather than a design one: it is for the developer and the institution's privacy
 office, per jurisdiction, and for any community whose data governance agreement asks for the trail as
 accountability. The schema does not depend on the answer, since `audit_log` keeps `data` as JSON.
 
