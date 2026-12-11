@@ -52,6 +52,7 @@ export const MANAGEMENT_OPERATIONS: readonly ManagementOperation[] = Object.free
 	Object.freeze({ methods: Object.freeze(['POST'] as const), path: '/admin/people/revocations' }),
 	Object.freeze({ methods: Object.freeze(['POST'] as const), path: '/admin/people/revocations/lifts' }),
 	Object.freeze({ methods: Object.freeze(['GET', 'POST'] as const), path: '/admin/resource-details' }),
+	Object.freeze({ methods: Object.freeze(['GET'] as const), path: '/admin/resource-value-rules' }),
 	Object.freeze({ methods: Object.freeze(['GET', 'POST'] as const), path: '/admin/resources' }),
 	Object.freeze({
 		methods: Object.freeze(['DELETE', 'GET', 'PATCH'] as const),

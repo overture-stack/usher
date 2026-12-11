@@ -37,6 +37,7 @@ import {
 } from './resourceStore.js';
 import { resourceUpdateOperation } from './resourceUpdateOperation.js';
 import { resourceView } from './resourceView.js';
+import { RESOURCE_VALUE_RULES } from './resourceValueRules.js';
 import type { ListingQuery, Reader, Registration, ResourceOperationsSettings } from './types.js';
 import { wideningRequestOperations } from './wideningRequestOperations.js';
 
@@ -154,6 +155,10 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
  * names and the store does not hold, and commits its row, its notice and its event in one
  * transaction; adding an application serving the resource already, or removing one serving it not,
  * succeeds and writes nothing. A refusal inside a change's transaction rolls it back whole.
+ *
+ * `GET /admin/resource-value-rules` answers the rules a resource's externalId, display name and
+ * description keep, from {@link RESOURCE_VALUE_RULES}, to any signed-in principal, and records
+ * nothing.
  *
  * A read and a listing record no event. A read answers a resource to a principal who may see it: a
  * platform administrator, who sees a retired resource too; a holder of a live grant on it that
@@ -412,6 +417,15 @@ export const createResourceRoutes = (
 		takesQuery: true,
 	};
 
+	const valueRules: ManagementOperation<undefined> = {
+		administratorOnly: false,
+		body: 'none',
+		method: 'GET',
+		readInput: noInput,
+		route: '/admin/resource-value-rules',
+		run: async () => answered(200, RESOURCE_VALUE_RULES),
+	};
+
 	const lifecycle = resourceLifecycleOperations({ settings, store, trail });
 	const update = resourceUpdateOperation({ settings, store, trail });
 	const widening = wideningRequestOperations({ settings, store, trail });
@@ -419,6 +433,7 @@ export const createResourceRoutes = (
 	return [
 		managementRoute(registration, dependencies),
 		managementRoute(listing, dependencies),
+		managementRoute(valueRules, dependencies),
 		managementRoute(reading, dependencies),
 		managementRoute(servingChange('added'), dependencies),
 		managementRoute(servingChange('removed'), dependencies),

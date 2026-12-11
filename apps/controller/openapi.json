@@ -769,6 +769,22 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"CharacterRange": {
+				"additionalProperties": false,
+				"description": "An inclusive range of characters: `from` and `to` each one character, a single code point, and every character from `from` through `to` in code-point order belongs to it.",
+				"properties": {
+					"from": {
+						"description": "The first character of the range.",
+						"type": "string"
+					},
+					"to": {
+						"description": "The last character of the range.",
+						"type": "string"
+					}
+				},
+				"required": ["from", "to"],
+				"type": "object"
+			},
 			"Decision": {
 				"additionalProperties": false,
 				"description": "A grant's latest answer: what was decided, when, and what the holder was shown.",
@@ -2257,6 +2273,103 @@
 					}
 				},
 				"required": [],
+				"type": "object"
+			},
+			"ResourceValueRules": {
+				"additionalProperties": false,
+				"description": "The rules a resource's externalId, displayName and description keep, as registration and update enforce them. Counts Unicode code points once the text is normalized to NFC.",
+				"properties": {
+					"description": {
+						"additionalProperties": false,
+						"description": "The rules a resource's description keeps.",
+						"properties": {
+							"maximumLength": {
+								"description": "At most this many characters once normalized to NFC; a longer description is refused.",
+								"type": "integer"
+							}
+						},
+						"required": ["maximumLength"],
+						"type": "object"
+					},
+					"displayName": {
+						"additionalProperties": false,
+						"description": "The rules a resource's display name keeps.",
+						"properties": {
+							"blankRefused": {
+								"description": "`true` when a display name empty once trimmed is refused, whitespace as ECMAScript's String.prototype.trim defines it.",
+								"type": "boolean"
+							},
+							"maximumLength": {
+								"description": "At most this many characters once normalized to NFC; a longer display name is refused.",
+								"type": "integer"
+							}
+						},
+						"required": ["blankRefused", "maximumLength"],
+						"type": "object"
+					},
+					"externalId": {
+						"additionalProperties": false,
+						"description": "The rules an externalId keeps.",
+						"properties": {
+							"characters": {
+								"description": "Every character an externalId may hold, anywhere in it, as inclusive code-point ranges in code-point order.",
+								"items": {
+									"$ref": "#/components/schemas/CharacterRange"
+								},
+								"type": "array"
+							},
+							"firstCharacters": {
+								"description": "Every character an externalId may start with, as inclusive code-point ranges in code-point order.",
+								"items": {
+									"$ref": "#/components/schemas/CharacterRange"
+								},
+								"type": "array"
+							},
+							"maximumLength": {
+								"description": "At most this many characters once normalized to NFC; a longer externalId is refused.",
+								"type": "integer"
+							},
+							"minimumLength": {
+								"description": "At least this many characters once normalized to NFC; an empty externalId is refused.",
+								"type": "integer"
+							},
+							"nfcRequired": {
+								"description": "`true` when an externalId not already in Unicode normalization form C is refused, not normalized.",
+								"type": "boolean"
+							},
+							"refusedSubstrings": {
+								"description": "Substrings refused anywhere in an externalId.",
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"refusedValues": {
+								"description": "Whole externalIds refused, as the entire value; an externalId holding one as a part is judged by the other rules alone.",
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"uniqueIgnoringLetterCase": {
+								"description": "`true` when one externalId names one resource in any letter case under ICU's root collation, a retired one included. A client cannot check this without the store, so a registration of one held already is refused `409`.",
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"characters",
+							"firstCharacters",
+							"maximumLength",
+							"minimumLength",
+							"nfcRequired",
+							"refusedSubstrings",
+							"refusedValues",
+							"uniqueIgnoringLetterCase"
+						],
+						"type": "object"
+					}
+				},
+				"required": ["description", "displayName", "externalId"],
 				"type": "object"
 			},
 			"RestorationRequest": {
@@ -6447,6 +6560,65 @@
 				"tags": ["Resource details"]
 			}
 		},
+		"/admin/resource-value-rules": {
+			"get": {
+				"description": "A person registering or updating a resource can check a value before sending it, rather than learning the limits from a refusal. This lists the rules a resource's externalId, displayName and description keep: the same ones registration and update apply, built from the same constants. It discloses nothing about any resource, since it describes the rules and never a value any resource holds.\n\nAny signed-in principal of the Management API may read them, and the read records nothing.\n\nChecked in this order:\n\n1. Usher has no administrator yet: `403` `noAdministratorYet`.\n2. You are a service account: `403` `serviceAccountNotPermitted`.",
+				"operationId": "readResourceValueRules",
+				"responses": {
+					"400": {
+						"$ref": "#/components/responses/Unreadable"
+					},
+					"401": {
+						"$ref": "#/components/responses/CredentialRefused"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"allOf": [
+										{
+											"$ref": "#/components/schemas/ProblemDetails"
+										},
+										{
+											"properties": {
+												"code": {
+													"enum": ["noAdministratorYet", "serviceAccountNotPermitted"]
+												}
+											},
+											"type": "object"
+										}
+									]
+								}
+							}
+						},
+						"description": "A service account calls; `serviceAccountNotPermitted`, before any lookup. `noAdministratorYet`: Usher has no administrator yet, and refuses every operation but those on nominations, until one accepts."
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ReadUnavailable"
+					},
+					"2XX": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ResourceValueRules"
+								}
+							}
+						},
+						"description": "The rules a resource's externalId, displayName and description keep, each as registration and update enforce them."
+					}
+				},
+				"security": [
+					{
+						"managementToken": []
+					}
+				],
+				"summary": "Reads the rules a resource value keeps",
+				"tags": ["Resources"]
+			}
+		},
 		"/admin/resources": {
 			"get": {
 				"description": "An administrator managing who reaches a resource cannot do that work without knowing which resources exist and which categories they carry, so this lists them; it shows their metadata and never their records or record counts, since a count of records carrying a sensitive category is itself a disclosure about the people they describe.\n\nLists the resources the principal may see, a page at a time, in a stable order: every resource to a platform administrator, and to anyone else the resources they own, by an owner grant that is live and that they accepted. A principal owning none receives an empty page. An administrator's entries carry each resource's grants, revoked ones left out, each holder with the address the directory holds; an owner's entries carry the grant summary and no grants.\n\nA retired resource is listed, marked `retired`, only to an administrator asking with `includeRetired=true`.",
@@ -9559,7 +9731,7 @@
 			"name": "Sign-outs"
 		},
 		{
-			"description": "Resources: registration, details, serving, suppression and retirement.",
+			"description": "Resources: registration, details, serving, suppression, retirement and the rules a value keeps.",
 			"name": "Resources"
 		},
 		{

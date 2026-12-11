@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
-import { RESOURCE_PROBLEMS, resourceAlreadyExists } from './resourceProblems.js';
+import { externalIdProblem, RESOURCE_PROBLEMS, resourceAlreadyExists } from './resourceProblems.js';
 
 suite('a registration refused for an externalId a resource holds already', () => {
 	test('is the plain alreadyExists refusal, without existingExternalId, when no resource is found holding it', () => {
@@ -20,5 +20,15 @@ suite('a registration refused for an externalId a resource holds already', () =>
 		assert.equal(refusal.title, RESOURCE_PROBLEMS.alreadyExists.title);
 		assert.equal(refusal.detail, RESOURCE_PROBLEMS.alreadyExists.detail);
 		assert.equal(refusal.detail.includes('ABC'), false);
+	});
+});
+
+suite("the refusals naming an externalId's rule, their details as they were written", () => {
+	test('keep each detail byte for byte, built from the limits and the filter markers they name', () => {
+		assert.equal(externalIdProblem('length').detail, 'externalId holds from 1 to 128 characters.');
+		assert.equal(
+			externalIdProblem('filterMarker').detail,
+			'externalId holds none of the filter markers *, __missing__ and set_id:.',
+		);
 	});
 });

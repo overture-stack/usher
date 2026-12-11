@@ -74,6 +74,7 @@ import {
 	mintLogoutToken,
 	mintManagementToken,
 	namesBodyLimit,
+	readResourceValueRules,
 	nextCursor,
 	pageMembersBeside,
 	nominate,
@@ -305,6 +306,12 @@ const OPERATIONS: readonly Expected[] = [
 		method: 'GET',
 		name: 'listResourceDetails',
 		target: '/admin/resource-details',
+	},
+	{
+		call: (caller) => readResourceValueRules(caller),
+		method: 'GET',
+		name: 'readResourceValueRules',
+		target: '/admin/resource-value-rules',
 	},
 	{
 		body: {

@@ -1,6 +1,6 @@
 import { type Problem, problem } from '../http/index.js';
 import { STANDING_PROBLEMS } from '../resourceStanding/index.js';
-import { EXTERNAL_ID_MAXIMUM_LENGTH } from './externalId.js';
+import { EXTERNAL_ID_MAXIMUM_LENGTH, EXTERNAL_ID_MINIMUM_LENGTH, FILTER_MARKERS } from './externalId.js';
 import { RESOURCE_DETAIL_NAME_MAXIMUM_LENGTH } from './resourceDetailName.js';
 import type { ExternalIdRule, ResourceDetailNameRule } from './types.js';
 import { WIDENING_LAPSE_DAYS } from './wideningRequest.js';
@@ -179,6 +179,12 @@ export const resourceAlreadyExists = (existing: string | undefined): Problem =>
 		? RESOURCE_PROBLEMS.alreadyExists
 		: Object.freeze({ ...RESOURCE_PROBLEMS.alreadyExists, existingExternalId: existing });
 
+// The items of a list in prose: `a`, `a and b`, or `a, b and c`, each item as given.
+const inProse = (items: readonly string[]): string => {
+	const last = items.at(-1) ?? '';
+	return items.length < 2 ? last : `${items.slice(0, -1).join(', ')} and ${last}`;
+};
+
 // One refusal for each rule of an externalId's form, each naming its rule alone.
 const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.freeze({
 	characters: problem(
@@ -191,13 +197,13 @@ const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.f
 		'externalIdFilterMarker',
 		422,
 		'externalId holds a filter marker',
-		'externalId holds none of the filter markers *, __missing__ and set_id:.',
+		`externalId holds none of the filter markers ${inProse(FILTER_MARKERS)}.`,
 	),
 	length: problem(
 		'externalIdLength',
 		422,
 		'externalId length',
-		`externalId holds from 1 to ${EXTERNAL_ID_MAXIMUM_LENGTH} characters.`,
+		`externalId holds from ${EXTERNAL_ID_MINIMUM_LENGTH} to ${EXTERNAL_ID_MAXIMUM_LENGTH} characters.`,
 	),
 	normalization: problem(
 		'externalIdNotNormalized',

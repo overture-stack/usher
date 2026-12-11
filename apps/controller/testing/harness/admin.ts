@@ -309,6 +309,7 @@ const PATHS = {
 	resourceApplication: (externalId: string, application: string): string =>
 		`admin/resources/${segment(externalId)}/applications/${segment(application)}`,
 	resourceDetails: 'admin/resource-details',
+	resourceValueRules: 'admin/resource-value-rules',
 	resources: 'admin/resources',
 	settings: 'admin/settings',
 	grantRules: 'admin/settings/grant-rules',
@@ -358,6 +359,7 @@ export const MANAGEMENT_ROUTES: readonly ManagementRoute[] = Object.freeze([
 	...routes('/admin/people/revocations', ['POST']),
 	...routes('/admin/people/revocations/lifts', ['POST']),
 	...routes('/admin/resource-details', ['GET', 'POST']),
+	...routes('/admin/resource-value-rules', ['GET']),
 	...routes('/admin/resources', ['GET', 'POST']),
 	...routes('/admin/resources/{externalId}', ['DELETE', 'GET', 'PATCH']),
 	...routes('/admin/resources/{externalId}/applications/{applicationId}', ['DELETE', 'PUT']),
@@ -883,6 +885,15 @@ export const defineResourceDetail = (
  */
 export const listResourceDetails = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
 	send(caller, { method: 'GET', path: PATHS.resourceDetails }, overrides);
+
+/**
+ * Reads the rules a resource's externalId, display name and description keep: `GET /admin/resource-value-rules`.
+ *
+ * @param caller the Controller and the caller's token.
+ * @param overrides departures from the request.
+ */
+export const readResourceValueRules = (caller: AdminCaller, overrides?: AdminOverrides): Promise<AdminResponse> =>
+	send(caller, { method: 'GET', path: PATHS.resourceValueRules }, overrides);
 
 /**
  * Creates a grant, its holder by subject or by address (the contract's `createGrant`):

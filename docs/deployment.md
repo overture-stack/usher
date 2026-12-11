@@ -558,7 +558,7 @@ A registration is recorded as `category.creation`, at `warning`, and a change of
 
 Where `USHER_API_DOCS_CLIENT` is set, these calls can also be made from a browser at `/api-docs`, signed in through that client.
 
-**The externalId is the value carried by the records, matched exactly.** Each catalogue's records name their resource in the field named by its adapter as the catalogue's resource field. A terms aggregation on that field, over the catalogue's index, lists every value to register, given a size larger than the number of values. An externalId holds from 1 to 128 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or a digit. Usher reads an externalId exactly as written, and no two resources may hold ids that differ only in letter case, a retired resource included. A retired resource keeps its record, so its id stays taken.
+**The externalId is the value carried by the records, matched exactly.** Each catalogue's records name their resource in the field named by its adapter as the catalogue's resource field. A terms aggregation on that field, over the catalogue's index, lists every value to register, given a size larger than the number of values. An externalId holds from 1 to 128 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or a digit. Usher reads an externalId exactly as written, and no two resources may hold ids that differ only in letter case, a retired resource included. A retired resource keeps its record, so its id stays taken. Every signed-in principal can read the rules a resource's externalId, display name and description must meet with `GET /admin/resource-value-rules`, so a form can check a value before sending it.
 
 ### Resource details
 

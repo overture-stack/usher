@@ -32,6 +32,68 @@ export type ExternalIdRuleDetail =
 /** The rule of a resource detail's name a value breaks: its length, or its characters. */
 export type ResourceDetailNameRule = 'characters' | 'length';
 
+/**
+ * An inclusive range of characters, each bound a single code point: every character from `from`
+ * through `to` in code-point order belongs to it.
+ */
+export type CharacterRange = {
+	/** The first character of the range, a single code point. */
+	readonly from: string;
+
+	/** The last character of the range, a single code point. */
+	readonly to: string;
+};
+
+/**
+ * The rules a resource's externalId, display name and description keep, as the Management API
+ * answers them, built from the constants registration and update enforce, so a form checking a
+ * value before sending it agrees with them. Every length counts Unicode code points once the text is
+ * normalized to NFC.
+ */
+export type ResourceValueRules = {
+	/** The rules a description keeps. */
+	readonly description: {
+		/** The longest a description may be, in code points once normalized to NFC. */
+		readonly maximumLength: number;
+	};
+
+	/** The rules a display name keeps. */
+	readonly displayName: {
+		/** Whether a display name empty once trimmed is refused; whitespace is as `String.prototype.trim` defines it. */
+		readonly blankRefused: boolean;
+
+		/** The longest a display name may be, in code points once normalized to NFC. */
+		readonly maximumLength: number;
+	};
+
+	/** The rules an externalId keeps. */
+	readonly externalId: {
+		/** The inclusive ranges of code points an externalId may hold, anywhere in it. */
+		readonly characters: readonly CharacterRange[];
+
+		/** The inclusive ranges of code points an externalId may start with. */
+		readonly firstCharacters: readonly CharacterRange[];
+
+		/** The longest an externalId may be, in code points once normalized to NFC. */
+		readonly maximumLength: number;
+
+		/** The shortest an externalId may be, in code points once normalized to NFC. */
+		readonly minimumLength: number;
+
+		/** Whether an externalId not already in NFC is refused, rather than normalized. */
+		readonly nfcRequired: boolean;
+
+		/** The substrings an externalId may not contain anywhere: the filter markers a search reads as instructions. */
+		readonly refusedSubstrings: readonly string[];
+
+		/** The externalIds refused whole: each is refused as the entire value, never as a part of one. */
+		readonly refusedValues: readonly string[];
+
+		/** Whether one externalId names one resource in any letter case under ICU's root collation, a retired one included. */
+		readonly uniqueIgnoringLetterCase: boolean;
+	};
+};
+
 /** The rule of a resource's description a value breaks: longer than its limit. */
 export type DescriptionRule = 'tooLong';
 
