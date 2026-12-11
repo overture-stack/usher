@@ -963,6 +963,7 @@
 			"EgoStudyDetails": {
 				"properties": {
 					"description": {
+						"description": "At most 4096 characters once normalized to NFC. A study breaking it is reported with `descriptionTooLong`, unless its resource exists already or it is skipped.",
 						"type": "string"
 					},
 					"details": {
@@ -973,6 +974,7 @@
 						"type": "object"
 					},
 					"displayName": {
+						"description": "Holds more than whitespace, and at most 256 characters once normalized to NFC. A study breaking either rule is reported with `displayNameBlank` or `displayNameTooLong`, unless its resource exists already or it is skipped. Left out, the study's id is the display name.",
 						"type": "string"
 					},
 					"studyId": {
@@ -1948,7 +1950,7 @@
 						"type": "array"
 					},
 					"reasons": {
-						"description": "Why the study was reported or skipped: every rule broken by its id, in a fixed order, then any other reason. Empty for one registered or existing.",
+						"description": "Why the study was reported or skipped: every rule broken by its id, in a fixed order, then any other reason, those its display name and description break last. Empty for one registered or existing.",
 						"items": {
 							"$ref": "#/components/schemas/StudyReason"
 						},
@@ -2641,6 +2643,9 @@
 					"badFirstCharacter",
 					"caseVariant",
 					"caseVariantOfResource",
+					"descriptionTooLong",
+					"displayNameBlank",
+					"displayNameTooLong",
 					"emptyId",
 					"filterMarker",
 					"notNfc",

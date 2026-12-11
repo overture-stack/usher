@@ -32,6 +32,12 @@ export type ExternalIdRuleDetail =
 /** The rule of a resource detail's name a value breaks: its length, or its characters. */
 export type ResourceDetailNameRule = 'characters' | 'length';
 
+/** The rule of a resource's description a value breaks: longer than its limit. */
+export type DescriptionRule = 'tooLong';
+
+/** The rule of a resource's display name a value breaks: blank, or longer than its limit. */
+export type DisplayNameRule = 'blank' | 'tooLong';
+
 /** A registration as read from its body, every rule of its form kept, each text as it is stored. */
 export interface Registration {
 	accessLevel: AccessLevel;

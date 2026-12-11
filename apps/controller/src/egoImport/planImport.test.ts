@@ -288,6 +288,111 @@ suite('planning an EGO import: studies', () => {
 		assert.deepEqual(plan.report.resourcesWithoutOwner, ['A1', 'B2']);
 	});
 
+	test('reports a study whose display name is blank, or whose display name or description is too long once normalized to NFC, registering none of them', () => {
+		const ana = keycloakUser('ana');
+		const world: World = {
+			groups: [groupOf('b1-submitters', ['ana'])],
+			policies: [
+				policyOf('WW-STUDY-B1', [['b1-submitters', 'WRITE']]),
+				policyOf('WW-STUDY-B1x', []),
+				policyOf('WW-STUDY-C1', []),
+				policyOf('WW-STUDY-D1', []),
+				policyOf('WW-STUDY-F1', []),
+			],
+			studyDetails: [
+				{ displayName: '', studyId: 'B1' },
+				{ displayName: '   ', studyId: 'B1x' },
+				{ displayName: 'a'.repeat(257), studyId: 'C1' },
+				{ description: 'a'.repeat(4097), studyId: 'D1' },
+				{ description: 'a'.repeat(4097), displayName: 'a'.repeat(257), studyId: 'F1' },
+			],
+			users: [ana],
+		};
+		const plan = planImport(inputOf(world));
+
+		assert.deepEqual(
+			plan.report.studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+			[
+				{ outcome: 'reported', reasons: ['displayNameBlank'], studyId: 'B1' },
+				{ outcome: 'reported', reasons: ['displayNameBlank'], studyId: 'B1x' },
+				{ outcome: 'reported', reasons: ['displayNameTooLong'], studyId: 'C1' },
+				{ outcome: 'reported', reasons: ['descriptionTooLong'], studyId: 'D1' },
+				{ outcome: 'reported', reasons: ['displayNameTooLong', 'descriptionTooLong'], studyId: 'F1' },
+			],
+		);
+		assert.deepEqual(plan.writes.resources, []);
+		assert.deepEqual(memberOf(studyNamed(world, 'B1'), 'ana'), {
+			address: 'ana@example.org',
+			addressDiffers: false,
+			egoId: 'ego-ana',
+			policies: ['WW-STUDY-B1'],
+			reason: 'studyNotImported',
+			resolution: null,
+			subject: null,
+		});
+		assert.deepEqual(plan.writes.grants, []);
+	});
+
+	test('registers a study whose display name and description sit exactly at their limits once normalized to NFC', () => {
+		const displayName = `e\u0301${'a'.repeat(255)}`;
+		const description = 'a'.repeat(4096);
+		const plan = planImport(
+			inputOf({
+				policies: [policyOf('WW-STUDY-E1', [])],
+				studyDetails: [{ description, displayName, studyId: 'E1' }],
+			}),
+		);
+
+		assert.deepEqual(
+			plan.report.studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+			[{ outcome: 'registered', reasons: [], studyId: 'E1' }],
+		);
+		assert.equal(plan.writes.resources[0]?.name, displayName);
+		assert.equal(plan.writes.resources[0]?.description, description);
+	});
+
+	test('judges the details of no existing resource and no skipped study, adding them to a study reported for any other reason', () => {
+		const plan = planImport(
+			inputOf({
+				holdingData: ['-A1', '-D4'],
+				policies: [
+					policyOf('WW-STUDY-B2', []),
+					policyOf('WW-STUDY-C3', []),
+					policyOf('WW-STUDY--A1', []),
+					policyOf('WW-STUDY--D4', []),
+					policyOf('WW-STUDY-a b', []),
+				],
+				store: {
+					...EMPTY_STORE,
+					resources: [
+						{ externalId: 'B2', retired: true },
+						{ externalId: 'C3', retired: false },
+						{ externalId: '-D4', retired: false },
+					],
+				},
+				studyDetails: [
+					{ displayName: '', studyId: 'B2' },
+					{ displayName: '', studyId: 'C3' },
+					{ displayName: '', studyId: '-A1' },
+					{ displayName: '', studyId: '-D4' },
+					{ displayName: '', studyId: 'a b' },
+				],
+			}),
+		);
+
+		assert.deepEqual(
+			plan.report.studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+			[
+				{ outcome: 'reported', reasons: ['badFirstCharacter', 'displayNameBlank'], studyId: '-A1' },
+				{ outcome: 'reported', reasons: ['badFirstCharacter'], studyId: '-D4' },
+				{ outcome: 'reported', reasons: ['retiredResource', 'displayNameBlank'], studyId: 'B2' },
+				{ outcome: 'existing', reasons: [], studyId: 'C3' },
+				{ outcome: 'skipped', reasons: ['outsideCharacterSet'], studyId: 'a b' },
+			],
+		);
+		assert.deepEqual(plan.writes.resources, []);
+	});
+
 	test('writes the values of the details the instance defines, and never changes an existing resource', () => {
 		const details = [{ displayName: 'Renamed', details: { organ: 'heart', site: 'Toronto' }, studyId: 'A1' }];
 		const fresh = planImport(

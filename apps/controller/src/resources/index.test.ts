@@ -8,6 +8,8 @@ suite('the resources module', () => {
 		assert.deepEqual(Object.keys(resources).toSorted(), [
 			'createResourceDetailRoutes',
 			'createResourceRoutes',
+			'descriptionRuleBroken',
+			'displayNameRuleBroken',
 			'externalIdRulesBroken',
 			'insertResource',
 			'registeredApplications',

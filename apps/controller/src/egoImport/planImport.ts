@@ -1,9 +1,16 @@
+import {
+	descriptionRuleBroken,
+	type DescriptionRule,
+	displayNameRuleBroken,
+	type DisplayNameRule,
+} from '../resources/index.js';
 import { holdingsOf, indexOf, type Member, membersOf, reasonBeforeSeeking } from './members.js';
 import { readPolicies, sortedText } from './readPolicies.js';
 import { resolveMember } from './resolveMember.js';
 import { ALLOWED_SET_RULES, type ReadStudy, readStudies } from './studies.js';
 import type {
 	AllStudyHolding,
+	EgoStudyDetails,
 	ImportInput,
 	ImportPlan,
 	ReportedMember,
@@ -29,6 +36,27 @@ const storeJudgement = (
 		: { outcome: 'registered', reasons: [] };
 };
 
+// The import's reason for each rule a display name breaks.
+const DISPLAY_NAME_REASONS: Readonly<Record<DisplayNameRule, StudyReason>> = Object.freeze({
+	blank: 'displayNameBlank',
+	tooLong: 'displayNameTooLong',
+});
+
+// The import's reason for each rule a description breaks.
+const DESCRIPTION_REASONS: Readonly<Record<DescriptionRule, StudyReason>> = Object.freeze({
+	tooLong: 'descriptionTooLong',
+});
+
+// The reasons a study's details break registration's rules with: the name's, then the description's.
+const detailReasonsOf = (details: EgoStudyDetails | undefined): readonly StudyReason[] => {
+	const nameRule = details?.displayName === undefined ? undefined : displayNameRuleBroken(details.displayName);
+	const descriptionRule = details?.description === undefined ? undefined : descriptionRuleBroken(details.description);
+	return [
+		...(nameRule === undefined ? [] : [DISPLAY_NAME_REASONS[nameRule]]),
+		...(descriptionRule === undefined ? [] : [DESCRIPTION_REASONS[descriptionRule]]),
+	];
+};
+
 const policyNamesOf = (member: Member): readonly string[] =>
 	sortedText(new Set(member.holdings.map(({ policy }) => policy.name)));
 
@@ -51,7 +79,8 @@ const unwritten = (member: Member, reason: ReportedMember['reason']): ReportedMe
  * set's rules is reported when it holds data and skipped when it holds none; one breaking any other
  * rule, the import's own (a filter marker, `__proto__` or an empty id) included, or whose id differs
  * only in letter case from another study's or a resource's, or whose resource is retired, is always
- * reported. Details never change an existing resource.
+ * reported. A study whose display name or description breaks registration's rules is reported too,
+ * unless its resource exists already or it is skipped: details never change an existing resource.
  *
  * Each member of an imported study gets one submitter grant only when:
  * - EGO holds them as approved;
@@ -74,13 +103,16 @@ export const planImport = (input: ImportInput): ImportPlan => {
 
 	const planned = readStudies(exported, configuration).map((study) => {
 		const judged = storeJudgement(study, store.resources);
-		const reasons = [...study.reasons, ...judged.reasons];
+		const studyDetails = detailsOf(study.studyId);
+		const baseReasons = [...study.reasons, ...judged.reasons];
+		const skipped =
+			baseReasons.length > 0 &&
+			!holdingData.has(study.studyId) &&
+			baseReasons.every((reason) => ALLOWED_SET_RULES.has(reason));
+		const detailReasons = judged.outcome === 'existing' || skipped ? [] : detailReasonsOf(studyDetails);
+		const reasons = [...baseReasons, ...detailReasons];
 		const imported = reasons.length === 0;
-		const outcome: ReportedStudy['outcome'] = imported
-			? judged.outcome
-			: holdingData.has(study.studyId) || reasons.some((reason) => !ALLOWED_SET_RULES.has(reason))
-				? 'reported'
-				: 'skipped';
+		const outcome: ReportedStudy['outcome'] = imported ? judged.outcome : skipped ? 'skipped' : 'reported';
 		const members = membersOf(holdingsOf(study.policies, index));
 		const held = (subject: string) =>
 			store.submitterGrants.find((grant) => grant.externalId === study.studyId && grant.subject === subject);
@@ -139,7 +171,6 @@ export const planImport = (input: ImportInput): ImportPlan => {
 			})
 			.map(({ user }) => ({ address: user.email, egoId: user.id }));
 
-		const studyDetails = detailsOf(study.studyId);
 		const detailValues = Object.entries(studyDetails?.details ?? {}).toSorted(([first], [second]) =>
 			first < second ? -1 : 1,
 		);

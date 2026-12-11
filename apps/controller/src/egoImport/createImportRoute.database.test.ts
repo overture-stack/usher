@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { suite, test, type TestContext } from 'node:test';
 
+import pg from 'pg';
+
 import { administratorCaller, assertRefused, assertSucceeded, importFromEgo } from '../../testing/harness/admin.js';
 import { rowCounts, storedGrants } from '../../testing/fixtures/grants.js';
 import { type Harness, withHarness } from '../../testing/harness/harness.js';
+import { POLICY_TABLES, qualified } from '../../testing/harness/policy.js';
 import { startDirectory } from '../../testing/peripherals/directory.js';
 import { cleanupFor } from '../../testing/harness/waiting.js';
 
@@ -101,6 +104,77 @@ suite("the EGO import's real run and the instance's submitter category", () => {
 				[after.resources, after.grants, after.decisions],
 				[before.resources + 1, before.grants, before.decisions],
 			);
+		});
+	});
+});
+
+// EGO's export of four studies, each with a policy and no permission, whose details break the rules
+// registration applies to a name or a description, or sit at their limits.
+const detailedExport = () => ({
+	formatVersion: 1,
+	groups: [],
+	policies: ['B1', 'C1', 'D1', 'E1'].map((study) => ({
+		groupPermissions: [],
+		id: `policy-${study.toLowerCase()}`,
+		name: `WW-STUDY-${study}`,
+		userPermissions: [],
+	})),
+	studiesHoldingData: [],
+	studyDetails: [
+		{ displayName: '', studyId: 'B1' },
+		{ displayName: 'a'.repeat(257), studyId: 'C1' },
+		{ description: 'a'.repeat(4097), studyId: 'D1' },
+		{ description: 'a'.repeat(4096), displayName: `e\u0301${'a'.repeat(255)}`, studyId: 'E1' },
+	],
+	users: [],
+});
+
+const runDetailed = async (harness: Harness, apply: boolean) =>
+	importFromEgo(await administratorCaller(harness), detailedExport(), {
+		apply,
+		audiences: [harness.applications[0]?.id ?? ''],
+		configuration: CONFIGURATION,
+	});
+
+// The stored name and description of a resource, read from the store under the migration role.
+const storedDetails = async (harness: Harness, externalId: string) => {
+	const { resources } = POLICY_TABLES;
+	const { rows } = await harness.clients.migration.query<{ description: string | null; name: string }>(
+		`SELECT ${pg.escapeIdentifier(resources.columns.name)} AS name, ${pg.escapeIdentifier(resources.columns.description)} AS description FROM ${qualified(resources)} WHERE ${pg.escapeIdentifier(resources.columns.externalId)} = $1`,
+		[externalId],
+	);
+	return rows[0];
+};
+
+suite("the EGO import's study details", () => {
+	test("reports each study whose details break registration's rules in a dry run, and the real run registers only the study at the limits", async (context: TestContext) => {
+		await withDirectory(context, null, async (harness) => {
+			const before = await rowCounts(harness);
+
+			const dry = await runDetailed(harness, false);
+
+			assertSucceeded(dry, 'the dry run');
+			const { studies } = dry.body as { studies: { outcome: string; reasons: string[]; studyId: string }[] };
+			assert.deepEqual(
+				studies.map(({ outcome, reasons, studyId }) => ({ outcome, reasons, studyId })),
+				[
+					{ outcome: 'reported', reasons: ['displayNameBlank'], studyId: 'B1' },
+					{ outcome: 'reported', reasons: ['displayNameTooLong'], studyId: 'C1' },
+					{ outcome: 'reported', reasons: ['descriptionTooLong'], studyId: 'D1' },
+					{ outcome: 'registered', reasons: [], studyId: 'E1' },
+				],
+			);
+			assert.deepEqual(await rowCounts(harness), before);
+
+			const real = await runDetailed(harness, true);
+
+			assertSucceeded(real, 'the run');
+			const after = await rowCounts(harness);
+			assert.deepEqual([after.resources, after.grants], [before.resources + 1, before.grants]);
+			assert.deepEqual(await storedDetails(harness, 'E1'), {
+				description: 'a'.repeat(4096),
+				name: `e\u0301${'a'.repeat(255)}`,
+			});
 		});
 	});
 });
