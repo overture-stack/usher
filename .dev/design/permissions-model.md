@@ -1040,7 +1040,7 @@ automatic when an account is registered. Three paths:
 2. The recipient already has an account holding the invited address, verified. They claim the
    invitation after they sign in.
 3. The recipient's account holds a different address. Nothing binds, and the steward invites them
-   again at the address their account holds.
+   again at their account's address.
 
 Once claimed, the invitation's grants are written into `grants`, with no decision row until the recipient answers, under the
 account's Keycloak subject, and the `invitations` row is deleted after claiming. A claim

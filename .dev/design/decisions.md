@@ -2933,7 +2933,7 @@ the grant with an account that has proved control of that address.
 uses a different address claim an invitation without help, which is the cost below.
 
 **What this costs: an account under a different address gets nothing from the invitation.** The
-steward invites the recipient again at the address their account holds. Once accounts can hold
+steward invites the recipient again at their account's address. Once accounts can hold
 secondary addresses, adding and verifying the invited address also works.
 
 **What this does not stop: whoever controls the invited mailbox can verify the address and claim

@@ -9,7 +9,7 @@ would change that.
 
 | Viewer                                         | What the report shows                                                                                          |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| The resource's owners                          | Records the person reaches against the resource's total, and the categories gating the rest                    |
+| The resource's owners                          | Records reached by the person against the resource's total, and the categories gating the rest                 |
 | A category's custodian                         | The same, within that category only                                                                            |
 | Any administrator                              | The categories gating the rest, without counts                                                                 |
 | The person the report is about                 | Nothing about records they cannot reach                                                                        |

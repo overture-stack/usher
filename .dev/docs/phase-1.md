@@ -103,7 +103,7 @@ Comparing rows only passes the chain while leaving that path untested.
 **And against the first deployment's data it tests the resource clause only.** Neither catalogue
 carries a field distinguishing categories, so signed in and anonymous differ solely in which
 resources they hold, and per-category enforcement would reach production having never run. Since a
-category is a condition over fields the data already carries, a synthetic definition, such as
+category is a condition over fields already carried by the data, a synthetic definition, such as
 controlled meaning published before a chosen date, closes that. overture-dev is a
 playground, so this is cheap.
 

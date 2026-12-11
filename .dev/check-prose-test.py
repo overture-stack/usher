@@ -187,6 +187,16 @@ CASES = [
      "no longer is an adverb here, and the clause's subject is the relative pronoun"),
     ("backwards-syntax clause: the noun comes first", "The records a category no longer marks are unmarked.", True,
      "the adverb inside a real backwards-syntax clause still leaves the determiner and noun in place"),
+    ("backwards-syntax clause: the noun comes first", "Invite an address no account holds, claimable for seven days.", True,
+     "a commit subject that reached a pushed commit before the head nouns held address and account"),
+    ("backwards-syntax clause: the noun comes first", "Invite an address held by no account, claimable for seven days.", False,
+     "the same subject rewritten with a participle after the noun"),
+    ("backwards-syntax clause: the noun comes first", "Addresses no account holds receive invitations.", True,
+     "sentence-initial, and a plural head noun"),
+    ("backwards-syntax clause: the noun comes first", "It judges again the rules its grants depend on, before writing them.", True,
+     "a two-word verb: depend on"),
+    ("backwards-syntax clause: the noun comes first", "It judges again the rules on which its grants depend, before writing them.", False,
+     "the same clause rewritten with the preposition before its object"),
 ]
 
 # A file whose path carries an exclusion must stay excluded when it is the only

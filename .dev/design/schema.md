@@ -233,7 +233,7 @@ a name; PostgreSQL otherwise counts nulls as distinct. It compares a name in any
 resource's external id is compared, while the name keeps the letter case it was written in. `unmarked` is a seeded global category, naming the staged records. A payload names a category with its scope, `global.unmarked`,
 which is `scope` and `name` joined. That every live resource offers at least one category is enforced
 by the Controller when a resource is registered, since a constraint across two tables at commit would
-cost a deferred trigger for a rule the registration path already holds.
+cost a deferred trigger for a rule already held by the registration path.
 
     resource_details
       id                 uuid         primary key
@@ -378,7 +378,7 @@ delete the reports with it.
 The capability vocabulary is fixed in code, and each start writes every capability the store lacks;
 an instance's own wording for a capability is its `display_name`, which a start never rewrites. Each
 start also writes every seeded role the store lacks, with its permissions from the matrix in
-[permissions-model.md](permissions-model.md) § The seeded roles, and changes no role the store holds.
+[permissions-model.md](permissions-model.md) § The seeded roles, and changes no role held in the store.
 So a seeded role added in a later release reaches an existing store at its next start, while a change
 to an existing seeded role's matrix reaches it only through a migration.
 

@@ -167,8 +167,8 @@ access.
 The seed file names a first user, by a realm role or by the person's subject at the identity
 provider, and the first user nominates the first admin. Usher has no admin until one accepts:
 
-1. A Keycloak administrator gives Kim the first-user role the seed file names, `usher-first-user` by
-   default. Where the seed file names Kim's subject instead, nothing is configured in Keycloak.
+1. A Keycloak administrator gives Kim the first-user role named by the seed file, `usher-first-user`
+   by default. Where the seed file names Kim's subject instead, nothing is configured in Keycloak.
 2. Kim signs in. Usher records Kim as a base user, so the audit log can name who nominated the first
    admin.
 3. Kim nominates the first admin: themself, a user who has signed in at least once, or, where a

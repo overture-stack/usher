@@ -667,7 +667,7 @@ their validators with it, and they hold for any package that does. zod still run
   answers at startup is one countermeasure, and none runs: it is revisited with publishing
   integrity, which is [open](#open-questions).
 - zod issue kinds, such as `invalid_type`, carry no input, but each addition to a log event would need
-  checking again against the rule that no payload content reaches a log.
+  checking again against the rule that payload content never reaches a log.
 
 ### Ranges under npm and pnpm
 
