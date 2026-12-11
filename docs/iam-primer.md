@@ -45,8 +45,8 @@ The core participants in OAuth 2.0:
 **Two of those words mean something else in Usher's own model, and the collision is worth catching
 here rather than later.** OAuth's **resource** is the thing being called, a service or an endpoint,
 and its **resource owner** is the user. Usher's **resource** is a body of data, a cohort or study,
-and its **Owner** is whoever manages who may reach that body of data, which is rarely the user in
-question and is never the user by virtue of being one. Where this document says "resource server"
+and its **Owner** is whoever manages who may reach that body of data. That is rarely the user making
+the request, and being the user never makes someone the Owner. Where this document says "resource server"
 it is speaking OAuth. Everywhere else in Usher's documents, "resource" is the data.
 
 The most common flow for web applications is the **authorization code flow**: the user is

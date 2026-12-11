@@ -207,7 +207,8 @@ letter case; what happens when a registration collides with an existing one is t
 unique. A retired resource keeps its row, `retired_at` and `retired_by` recording the retirement, so
 its `external_id` stays reserved. Registration accepts an identifier only from an allowed set of
 characters, by default letters, digits, dot, underscore and hyphen, which an instance can widen in
-configuration. It also refuses an identifier holding a marker that a search application reads as an
+configuration, never to admit a colon, since a saved set's provenance pairs a category with its
+resource as `<externalId>:<category>` (decided 2026-12-11). It also refuses an identifier holding a marker that a search application reads as an
 instruction in a filter value, `*`, `__missing__` or `set_id:`, using the list `usher-types`
 exports, since `__missing__` is made only of allowed characters, and an identifier differing from an
 existing one only in letter case. The Bridge lists resource identifiers in its filters and refuses

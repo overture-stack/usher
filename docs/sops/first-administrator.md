@@ -17,7 +17,7 @@ default, or one person's subject. See [The seed file](../deployment.md#the-seed-
 3. **The first user nominates** with `POST /admin/nominations`, sending
    `{ "nominee": { "subject": "<the subject>" } }`. The answer is the nomination, `pending`, and its
    `id` is the `nominationId` the nominee answers with. The nominee must be the first user, someone
-   Usher already knows from an earlier sign-in, or, where the directory is configured, anyone with
+   Usher already knows from an earlier sign-in, or, where [the directory](../deployment.md#the-directory) is configured, anyone with
    an account in the realm; otherwise the answer is `404` `nomineeNotFound`.
 4. **The nominee accepts**, following [Accepting a nomination](accepting-a-nomination.md).
 5. **Confirm** with `GET /admin/administrators`, which now lists the new administrator.

@@ -1399,6 +1399,10 @@ artifacts predating provenance recording stay private permanently, and no schema
 A schema migration can restore ownership, which makes an artifact readable by its owner, because that is
 self-scoping and needs no provenance. It cannot make one shareable.
 
+**A saved set is read by narrowing instead.** Its records can be narrowed to each reader, which is
+exact where this gate is all or nothing, so no read of a set consults its provenance. A set still
+records it, per § A saved set records the resources it drew on, used on the server alone.
+
 Anywhere the widening operation is unavailable, it must be **absent rather than permitted**. A
 instance with no authentication has no identity to narrow by, so every artifact is already visible
 to everyone and there is nothing to widen. The correct implementation is that the operation does not
@@ -1853,6 +1857,49 @@ shared, and where that is recorded, are open in the roadmap.
 | refuse a set in filters but serve it when named                 | the listing and the filters would disagree about the same set                                                                                   |
 | one base grant governing both reaching and listing unowned sets | anyone not signed in could write into a list every grantee reads, and each visitor's saved search would be shown to all, as 2026-11-02 rejected |
 | a flag of its own for anonymous saving                          | a setting outside the capability model, when `artifact.create` in the anonymous baseline already says it                                        |
+
+### An unowned set's saved query goes only to a reader reaching every record it lists
+
+Without it, a set with no owner would hold its saved query to a looser rule than the records it
+lists.
+
+A principal's set serves its saved query to its creator alone, whatever the creator's grants reach
+now. A set with no owner, saved anonymously or unattributed, serves its saved query only to a reader
+whose grants reach every record listed in the set, judged by the same check that narrows its records;
+any other reader who reaches the set is given its records narrowed and no query. A set saved before
+sets recorded how they were saved is unattributed, so this rule covers it. Decided 2026-12-09,
+tightening the rule in [adapter-integration.md](adapter-integration.md) that served an unowned set's
+query to whoever reaches the set.
+
+| Alternative                                                       | Why not                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| serve an unowned set's query to whoever reaches the set           | reaching a set never reaches a record, so its query is held to the records it lists               |
+| withhold a set's query from its own creator when reach is partial | the query is the creator's own, and withholding it from them protects nothing                     |
+| serve a partly reached reader a query rewritten to their records  | a rewritten query is one nobody saved, and the reader already reads the set narrowed to their own |
+
+### A saved set records the resources it drew on, used on the server alone
+
+Without it, which resources a set drew on when it was saved would be lost, since that state cannot
+be reconstructed afterwards.
+
+A saved set records the resources its records held when it was saved, and each category of each
+resource that its records fell in, written as the resource's externalId, a colon and the category's
+scoped name, such as `HEART_STUDY:global.controlled`, since a grant names a resource and categories
+on it. The record is used on the server alone, as the creator's identity is: no reader is served it,
+the creator included, and no client filters, sorts or aggregates on it. No read consults it, since
+every read narrows a set's records to the reader's own access. It is kept for audit and incident
+response, and so that a set feeding something that cannot be narrowed per reader carries the
+provenance the ceiling asks for, per § A self-scoping predicate is not an access decision. A set
+saved before the record existed has none, and no migration recovers it. Recording depends on the
+application's host naming the field that holds each record's resource, not on who is asking, so an
+anonymous save records too, and an application whose host names none records nothing. Decided
+2026-12-09; categories added by the developer, 2026-12-11.
+
+| Alternative                                                       | Why not                                                                                      |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| gate reading a set by its provenance, as other artifacts are read | a set's records can be narrowed per reader, which is exact where that gate is all or nothing |
+| record no provenance on sets                                      | save-time state cannot be reconstructed, so audits and any later widening would lack it      |
+| serve the record to the set's creator                             | nothing a reader does needs it                                                               |
 
 ### Whoever may read a category may make sets from it
 
@@ -4027,6 +4074,77 @@ and a detail repeating them could come to disagree with them.
 **Each submission service is registered as an application before anything reads it.** Registering
 needs nothing from the application: the key it issues is held in the instance's secret store until
 the application's Bridge uses it.
+
+### Usher is the record for a resource's display name and description
+
+Without it, each application would show a resource's text from wherever it found it, and two
+applications could show one resource differently. iMicroSeq's portal checked a study against EGO and
+then showed SONG's copy of its text, while EGO's copy differed and not every deployment runs SONG.
+
+Every application showing a resource's display name or description reads it from Usher, never from a
+data service or an access service Usher replaces, such as EGO, SONG or Lyric. A data service is told
+a resource's identifier alone, per § A data service holds a resource's identifier alone. The EGO
+import fills each study's display name and description from SONG, the copy people saw, since EGO's
+copy can differ from it. Decided by the developer, 2026-12-11.
+
+| Alternative                                                   | Why not                                                                                     |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| read the text from the data service holding the records       | not every deployment runs the same data service, and its copy goes stale after an edit here |
+| keep the access service's copy and the data service's in step | two copies of one text come to disagree, as EGO's and SONG's did                            |
+
+### A data service holds a resource's identifier alone
+
+Without it, a data service would hold a copy of a resource's display name, description or
+organization that goes stale after the first edit in Usher, and that nothing reads.
+
+Where Usher's resources are created in a data service, as iMicroSeq's job creating its studies in
+SONG does, the data service is given only what it needs to work, the resource's identifier: no
+display name, description or organization. SONG accepts a study holding its id alone. A study
+created in SONG before this keeps whatever text it held, which nothing shows, since applications read
+a resource's text from Usher. Decided by the developer, 2026-12-11.
+
+| Alternative                                    | Why not                                                                    |
+| ---------------------------------------------- | -------------------------------------------------------------------------- |
+| copy the text at creation, declared a snapshot | a copy nothing reads discloses more and drifts from the record             |
+| keep the data service's copy current           | it needs an update operation SONG lacks, and a second copy to keep in step |
+
+### An application serving a resource reports when it cannot serve it
+
+Without it, a resource a data service failed to take would sit in Usher with grants while the data
+service lacked it, and its submitters' uploads would fail with nothing saying why: iMicroSeq's
+study-creation failure in reverse.
+
+Each application serving a resource can report that it cannot serve it, and clear the report once it
+can. A resource's owners and the platform administrators see the report on the resource in the
+management UI. iMicroSeq's job creating its studies in SONG reports a study SONG refuses, and Lyric
+and Muse report the same way for a resource they cannot take submissions for. How an application
+sends a report, and what it holds, is designed with its unit; a report never carries a record's
+data. Decided by the developer, 2026-12-11.
+
+| Alternative                | Why not                                                             |
+| -------------------------- | ------------------------------------------------------------------- |
+| operator alerts alone      | owners and submitters stay uninformed, and the resource looks ready |
+| the job's own output alone | nobody who can act on it sees it                                    |
+
+### A resource shows its name and description without a grant only once its owners opt in
+
+Without it, a public page about a resource, such as a study's page in a data explorer, could show a
+`grant`-level resource's name only by disclosing it to everyone, with nobody having chosen to.
+
+A `grant`-level resource answers anyone without a live grant as one that does not exist, so its
+existence is not disclosed. Its owners may opt in to its display name and description being readable
+by anyone, signed in or not. It is off by default. Turning it on is a widening, so it takes effect
+only once someone else confirms it, per § A widening takes effect only once someone else confirms it,
+within 14 days; turning it off is a narrowing, done alone. Where a data explorer shows resources'
+display names as labels, a label reaches a viewer only for a resource that has opted in or that the
+viewer holds a grant on. For Indigenous data, whether a study's existence and description are public
+can be the community's decision, which is why it is chosen per resource rather than following the
+access level. Built when a public page needs it. Decided by the developer, 2026-12-11.
+
+| Alternative                                       | Why not                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| make every resource's name and description public | a `grant`-level resource's existence can itself need protecting               |
+| make them public at the `open` access level       | the access level governs records, not whether a resource's existence is known |
 
 ### A widening takes effect only once someone else confirms it, within 14 days
 

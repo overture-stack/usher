@@ -225,6 +225,8 @@ Eleven items surfaced by preparing the first adapter integration, none of them w
 
 **The model is decided (developer, 2026-11-23)** in [decisions.md](design/decisions.md) § A saved set is reached as a record is: an owned set is reached by its owners and whoever they share it with, a set with no owner through a base grant governing reaching it by name, with listing a separate setting, and saving needs `artifact.create`. Still to design: the action that shares a set and who may hold it; where a set's sharing is recorded, since the payload cannot list every set a principal reaches; the base grant's setting and its default; and the administrator listing across users. Usher must publish the vocabulary expressing own-sets-by-default, an administrator listing across users, and no reliance on an unguessable set identifier. Recorded as a cycle deliberately: the integration lists this as a prerequisite for Usher while its central fix depends on Usher, and Usher publishing the vocabulary first is what breaks it. Bounded by the derived-artifact constraint, so per-principal set scoping cannot be an end-to-end property on its own. See [Arranger integration blockers](docs/atlas/roadmap/arranger-integration-blockers.md).
 
+A saved set's provenance, the resources and categories it drew on, used on the server alone, is #332, built in Arranger (developer, 2026-12-11), per [decisions.md](design/decisions.md) § A saved set records the resources it drew on, used on the server alone.
+
 ### Admission control at the Controller
 
 **Decided (developer, 2026-11-06)** in [decisions.md](design/decisions.md), "The Controller admits each application within a share of its own", and built: each instance divides its exchange connections equally among the registered applications, answers an exchange past its share `503` with `Retry-After`, and counts those refusals in `admission.shareExceededTally`; the Bridge's option for the bound is gone, and it backs off as `Retry-After` tells it. Still to do: check Fastify's load-shedding and rate-limit plugins against what was built, and measure what verifying the identity provider's signature costs. The API key watermark is designed with the API keys, under "API keys stay opaque" above. Research beyond it: keeping sign-ins served within the application a flood targets, which an admission-priority lane in the Bridge did against every measured flood shape; see [sign-in signature precheck](docs/atlas/bridge/signin-signature-precheck.md).
@@ -372,6 +374,10 @@ submitter grant names a category on the resource, and the submitter category is 
 so Epic 5 designs the limit, choosing among one submission service per resource, a submitter grant
 naming its application, and a submitter category per domain.
 
+**For Epic 5: every component naming a study from a submission matches it by its externalId
+exactly**, never by a file name's prefix in another letter case: Lyric, Muse, and the iMicroSeq
+portal's environmental upload page alike. The portal's migration plan carries its side.
+
 ### Record levels and staging (decided 2026-12-04)
 
 A data manager places each record at a level (anyone, signed in, or reviewed), the baseline and the
@@ -474,7 +480,7 @@ Nothing in the design prevents a second resource claiming an identifier already 
 
 The answer differs by creation path, though the corpus currently treats them as one. An administrator creating through the management UI already holds the account list, every grant and the audit log, so telling them a resource exists discloses nothing they lack. A submission-path creation runs under a service account acting for a person who holds none of that, and the error reaches that person.
 
-Uniqueness is scoped to the instance (decided 2026-10-20): one id names one study within one Usher, so the same value in two catalogues is the same resource, and registering a different resource under an existing name is refused. A name is accepted only from an allowed set of characters, by default letters, digits, dot, underscore and hyphen, widened per instance, and a name differing from an existing one only in letter case is refused. Two things remain to settle: whether submission-path creation becomes a request whose response is identical regardless of outcome, so the channel closes by making the cases indistinguishable; and who resolves a collision, which has to be someone who can see both resources rather than the submitter or the system.
+Uniqueness is scoped to the instance (decided 2026-10-20): one id names one study within one Usher, so the same value in two catalogues is the same resource, and registering a different resource under an existing name is refused. A name is accepted only from an allowed set of characters, by default letters, digits, dot, underscore and hyphen, widened per instance but never to admit a colon (decided 2026-12-11), and a name differing from an existing one only in letter case is refused. Two things remain to settle: whether submission-path creation becomes a request whose response is identical regardless of outcome, so the channel closes by making the cases indistinguishable; and who resolves a collision, which has to be someone who can see both resources rather than the submitter or the system.
 
 **Separate the constraint from the handling when taking these.** Whether a duplicate errors, queues or offers an extension is the handling. Whether a duplicate can exist at all is a uniqueness constraint on the identifier, and a schema shipped without one permits the split-brain rather than merely failing to handle it.
 
@@ -588,7 +594,26 @@ Requirements that surfaced while earlier units were reviewed, held here so each 
 - **A second admin's approval, optional and off by default (decided by the developer, 2026-11-18).** An instance with more than one admin can require that a change to the grant rules takes effect only once a second admin approves it, restoring the review a deployment gave before settings moved into the store. Off by default, since many instances have one admin. One setting may also cover an owner grant made by an admin. Once on, turning it off itself needs a second admin's approval, so one admin cannot switch it off and then change the rules alone.
 - **The rollback guard, before the Controller's first versioned release (decided by the developer, 2026-11-16).** Per [decisions.md](design/decisions.md) § A release that cannot honour a recorded restriction does not serve: each migration declares whether it records a restriction, with its sentence, and the runner records both; the Controller refuses to start, and stops reporting ready, on a database holding such a migration it does not know; and the forced-rollback command runs once from the image, as the migration command does, with no particular pipeline required and its procedure in docs/deployment.md for any platform, recording at `critical`. Every existing migration recording a restriction declares it, the sign-out records among them. Migration 0015 records a restriction, since a release before it reads a removed administrator as an administrator, and declares it once the declaration exists.
 - **Unconfirmed service-account registrations, to tighten.** Where no user lookup can confirm a subject, an administrator's typed subject is trusted and only recorded. Find a way to confirm it without the lookup; one candidate takes the subject from a verified token issued to the client rather than from typed text.
+- **A serving application's report that it cannot serve a resource (developer, 2026-12-11), before #226 writes to SONG for real.** Per [decisions.md](design/decisions.md) § An application serving a resource reports when it cannot serve it: an application reports and clears it, and owners and platform administrators see it in the management UI. About 8 points. The unit designs how an application sends it, with which credential, and what a report holds.
 - **Removing or renaming a resource detail (Bridge's sizing, 2026-12-07).** Looking up detail ids takes no lock today, which is safe while details are only defined and listed. A unit that removes or renames details takes `FOR KEY SHARE` on them in both the resource update and the registration, so a value is never written against a detail being removed.
+
+### Study management: what iMicroSeq's review found uncovered (decided 2026-12-11)
+
+A review of iMicroSeq's studies screens, studies service and EGO calls, mapped onto this design,
+found these covered nowhere; the developer put all of them here, in this order (2026-12-11).
+
+1. **The audit log's read and an export of a resource's access list**, for access reviews, built
+   together. A review needs the list before recertification has anything to work from.
+2. **Periodic recertification of grants, after MVP.** A resource's owners confirm each grant on a
+   cycle, or it ends. Until then a grant's expiry is the only mechanism, and the cycle needs its
+   design.
+3. **Totals on paged listings**, and paging on the lists that take no cursor today: administrators,
+   categories, nominations, a principal's own nominations, resource details and settings.
+4. **Removing a person from every resource in one operation.** Revoking a principal blocks them
+   everywhere and keeps their grants; this ends the grants themselves.
+5. **A resource's name and description readable without a grant, once its owners opt in**, built when
+   a public page needs it, per [decisions.md](design/decisions.md) § A resource shows its name and
+   description without a grant only once its owners opt in.
 
 ---
 
@@ -679,6 +704,7 @@ The first publish, `0.0.1-alpha.1`, carries the first slice on Base UI and Tailw
 - **`GET /admin/roles`**, listing the instance's roles, so the package reads them from the Management API rather than from its host.
 - **The resource list's columns**: the description and, once resources carry it, the organization, beside the identifier and name, as the iMicroSeq portal's studies table shows them.
 - **A registration screen** for platform administrators over `POST /admin/resources`, naming the first owners.
+- **When a change takes effect**, said beside each grant change and revocation: within 30 seconds, the stated worst case for revocation.
 - **An administrator's grant of a role other than `owner` and `submitter`, on a resource with no owner, shown as a request**: answered `202` with `requests`, it waits for another platform administrator, or an owner the resource gains, to decide it, where the alpha says every `2xx` was sent and begins once accepted.
 
 ### Accepting a grant in plain language (MVP)

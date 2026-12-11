@@ -227,8 +227,14 @@ apart from the creator's identity, which no deployment serves.
   filter, Usher's or the application's own. Handing someone a set confers nothing.
 - **The creator's identity is used on the server alone**: to list a principal's own sets, and by
   operators querying the store directly. No reader is served it, the creator included.
+- **A set records the resources its records held when it was saved, and the categories they fell in,
+  each paired with its resource**, used on the server alone like the creator's identity, and
+  consulted by no read, per [decisions.md](decisions.md) § A saved set records the resources it drew
+  on, used on the server alone.
 - **A principal's set serves its saved query to its creator alone.** An anonymous or unattributed
-  set serves its query to whoever reaches the set.
+  set serves its query only to a reader whose grants reach every record listed in the set, per
+  [decisions.md](decisions.md) § An unowned set's saved query goes only to a reader reaching every
+  record it lists.
 - **A client filters, sorts and aggregates sets only on fields served alike to every reader of the
   set.** A field narrowed or withheld per reader is refused as a filter or sort key, and empty in an
   aggregation, since otherwise it answers guesses about the value it hides.

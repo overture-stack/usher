@@ -607,6 +607,15 @@ the grants on one resource, as [Terms borrowed from other systems](#terms-borrow
 maps it. An organization's policy in the everyday sense, such as iMS's rule for who stewards a new
 submission, is a decision that organization makes. It reaches Usher as the grants that carry it out.
 
+**Provenance** _(of an artifact)_
+The resources an artifact drew on when it was made, recorded with it and used on the server alone: a
+saved set's are the resources its records held when it was saved. A saved set's also names each
+category of each resource its records fell in, paired with that resource.
+
+**Disambiguation note:** Usher's documents also use the word for the immutable record of who
+uploaded each piece of data, under **Role**. Bare, "provenance" means an artifact's; the other is
+written as who uploaded the data.
+
 **Record**
 One row of data in a catalogue, which is what access is ultimately about. Records live in the
 applications served by Usher; Usher's own store holds grants.

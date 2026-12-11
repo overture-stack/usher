@@ -4,7 +4,7 @@ This document explains the security and authorization concepts used throughout U
 Security concepts are framed around the threat they address. Model concepts are framed around the
 problem they solve.
 
-The sections below cover what Usher decides, how a decision is expressed, and the security properties underlying both. Two facts shape everything after this opening: every record belongs to exactly one resource, and a grant reaches the records of one category within it, so a resource holding a mix is served in part rather than whole. No grant narrows below the record, down to individual fields.
+The sections below cover what Usher decides, how a decision is expressed, and the security properties underlying both. Two facts shape everything after this opening: every record belongs to exactly one resource, and a grant reaches the records of one category within it, so a person granted some of a resource's categories reaches those records and not the rest. No grant narrows below the record, down to individual fields.
 
 ---
 
@@ -235,8 +235,8 @@ several.
 A **category grant** is the entry saying a specific user is granted a specific category in a
 specific resource. A viewer sees the records in that resource carrying that category. Where a record
 carries several categories, the viewer needs a grant for every one of them, so missing one is enough
-to see none of that record. One request may name several categories, and writes a grant for each:
-each is then its own, expiring, revoked and answered on its own.
+to see none of that record. One request may name several categories, and writes one grant per category.
+Each of those grants then expires, is revoked and is answered separately from the others.
 
 **A note on granularity, because it changes what you can express.** A category selects records
 within a resource, so a resource holding a mix of sensitivities does not have to be split: a viewer
@@ -269,7 +269,10 @@ everyone. An Admin does not have implicit data access. To read a resource, an Ad
 self-grant, with a mandatory time limit. An owner of the resource or another Admin decides the
 request, never the Admin who asked, and the request and the decision are logged. An Admin who owns
 the resource is granted at once, as any owner is. So is the only live administrator, on a resource
-with no counted owner, since nobody else could approve it, and its audit event marks it as such. The
+with no counted owner, since nobody else could approve it, and its audit event marks it as such. A
+live administrator is one who has accepted their nomination and is neither removed nor revoked. A
+counted owner is a person holding a live owner grant on the resource, accepted by their latest
+answer to it. The
 full Admin model, covering bootstrap, self-grant flow, and audit integrity design, is in
 [admin-model.md](https://github.com/overture-stack/usher/blob/main/.dev/design/admin-model.md).
 
@@ -307,11 +310,11 @@ are reached only by a grant naming it, held in that resource. The resource's oth
 their own categories, so the level applies to the records rather than to the resource as a whole.
 This is deny-by-default at the level.
 
-| Level     | Usher mechanism                                                                                 |
-| --------- | ----------------------------------------------------------------------------------------------- |
-| Anyone    | The anyone category, granted by the baseline and the signed-in rule; reached with no IdP bearer |
-| Signed in | The signed-in category, granted by the signed-in rule; Usher token issued on authentication     |
-| Reviewed  | Reaching a categorized record requires a grant naming that category in the policy store         |
+| Level     | Usher mechanism                                                                                                             |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Anyone    | The anyone category, granted by the baseline (the `everyone` grant rule) and the signed-in rule; reached with no IdP bearer |
+| Signed in | The signed-in category, granted by the signed-in rule; Usher token issued on authentication                                 |
+| Reviewed  | Reaching a categorized record requires a grant naming that category in the policy store                                     |
 
 The category and category grant concepts in the permissions model exist specifically to
 implement the reviewed level. The anyone and signed-in levels come out of that same model rather than
@@ -335,12 +338,13 @@ second person to confirm it.
 matching a category the principal lacks, so a record at both the anyone level and the
 `global.controlled` level reaches only holders of a grant naming `global.controlled`.
 
-**Usher gives submitters no default category.** The submission system asks for each record's
-category before it sends the record. Staging is Usher's own fallback, which no ushered application
-names.
+**Usher puts no submitted record in a category by default.** The submission system asks for each
+record's category before sending it. Staging is Usher's own fallback for a record that arrives in no
+category; no ushered application sends a record there on purpose.
 
 **A resource's base tier caps what its records' levels reach.** The tier is named when the resource
-is registered, and the grant rules are written per tier.
+is registered, and the grant rules are written per tier. The Management API calls it `accessLevel`,
+with the values `open`, `registered` and `grant`.
 
 | Base tier  | The anyone level reaches | The signed-in level reaches |
 | ---------- | ------------------------ | --------------------------- |
@@ -446,9 +450,9 @@ stop someone from entering, your only options are:
 3. Use a signal that marks a class of tickets invalid, for example "all tickets printed before 3pm
    are invalid".
 
-Usher uses approach (3), with the signal kept next to whatever changed rather than on the person. The Controller computes each principal's payload on every exchange, from the grants and categories as they stand, and sets `generatedAt` to the instant of issue. Meanwhile the revocation signal reaches Bridges by push (immediate, best effort) and poll (configurable interval, reliable fallback).
+Usher uses approach (3). The signal is attached to whatever changed, such as a resource, rather than to the person. The Controller computes each principal's payload on every exchange, from the grants and categories as they stand, and sets `generatedAt` to the instant of issue. Meanwhile the revocation signal reaches Bridges by push (immediate, best effort) and poll (configurable interval, reliable fallback).
 
-A marker on the principal does not work, which is worth knowing because it is the obvious one. Adding a category to a resource changes nothing about that person's own records, so a marker scoped to them never moves while the resource has closed to them. The signal sits next to the write that changes it, so no list of writes has to be remembered.
+A marker on the principal is the obvious alternative, and it does not work: adding a category to a resource can close the resource to a principal while nothing in the principal's own entry changes, so a marker on the principal never moves. Each change that can affect access writes its own signal in the same transaction as the change, so nobody has to keep a list of which changes need one.
 
 A per-token blocklist (approach 2) is more precise. But it requires the issuer to track every token
 ID ever issued, and adapters to check the blocklist on each request. That reintroduces the
@@ -558,7 +562,7 @@ SONG's API.
 
 ## Usher tokens
 
-A standard authorization decision is binary: allowed or denied. A **Usher token** extends this. It
+A standard authorization decision is binary: allowed or denied. An **Usher token** extends this. It
 carries structured data describing the specific conditions under which access is allowed.
 
 A binary decision says "this user may query the dataset". An Usher token says something more
@@ -593,16 +597,18 @@ levels and nothing else. Every other resource on the platform is absent, and abs
 than a denial recorded somewhere.
 
 `payloadVersion` is the one member shown that is not about this user at all. It names the schema followed by the
-rest of the token, agreed between Usher and the adapter when the token was issued, so that when a
-future version adds a member, an older adapter is told about it rather than allowed to skip it.
+rest of the token. Usher writes each token only in a version the application says it reads, the
+highest one both support, or refuses the exchange, so a member added by a later version never
+reaches an application that would ignore it.
 
 Three things about the shape are decisions rather than details.
 
 **A record's level is a category like any other.** The anyone and signed-in levels appear in a token
 as ordinary global categories, as `controlled` does, and the grant rules grant them as a grant would.
 Staged records are held in `global.unmarked`, which appears only for a resource's owners, and for its
-curators where the resource allows it. Nothing is reachable because a grant declined to exclude it,
-so there is no resource-wide default outside the category system, and a reader has nothing to infer.
+curators where the resource allows it. No record is reachable merely because no grant excluded it;
+every reachable record is reached through a category in the token. So no resource has a default
+outside the category system, and a reader of the token has nothing to infer.
 
 **Permissions attach to a category, not to the resource.** That is what lets this user update controlled
 records while only reading the others. Two independent grants, and holding both reaches what
@@ -611,8 +617,8 @@ either covers.
 **Role and ownership both resolve before the token is written, which is why neither appears in it.**
 A role is how access is granted rather than how it is enforced: the Controller resolves a role to
 permissions first, so an adapter tests permissions and never has to learn what an instance means by
-"viewer". Ownership is a power over how access is managed, exercised against Usher itself, so
-anything enforcing a query has its answer already.
+"viewer". Ownership is a power over how access is managed, used through Usher itself rather than
+on the data, so nothing that enforces a query needs it.
 
 A real token also carries three members left out above: `servedResources`, `globalCategories` and
 `resourceCategories`. They list every resource served by the application and every category defined,
