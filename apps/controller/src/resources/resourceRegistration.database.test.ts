@@ -145,13 +145,13 @@ const heldBeforeItsEvents = async (
 };
 
 suite("a resource's registration in the store", () => {
-	test('refuses 409 alreadyExists an externalId a resource holds in another letter case, a retired one included, writing nothing and recording each refusal denied', async (context) => {
+	test('refuses 409 alreadyExists an externalId a resource holds in any letter case, a retired one included, naming that resource as stored, writing nothing and recording each refusal denied', async (context) => {
 		await withHarness(
 			{ fixture: FIXTURE },
 			async (harness) => {
 				const { migration } = harness.clients;
 				const administrator = await administratorCaller(harness);
-				const sent = ['study-r1', 'Study-R1', 'STUDY-B2', 'Study-b2'];
+				const sent = ['study-r1', 'Study-R1', 'STUDY-R1', 'STUDY-B2', 'Study-b2', 'study-b2'];
 				const before = await policySnapshot(migration);
 				const since = await highestPosition(migration);
 
@@ -161,6 +161,10 @@ suite("a resource's registration in the store", () => {
 
 				answers.forEach((answer, index) =>
 					assertConflict(answer, `registering ${sent[index] ?? ''}`, PROBLEMS.alreadyExists.code),
+				);
+				assert.deepEqual(
+					answers.map((answer) => answer.problem?.existingExternalId),
+					['STUDY-R1', 'STUDY-R1', 'STUDY-R1', 'study-b2', 'study-b2', 'study-b2'],
 				);
 				assert.deepEqual(await policySnapshot(migration), before);
 				assert.deepEqual(await noticesAfter(migration, since), []);
@@ -217,15 +221,20 @@ suite("a resource's registration in the store", () => {
 			async (harness) => {
 				const administrator = await administratorCaller(harness);
 
-				const answers = await registeredTogether(harness, administrator, [
-					registration('STUDY-X1'),
-					registration('study-x1'),
-				]);
+				const sent = ['STUDY-X1', 'study-x1'];
+				const answers = await registeredTogether(
+					harness,
+					administrator,
+					sent.map((externalId) => registration(externalId)),
+					{ forced: true },
+				);
 
 				assert.deepEqual(answers.map(({ problem, status }) => `${status} ${problem?.code ?? ''}`).toSorted(), [
 					'201 ',
 					`409 ${PROBLEMS.alreadyExists.code}`,
 				]);
+				const winnerIndex = answers.findIndex((answer) => answer.status === 201);
+				assert.equal(answers[1 - winnerIndex]?.problem?.existingExternalId, sent[winnerIndex]);
 				assert.equal(
 					(await storedExternalIds(harness.clients.migration)).filter(
 						(externalId) => externalId.toLowerCase() === 'study-x1',

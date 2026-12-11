@@ -247,6 +247,28 @@ export const findResource = async (
 	).rows[0];
 
 /**
+ * Reads the externalId as stored of the resource holding an externalId in any letter case, under
+ * the collation the resources table's unique index uses, a retired resource included.
+ *
+ * @param connection a connection in the registration's transaction, after its insert.
+ * @param schema the Controller's schema.
+ * @param externalId the externalId as sent.
+ * @returns the externalId as stored, or `undefined` when no resource holds it in any letter case.
+ */
+export const storedExternalId = async (
+	connection: pg.ClientBase,
+	schema: string,
+	externalId: string,
+): Promise<string | undefined> =>
+	(
+		await connection.query<{ externalId: string }>(
+			`SELECT external_id AS "externalId" FROM ${tableIn(schema)('resources')}
+        WHERE ${letterCaseKey('external_id')} = ${letterCaseKey('$1::text')}`,
+			[externalId],
+		)
+	).rows[0]?.externalId;
+
+/**
  * Adds applications to a resource's served set, in order of their ids, each one it holds already
  * left as it is.
  *

@@ -21,7 +21,7 @@ import { actorOf, answered, changeOutcome, noInput, refused, refuseWithin } from
 import { ownerSubjects } from './ownerSubjects.js';
 import { readRegistration } from './readRegistration.js';
 import { resourceLifecycleOperations } from './resourceLifecycleOperations.js';
-import { RESOURCE_PROBLEMS } from './resourceProblems.js';
+import { RESOURCE_PROBLEMS, resourceAlreadyExists } from './resourceProblems.js';
 import {
 	findResource,
 	findResourceDetailIds,
@@ -33,6 +33,7 @@ import {
 	serveResource,
 	setResourceDetailValues,
 	stopServingResource,
+	storedExternalId,
 } from './resourceStore.js';
 import { resourceUpdateOperation } from './resourceUpdateOperation.js';
 import { resourceView } from './resourceView.js';
@@ -138,7 +139,9 @@ const readerOf = ({ administrator }: Principal, { countedOwner }: ResourceStandi
  * refused 422 `unknownResourceDetail` whole, as an update judges them. One externalId names one
  * resource in any letter case under ICU's root collation, a retired resource included: a registration
  * of an externalId held already is refused 409 `alreadyExists`, as is the loser of two racing for
- * one. Each owner named by address is resolved through the directory before the transaction begins,
+ * one. That refusal names the resource holding the externalId by its externalId as stored, in
+ * `existingExternalId`, a retired one included, and goes without it when the re-read finds none.
+ * Each owner named by address is resolved through the directory before the transaction begins,
  * as {@link ownerSubjects} resolves them. A registration commits in one transaction with its
  * `resource.registration` event, whose `initialOwnerSubject` is the subject of the first owner it
  * names, or `null` for none, and whose `detailNames` names the details it gives values for, sorted and
@@ -262,7 +265,10 @@ export const createResourceRoutes = (
 							...input,
 							registeredAt: now,
 							registeredBy: registrant,
-						})) ?? refuseWithin(RESOURCE_PROBLEMS.alreadyExists);
+						})) ??
+						refuseWithin(
+							resourceAlreadyExists(await storedExternalId(connection, databaseSchema, input.externalId)),
+						);
 					await serveResource(connection, databaseSchema, {
 						applicationIds,
 						resourceId,

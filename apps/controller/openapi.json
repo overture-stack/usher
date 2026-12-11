@@ -1800,7 +1800,7 @@
 				"type": "object"
 			},
 			"ProblemDetails": {
-				"description": "RFC 9457 problem details. `code` names the refusal. No member repeats a value the request carried.",
+				"description": "RFC 9457 problem details. `code` names the refusal. No member repeats a value the request carried, apart from `existingExternalId`, which names what the store holds and may match it.",
 				"properties": {
 					"categoryIndex": {
 						"description": "On a refusal of one of a creation's `categories`, its place in that list, counted from 0: the first at fault, in the order given.",
@@ -1812,6 +1812,10 @@
 					},
 					"detail": {
 						"type": "string"
+					},
+					"existingExternalId": {
+						"$ref": "#/components/schemas/ExternalId",
+						"description": "On a registration refused `409` `alreadyExists`, the externalId of the resource holding the one sent in some letter case, as stored, a retired one included. Left out when no resource is found holding it."
 					},
 					"instance": {
 						"type": "string"
@@ -6654,7 +6658,7 @@
 								}
 							}
 						},
-						"description": "A resource holds the externalId in some letter case, a retired one included; `alreadyExists`."
+						"description": "A resource holds the externalId in some letter case, a retired one included; `alreadyExists`, and the refusal names the resource holding the externalId, as stored, in `existingExternalId`."
 					},
 					"413": {
 						"$ref": "#/components/responses/BodyTooLarge"

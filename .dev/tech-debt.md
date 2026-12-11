@@ -98,7 +98,12 @@ six CPUs for Docker and two on CI's pod, and the harness runs each Controller in
 process, so a starved event loop fires the Controller's own timers late, its exchange deadline among
 them. The exchange's deadline does bound its wait for a pooled connection, since
 `withinStoreTimeout` arms it before asking the pool, so admission's 42 s is that starvation, not an
-unbounded wait. It must pass deterministically.
+unbounded wait. Since every instance in the storeTimeout file was bounded to start within four times
+the compressed store timeout, its "answers 503 while the store is paused and 200 once it answers
+again, liveness 200 throughout, with no body, writing one line as it becomes unready and one as it
+is ready again" failed once in a full run, its harness's start refused for not answering within the
+store timeout, and passed alone, all 10 of its file's cases passing, and on a clean rerun, so that
+bound does not cover every start in the file. It must pass deterministically.
 fix: every instance in the storeTimeout file now starts within four times the compressed store
 timeout, since an instance's whole start runs within its store timeout; bound the database suites'
 file concurrency in the chain to what the machine carries, give every other harness start a store

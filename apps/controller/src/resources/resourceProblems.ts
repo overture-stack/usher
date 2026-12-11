@@ -168,6 +168,17 @@ export const RESOURCE_PROBLEMS = Object.freeze({
 	),
 });
 
+/**
+ * The refusal of a registration whose externalId a resource holds already, naming that resource's externalId as
+ * stored when one is found, and left without it when the re-read finds none.
+ *
+ * @param existing the externalId as stored of the resource holding the one sent, or `undefined` when none is found.
+ */
+export const resourceAlreadyExists = (existing: string | undefined): Problem =>
+	existing === undefined
+		? RESOURCE_PROBLEMS.alreadyExists
+		: Object.freeze({ ...RESOURCE_PROBLEMS.alreadyExists, existingExternalId: existing });
+
 // One refusal for each rule of an externalId's form, each naming its rule alone.
 const EXTERNAL_ID_PROBLEMS: Readonly<Record<ExternalIdRule, Problem>> = Object.freeze({
 	characters: problem(

@@ -283,17 +283,20 @@ export const registration = (
  * or when the wait's deadline passes, and fails unless at least one was seen waiting. When every one
  * waits, the race is forced: each is in flight before any can commit. A Controller that serializes
  * registrations in its own process leaves only one waiting, which is as correct; the race is then as
- * close as the Controller allows, and no more than probable.
+ * close as the Controller allows, and no more than probable. With `forced`, every registration must
+ * be seen waiting, so the race is always forced, and a Controller serializing them fails the test.
  *
  * @param harness the harness, whose database is held.
  * @param caller who registers.
  * @param registrations what each registration sends.
+ * @param options whether every registration must be seen waiting, `forced` false by default.
  * @returns the answers, in the registrations' order.
  */
 export const registeredTogether = async (
 	harness: Harness,
 	caller: AdminCaller,
 	registrations: readonly ResourceRegistration[],
+	{ forced = false }: { forced?: boolean } = {},
 ): Promise<readonly AdminResponse[]> => {
 	const { migration } = harness.clients;
 	const held = await holdTable(harness.database, POLICY_TABLES.resources);
@@ -303,6 +306,9 @@ export const registeredTogether = async (
 			const everyOne = await untilBlocked(migration, answers, {
 				count: registrations.length,
 			});
+			if (forced) {
+				return everyOne;
+			}
 			return everyOne || (await blockedBackends(migration)).length > 0;
 		} finally {
 			await held.release();

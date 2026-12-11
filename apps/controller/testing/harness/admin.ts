@@ -46,6 +46,8 @@ export interface ProblemDetails {
 
 	code: string;
 	detail?: string;
+	/** On a registration refused `alreadyExists`, the externalId as stored of the resource holding the one sent. */
+	existingExternalId?: string;
 	instance?: string;
 	status?: number;
 	title?: string;
@@ -1672,7 +1674,7 @@ const problem = <Code extends string, Status extends number>(
  * Every problem code a refusal of the Policy Management API carries, with the status it comes with:
  * the contract's mapping (`info.description` and `ProblemDetails`) as the rulings amend it. Every
  * refusal is RFC 9457 problem details carrying a `code` and no internal detail, and never repeats a
- * value the caller sent.
+ * value the caller sent, apart from `existingExternalId`, which names what the store holds.
  *
  * - 400, no code ruled: a body or query unreadable by its shape (not JSON, not an object, a
  *   required member missing, a member of the wrong type, or a member the operation does not take,
@@ -2629,7 +2631,8 @@ export interface ComparableRefusal {
 /**
  * A refusal as two are compared for being identical (ruled): the same status, media type,
  * `WWW-Authenticate` and body, only RFC 9457's `instance` left out, since it names one occurrence. No
- * value is masked: a refusal never repeats a value the caller sent, so one that does differs.
+ * value is masked: a refusal never repeats a value the caller sent, apart from
+ * `existingExternalId`, which names what the store holds, so one that does differs.
  *
  * @param response the answer.
  */

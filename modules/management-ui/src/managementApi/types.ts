@@ -245,6 +245,10 @@ export interface ProblemDetails {
 	code: string;
 
 	detail?: string;
+
+	/** On a refusal of a registration whose externalId a resource holds already, that resource's externalId as stored. */
+	existingExternalId?: string;
+
 	instance?: string;
 	status?: number;
 	title?: string;
@@ -414,7 +418,7 @@ export const PRINCIPAL_BY_SUBJECT_FIELDS: FieldManifest<PrincipalBySubject> = fi
 
 /** {@link ProblemDetails}'s fields, for the contract test. */
 export const PROBLEM_DETAILS_FIELDS: FieldManifest<ProblemDetails> = fieldsOf<ProblemDetails>()({
-	optional: ['categoryIndex', 'detail', 'instance', 'status', 'title', 'type'],
+	optional: ['categoryIndex', 'detail', 'existingExternalId', 'instance', 'status', 'title', 'type'],
 	required: ['code'],
 });
 

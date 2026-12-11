@@ -9,6 +9,9 @@ export interface Problem {
 	/** What was wrong, and what to do about it; never a value the request carried. */
 	detail: string;
 
+	/** On a refusal of a registration whose externalId a resource holds already, that resource's externalId as stored. */
+	existingExternalId?: string;
+
 	status: number;
 
 	/** The rule broken, in a few words. */
