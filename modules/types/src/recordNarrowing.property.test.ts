@@ -3,6 +3,7 @@ import { suite, test } from 'node:test';
 
 import fastCheck, { type Arbitrary } from 'fast-check';
 
+import { type CategoryCondition, fieldNamesReadBy } from './categoryCondition.js';
 import {
 	authoredConditionOf,
 	describedBy,
@@ -10,7 +11,7 @@ import {
 	isDataRecord,
 	PLAIN_TEXT,
 } from './propertySupport.js';
-import { canonicalRecordNarrowing, type RecordNarrowingDescription } from './recordNarrowing.js';
+import { canonicalRecordNarrowing, categoryTest, type RecordNarrowingDescription } from './recordNarrowing.js';
 import { type EvaluatedRecord, isMissingField, matchesSqon } from './sqonEvaluator.js';
 import { bypassTypes } from './testSupport.js';
 
@@ -286,5 +287,80 @@ suite('canonicalRecordNarrowing, over generated values', () => {
 				[true, true, true, true],
 			);
 		});
+	});
+});
+
+suite('categoryTest, over generated conditions', () => {
+	/** The `or` each exclusion in a rendered narrowing tests: the member after its resource clause. */
+	const exclusionTestsOf = (narrowing: unknown): readonly unknown[] =>
+		bypassTypes<{ content: readonly unknown[] }>(narrowing).content.flatMap((member) => {
+			if (bypassTypes<{ op?: unknown }>(member).op !== 'not') {
+				return [];
+			}
+
+			const [inner] = bypassTypes<{ content: readonly unknown[] }>(member).content;
+			const [, test] = bypassTypes<{ content: readonly unknown[] }>(inner).content;
+
+			return bypassTypes<{ op?: unknown }>(inner).op === 'and' && bypassTypes<{ op?: unknown }>(test).op === 'or'
+				? [test]
+				: [];
+		});
+
+	/** The same JSON value with each object's keys in reverse order, arrays kept in order. */
+	const reverseKeys = (value: unknown): unknown => {
+		if (Array.isArray(value)) {
+			return value.map(reverseKeys);
+		}
+
+		if (typeof value === 'object' && value !== null) {
+			return Object.fromEntries(
+				Object.entries(value)
+					.reverse()
+					.map(([key, member]) => [key, reverseKeys(member)]),
+			);
+		}
+
+		return value;
+	};
+
+	test('serializes to the same text as the or narrowing renders inside the exclusion of a global category a held resource lacks, keys reordered', () => {
+		fastCheck.assert(
+			fastCheck.property(conditionOf, ({ condition }) => {
+				const reversed = bypassTypes<CategoryCondition>(reverseKeys(condition));
+				const narrowing = canonicalRecordNarrowing(
+					bypassTypes<RecordNarrowingDescription>({
+						globalCategories: { 'global.probe': reversed },
+						heldResources: [
+							{ heldCategories: [], resource: 'R_PROBE', resourceCategories: {}, unmarkedHeld: true },
+						],
+						knownResources: ['R_PROBE'],
+						resourceFieldName: RESOURCE_FIELD,
+					}),
+				);
+
+				assert.equal(JSON.stringify(exclusionTestsOf(narrowing)), JSON.stringify([categoryTest(reversed)]));
+			}),
+			{ numRuns: 300 },
+		);
+	});
+
+	test('follows the first member with a missing clause for each field the condition reads, sorted and distinct', () => {
+		fastCheck.assert(
+			fastCheck.property(conditionOf, ({ condition }) => {
+				const result = bypassTypes<{ content: readonly unknown[]; op: unknown }>(
+					categoryTest(bypassTypes<CategoryCondition>(condition)),
+				);
+
+				assert.equal(result.op, 'or');
+				assert.deepEqual(
+					result.content.slice(1),
+					fieldNamesReadBy(bypassTypes<CategoryCondition>(condition)).map((fieldName) => ({
+						content: { fieldName, value: ['__missing__'] },
+						op: 'in',
+					})),
+				);
+			}),
+			{ numRuns: 300 },
+		);
 	});
 });

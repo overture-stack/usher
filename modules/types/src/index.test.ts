@@ -90,6 +90,7 @@ suite('the package root', () => {
 			usherTypes.attachAccess,
 			usherTypes.canonicalOperatorOf,
 			usherTypes.canonicalRecordNarrowing,
+			usherTypes.categoryTest,
 			usherTypes.fieldNamesReadBy,
 			usherTypes.isCategoryName,
 			usherTypes.isConcreteGlobalCategory,
