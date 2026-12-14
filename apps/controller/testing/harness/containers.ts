@@ -1231,6 +1231,15 @@ export interface KeycloakClient {
 
 	/** A confidential client's secret, which also gives it a service account; a public client when absent. */
 	secret?: string;
+
+	/**
+	 * Whether the client may exchange another client's access token for one of its own (OAuth 2.0 Token
+	 * Exchange, RFC 8693, Keycloak's "standard token exchange"): false by default. Keycloak allows it
+	 * only to a confidential client, and only for a token naming the client in its `aud`. The harness
+	 * turns the client's "Allow exchange token expiration after subject token expiration" off, so an
+	 * exchanged token expires no later than its subject token.
+	 */
+	standardTokenExchange?: boolean;
 }
 
 /** What a Keycloak realm is set up with. */
@@ -1262,6 +1271,19 @@ export interface KeycloakRealm {
 	addKey(): Promise<string>;
 
 	/**
+	 * Makes an audience available to a client's exchanges: creates a client scope of the realm, named
+	 * for the client and the audience, so each pair is added once, holding one audience mapper that
+	 * writes the audience into an access token, and assigns it to the client as an optional scope. The
+	 * client's exchange names the audience in its token only when it requests the scope by name
+	 * ({@link KeycloakRealm.exchangeToken}'s `scope`).
+	 *
+	 * @param clientId the client that exchanges.
+	 * @param audience the audience added by the scope, such as an application's id.
+	 * @returns the scope's name.
+	 */
+	addOptionalAudienceScope(clientId: string, audience: string): Promise<string>;
+
+	/**
 	 * Sets a client's back-channel logout URL to a URL on the host, reached from the container through
 	 * Testcontainers' host access, with "session required" on.
 	 */
@@ -1278,6 +1300,22 @@ export interface KeycloakRealm {
 
 	/** Disables a person's account, by username, while the test runs. */
 	disableUser(username: string): Promise<void>;
+
+	/**
+	 * Exchanges an access token for another at the client's own request, through Keycloak's standard
+	 * token exchange (RFC 8693), authenticating the client with its secret. The client must have
+	 * {@link KeycloakClient.standardTokenExchange} on and be named in the subject token's `aud`. The
+	 * exchanged token's `exp` is no later than the subject token's, and the exchange opens no new user
+	 * session, so the new token carries the subject token's `sid`.
+	 *
+	 * @param clientId the client exchanging, a confidential one.
+	 * @param subjectToken the access token to exchange.
+	 * @param scope the optional client scopes the new token takes, by name, which is how an audience
+	 *   enters ({@link KeycloakRealm.addOptionalAudienceScope}); only the client's default scopes when absent.
+	 * @returns the exchanged access token.
+	 * @throws when Keycloak refuses the exchange, naming its reason.
+	 */
+	exchangeToken(clientId: string, subjectToken: string, scope?: string): Promise<string>;
 
 	/** The realm's issuer, an http URL on a loopback host, as its tokens carry it. */
 	issuer: string;
@@ -1365,7 +1403,16 @@ const realmImport = ({
 }: KeycloakRealmOptions): string =>
 	JSON.stringify({
 		accessTokenLifespan: accessTokenLifespanSeconds,
-		clients: clients.map(({ audiences, clientId, directoryRoles = [], secret }) => ({
+		clients: clients.map(({ audiences, clientId, directoryRoles = [], secret, standardTokenExchange = false }) => ({
+			...(standardTokenExchange
+				? {
+						attributes: {
+							// Written explicitly, so the cap does not rest on Keycloak's default.
+							'standard.token.exchange.allowTokenExpirationAfterSubjectTokenExpiration': 'false',
+							'standard.token.exchange.enabled': 'true',
+						},
+					}
+				: {}),
 			clientId,
 			// A directory client reads the admin API, which accepts only tokens carrying `kc-admin-api`; the
 			// list names the realm's default scopes too, since naming any replaces them.
@@ -1443,6 +1490,20 @@ const realmImport = ({
 		],
 	});
 
+// An OAuth error's text as `: error: description`, or empty when the body holds none.
+const refusalOf = (body: string): string => {
+	try {
+		const answer: unknown = JSON.parse(body);
+		const error = member(answer, 'error');
+		const description = member(answer, 'error_description');
+		return typeof error === 'string'
+			? `: ${error}${typeof description === 'string' ? `: ${description}` : ''}`
+			: '';
+	} catch {
+		return '';
+	}
+};
+
 const formPost = async (url: string, form: Readonly<Record<string, string>>): Promise<unknown> => {
 	const response = await fetch(url, {
 		body: new URLSearchParams(form).toString(),
@@ -1453,7 +1514,7 @@ const formPost = async (url: string, form: Readonly<Record<string, string>>): Pr
 	if (response.ok) {
 		return text === '' ? undefined : (JSON.parse(text) as unknown);
 	}
-	throw new Error(`Keycloak answered ${response.status} at ${new URL(url).pathname}`);
+	throw new Error(`Keycloak answered ${response.status} at ${new URL(url).pathname}${refusalOf(text)}`);
 };
 
 const member = (value: unknown, name: string): unknown =>
@@ -1624,6 +1685,37 @@ const keycloakHandle = (
 			return text(found, 'kid');
 		},
 
+		addOptionalAudienceScope: async (clientId, audience) => {
+			const name = `audience-${clientId}-${audience}`;
+			const listed = await adminJson(`/clients?clientId=${encodeURIComponent(clientId)}`);
+			const clientUuid = text(Array.isArray(listed) ? listed[0] : undefined, 'id');
+			const created = await adminCall('/client-scopes', {
+				body: {
+					name,
+					protocol: 'openid-connect',
+					protocolMappers: [
+						{
+							config: {
+								'access.token.claim': 'true',
+								'id.token.claim': 'false',
+								'included.custom.audience': audience,
+							},
+							name: `audience ${audience}`,
+							protocol: 'openid-connect',
+							protocolMapper: 'oidc-audience-mapper',
+						},
+					],
+				},
+				method: 'POST',
+			});
+			const scopeId = (created.headers.get('location') ?? '').split('/').at(-1);
+			if (scopeId === undefined || scopeId === '') {
+				throw new Error('Keycloak named no id for the client scope it created');
+			}
+			await adminCall(`/clients/${clientUuid}/optional-client-scopes/${scopeId}`, { method: 'PUT' });
+			return name;
+		},
+
 		configureBackChannelLogout: async (clientId, hostUrl) => {
 			await TestContainers.exposeHostPorts(Number(hostUrl.port));
 			const listed = await adminJson(`/clients?clientId=${encodeURIComponent(clientId)}`);
@@ -1688,6 +1780,19 @@ const keycloakHandle = (
 				method: 'PUT',
 			});
 		},
+
+		exchangeToken: async (clientId, subjectToken, scope) =>
+			text(
+				await formPost(`${issuer}/protocol/openid-connect/token`, {
+					client_id: clientId,
+					grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+					subject_token: subjectToken,
+					subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+					...(scope === undefined ? {} : { scope }),
+					...secretOf(clientId),
+				}),
+				'access_token',
+			),
 
 		issuer,
 
