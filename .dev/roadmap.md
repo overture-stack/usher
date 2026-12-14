@@ -634,8 +634,8 @@ last. The answer probably belongs in an SOP once ruled. See
 
 Each section here is built and tested for its main rule, and carries a part still to build:
 
-- Recording the client, `azp`, as the actor of a delegated request, and the section's two "Decide"
-  items: [delegated-access.md](design/delegated-access.md) § The rules.
+- The two "Decide" recommendations of [delegated-access.md](design/delegated-access.md) §
+  The rules.
 - A runtime assertion that effective access never exceeds what a role confers:
   [decisions.md](design/decisions.md) § Effective access is a ceiling narrowed by grants.
 

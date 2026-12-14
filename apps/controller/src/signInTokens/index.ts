@@ -5,6 +5,7 @@ export { isServiceAccount } from './isServiceAccount.js';
 export { judgeSignInCredential } from './judgeSignInCredential.js';
 export { MISSING_ISSUED_AT } from './missingIssuedAt.js';
 export { namesAudience } from './namesAudience.js';
+export { DELEGATION_CHAIN_MAXIMUM_LENGTH, type Delegation, delegationOf } from './readDelegation.js';
 export { readNames } from './readNames.js';
 export { readStoredRefusal } from './readStoredRefusal.js';
 export { realmRolesOf } from './realmRolesOf.js';

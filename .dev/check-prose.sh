@@ -374,7 +374,7 @@ report "an identifier ending in field, naming neither key nor value" \
   'an object holding the pair' 'names neither the key nor the value'
 
 report "retired terms" \
-  '\b([Rr]equester|[Cc]aller|[Aa]dopter|[Rr]esource key|[Dd]ata categor)' \
+  '\b([Rr]equester|[Aa]dopter|[Rr]esource key|[Dd]ata categor)' \
   "see terminology-usage.md for what each became" \
   'terminology-usage' 'AGENTS.md'
 

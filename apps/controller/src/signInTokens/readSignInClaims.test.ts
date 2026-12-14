@@ -52,7 +52,9 @@ const read = (departures?: Readonly<Record<string, unknown>>, header: TokenHeade
 		},
 	);
 
+// A refusal naming the subject, and with it the client named by the stand-in token's azp.
 const naming = (reason: string, refusedSubject = 'subject-ana') => ({
+	clientId: 'search-portal',
 	kind: 'refused',
 	reason,
 	refusedSubject,
@@ -227,6 +229,34 @@ suite("the exchange's reading of a sign-in token's claims", () => {
 		);
 		assert.deepEqual(read({ iat: undefined, sub: atTheLimit }), naming(MISSING_ISSUED_AT, atTheLimit));
 		assert.deepEqual(read({ iat: undefined, sub: pastTheLimit }), unnamed(MISSING_ISSUED_AT));
+	});
+
+	test('gives the client and delegation chain only with a refusal that names the subject', () => {
+		// Given a token naming a client and two parties in its act.
+		const acting = { act: { act: { sub: 'cli-tool' }, sub: 'mcp-server' } };
+
+		// When it is read as refused for its audience, as refused for a type that names no subject, and as accepted.
+		const named = read({ aud: 'account', ...acting });
+		const typeRefused = read({ typ: 'ID', ...acting });
+		const accepted = read(acting);
+
+		// Then the refusal naming the subject gives the client and the delegation chain, and nothing else does.
+		assert.deepEqual(named, {
+			...naming('otherAudience'),
+			delegationChain: ['mcp-server', 'cli-tool'],
+		});
+		assert.deepEqual(typeRefused, unnamed('otherType'));
+		assert.equal(accepted.kind, 'accepted');
+		assert.equal(Object.hasOwn(accepted, 'delegationChain'), false);
+		assert.equal(Object.hasOwn(accepted, 'clientId'), false);
+	});
+
+	test('gives neither the client nor the delegation chain for a refusal whose subject has 256 characters', () => {
+		// Given an expired token whose subject is past the bound, naming a client and one party in its act.
+		const reading = read({ act: { sub: 'mcp-server' }, exp: SECONDS - 3600, sub: 'b'.repeat(256) });
+
+		// When it is read, then the refusal names no subject, no client and no delegation chain.
+		assert.deepEqual(reading, unnamed('expiredToken'));
 	});
 
 	test('judges the type before the subject and session, those before the times, and the times before the audience', () => {

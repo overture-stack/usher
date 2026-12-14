@@ -8,6 +8,8 @@ import { findOrRecordPerson } from '../findOrRecordPerson.js';
 import type { Problem } from '../http/index.js';
 import { tokenDigestOf } from '../refusalWindows/index.js';
 import {
+	type Delegation,
+	delegationOf,
 	isServiceAccount,
 	readStoredRefusal,
 	type SignInJudgement,
@@ -124,8 +126,12 @@ interface CredentialRefusal extends Refusal {
 	kind: 'refused';
 }
 
-/** What an exchange's store work found for a principal the store refuses, recording nothing. */
-interface StandingRefusal {
+/**
+ * What an exchange's store work found for a principal the store refuses, recording nothing: the
+ * standing, the subject, and the client and delegation chain named by the verified sign-in token, which the
+ * refusal records beside the subject.
+ */
+interface StandingRefusal extends Delegation {
 	kind: 'standingRefused';
 	standing: StoredRefusal;
 	subject: string;
@@ -225,7 +231,8 @@ const withinOr = <Value>(work: Promise<Value>, milliseconds: number, fallback: V
 
 // A sign-in token the judgement accepted is refused still, before the store is read, when any one of a
 // service account's marks is on it, or when it expires at or before the second its Usher token would be
-// issued in, so that token would live no time; each refusal names the verified subject.
+// issued in, so that token would live no time; each refusal names the verified subject, and the client
+// and delegation chain named by the token.
 const acceptedCredentialOf = (
 	principal: AcceptedJudgement,
 	{ issuedAt, serviceAccountRole }: { issuedAt: number; serviceAccountRole: string },
@@ -235,6 +242,7 @@ const acceptedCredentialOf = (
 	if (isServiceAccount(claims, serviceAccountRole)) {
 		return credentialRefused(
 			deniedExchangeEvent({
+				...delegationOf(claims),
 				reason: 'serviceAccountNotPermitted',
 				refusedSubject: subject,
 				sourceIp,
@@ -246,6 +254,7 @@ const acceptedCredentialOf = (
 		? { issuedAt, kind: 'issuable', principal }
 		: credentialRefused(
 				deniedExchangeEvent({
+					...delegationOf(claims),
 					reason: 'expiredToken',
 					refusedSubject: subject,
 					sourceIp,
@@ -267,10 +276,12 @@ const judgedCredentialOf = (
 	// The judgement names a refused token's subject only once its signature verified; the refusal of
 	// any other credential names the application instead, as its window is that application's.
 	if (judgement.kind === 'recorded') {
-		const { reason, refusedSubject } = judgement;
+		const { clientId, delegationChain, reason, refusedSubject } = judgement;
 		return credentialRefused(
 			deniedExchangeEvent({
 				...(refusedSubject === undefined ? { applicationId } : { refusedSubject }),
+				...(clientId === undefined ? {} : { clientId }),
+				...(delegationChain === undefined ? {} : { delegationChain }),
 				reason,
 				sourceIp,
 			}),
@@ -345,7 +356,8 @@ const judgedCredentialOf = (
  * A credential is judged by the judge given, for the application the assertion names, at the
  * configured clock's instant. Every credential the judgement refuses is answered one identical
  * `403 credentialRefused` and recorded `denied` under its own reason, naming the token's subject in
- * `refusedSubject` only where the judgement names it, and naming the application the assertion
+ * `refusedSubject` only where the judgement names it, with the token's `clientId` and
+ * `delegationChain` where the judgement gives them, and naming the application the assertion
  * names as `applicationId` where it does not. Keys that cannot be had are answered
  * `503 identityProviderUnavailable` and recorded `failed` under that code. A signing key not confirmed
  * yet is answered `503 signingKeyUnconfirmed` with its seconds in `Retry-After` and recorded
@@ -362,22 +374,26 @@ const judgedCredentialOf = (
  * {@link isServiceAccount} marks it as a service account's under the configured service-account role,
  * and as `expiredToken` when its `exp` is at or before the second its Usher token would be issued in,
  * so no Usher token living no time is issued. Each is recorded `denied`, naming the verified subject
- * in `refusedSubject`. Every event recording a credential's refusal names its actor anonymous.
+ * in `refusedSubject`, with its claims' `clientId` and `delegationChain` as {@link delegationOf}
+ * reads them, where they are carried within bounds. Every event recording a credential's refusal
+ * names its actor anonymous.
  *
  * Any other sign-in token the judgement accepts is issued for, in one transaction declaring its
  * principal the actor, a person named by the identity provider's `sub`. Their standing is read first,
  * under the identity provider's issuer: a principal the store refuses, revoked, issued for before a
  * sign-out of everyone, or signed out, is answered the same `403` and denied under that
- * reason, naming the subject in `refusedSubject`, its actor anonymous, that transaction writing
+ * reason, naming the subject in `refusedSubject` with its `clientId` and `delegationChain` where
+ * they are carried within bounds, its actor anonymous, that transaction writing
  * nothing. A principal in good standing is met, a person recorded on first meeting them; the
  * audience's policy and the recorded grants reaching that person are read from one snapshot, and the
  * signed-in calculation is run at the second the token is issued in; the version 1 payload, naming
  * the identity provider's subject in `sub` and expiring a token lifetime after it is issued, with the
  * sign-in token, or with the earliest grant it drew on, whichever is soonest, is sealed as the
  * anonymous one is; and the session the sign-in token names, if it names one, is recorded with that
- * token's `exp`. Its `token.exchange` is recorded as `succeeded`, naming the subject as its actor and
- * counting the grants drawn on as `grantCount`, and the token is answered `200` as the anonymous one
- * is, once that transaction has committed.
+ * token's `exp`. Its `token.exchange` is recorded as `succeeded`, naming the subject as its actor,
+ * counting the grants drawn on as `grantCount`, and recording its sign-in token's `clientId` and
+ * `delegationChain` as {@link delegationOf} reads them, where they are carried within bounds. The
+ * token is answered `200` as the anonymous one is, once that transaction has committed.
  *
  * Every token sealed, anonymous or signed in, is measured before anything more is written, as the
  * bytes its `200` body would send, its compact form as UTF-8, against the token limit given: a token of
@@ -683,7 +699,7 @@ export const createExchange = ({
 	const issueToPrincipal = async (
 		{ connection, record }: AuditTransaction<pg.ClientBase>,
 		{ key }: Verified,
-		{ issuedAt, principal: { expiresAt, session, subject } }: Issuable,
+		{ issuedAt, principal: { claims, expiresAt, session, subject } }: Issuable,
 		sourceIp: string,
 	): Promise<Answer> => {
 		const { databaseSchema, identityProviderIssuer } = settings;
@@ -724,6 +740,7 @@ export const createExchange = ({
 			await record(
 				issuedExchangeEvent({
 					audience: payload.aud,
+					...delegationOf(claims),
 					generatedAt: payload.generatedAt,
 					grantCount: calculation.grantCount,
 					rules: calculation.rules,
@@ -744,7 +761,7 @@ export const createExchange = ({
 		issuable: Issuable,
 		sourceIp: string,
 	): Promise<Answer | StandingRefusal> => {
-		const { session, subject } = issuable.principal;
+		const { claims, session, subject } = issuable.principal;
 		return trail.inTransaction(
 			{ id: subject, type: 'human' },
 			async (transaction): Promise<Answer | StandingRefusal> => {
@@ -755,15 +772,15 @@ export const createExchange = ({
 				});
 				return standing === undefined
 					? issueToPrincipal(transaction, verified, issuable, sourceIp)
-					: { kind: 'standingRefused', standing, subject };
+					: { ...delegationOf(claims), kind: 'standingRefused', standing, subject };
 			},
 			{ deadline: verified.deadline, failureEvent: storeFailureOf(sourceIp) },
 		);
 	};
 
-	// A principal the store refuses is denied under that reason, naming the verified subject, its actor
-	// anonymous since nothing is done for that subject, and counted in its window within the share the
-	// exchange already holds.
+	// A principal the store refuses is denied under that reason, naming the verified subject and the
+	// client and delegation chain named by its token, its actor anonymous since nothing is done for that subject,
+	// and counted in its window within the share the exchange already holds.
 	const issueOrRefuseSignedIn = async (
 		credential: string,
 		verified: Verified,
@@ -777,11 +794,13 @@ export const createExchange = ({
 		if (issued.kind !== 'standingRefused') {
 			return issued;
 		}
-		const { standing, subject } = issued;
+		const { clientId, delegationChain, standing, subject } = issued;
 		return refuseInWindow(
 			{
 				...credentialRefused(
 					deniedExchangeEvent({
+						...(clientId === undefined ? {} : { clientId }),
+						...(delegationChain === undefined ? {} : { delegationChain }),
 						reason: standing,
 						refusedSubject: subject,
 						sourceIp,

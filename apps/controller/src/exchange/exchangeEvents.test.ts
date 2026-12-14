@@ -76,6 +76,97 @@ suite("the exchange's token.exchange events", () => {
 		assert.deepEqual(event.data['rules'], []);
 	});
 
+	test("records a given client and delegation chain in an issued exchange's data", () => {
+		const event = issuedExchangeEvent({
+			audience: AUDIENCE,
+			clientId: 'portal-test',
+			delegationChain: ['mcp-server', 'cli-tool'],
+			generatedAt: 1_767_225_600,
+			grantCount: 0,
+			rules: ['everyone', 'signedIn'],
+			sourceIp: '192.0.2.10',
+			tokenTtl: 90,
+		});
+
+		assert.deepEqual(event.data, {
+			audience: AUDIENCE,
+			clientId: 'portal-test',
+			delegationChain: ['mcp-server', 'cli-tool'],
+			generatedAt: '2026-01-01T00:00:00.000Z',
+			grantCount: 0,
+			result: 'succeeded',
+			rules: ['everyone', 'signedIn'],
+			sourceIp: '192.0.2.10',
+			tokenTtl: 90,
+		});
+	});
+
+	test('leaves out whichever of the client and delegation chain is not given', () => {
+		const events = [{}, { clientId: 'portal-test' }, { delegationChain: ['mcp-server'] }].map((given) =>
+			issuedExchangeEvent({
+				audience: AUDIENCE,
+				...given,
+				generatedAt: 1_767_225_600,
+				grantCount: 0,
+				rules: [],
+				sourceIp: '192.0.2.10',
+				tokenTtl: 300,
+			}),
+		);
+
+		assert.deepEqual(
+			events.map(({ data }) => [Object.hasOwn(data, 'clientId'), Object.hasOwn(data, 'delegationChain')]),
+			[
+				[false, false],
+				[true, false],
+				[false, true],
+			],
+		);
+	});
+
+	test('records the client and the delegation chain of a refusal beside the refused subject it names', () => {
+		const event = deniedExchangeEvent({
+			clientId: 'portal-test',
+			delegationChain: ['mcp-server', 'cli-tool'],
+			reason: 'otherAudience',
+			refusedSubject: 'subject-ana',
+			sourceIp: '192.0.2.10',
+		});
+
+		assert.deepEqual(event.data, {
+			clientId: 'portal-test',
+			delegationChain: ['mcp-server', 'cli-tool'],
+			reason: 'otherAudience',
+			refusedSubject: 'subject-ana',
+			result: 'denied',
+			sourceIp: '192.0.2.10',
+		});
+	});
+
+	test('leaves the client and the delegation chain out of a refusal naming no refused subject, or one of 256 characters', () => {
+		const events = [undefined, 'a'.repeat(REFUSED_SUBJECT_MAXIMUM_LENGTH + 1)].map((refusedSubject) =>
+			deniedExchangeEvent({
+				clientId: 'portal-test',
+				delegationChain: ['mcp-server'],
+				reason: 'expiredToken',
+				...(refusedSubject === undefined ? {} : { refusedSubject }),
+				sourceIp: '192.0.2.10',
+			}),
+		);
+
+		assert.deepEqual(
+			events.map(({ data }) => [
+				Object.hasOwn(data, 'clientId'),
+				Object.hasOwn(data, 'delegationChain'),
+				Object.hasOwn(data, 'refusedSubject'),
+			]),
+			[
+				[false, false, false],
+				[false, false, false],
+			],
+		);
+	});
+
 	test('records a refused credential at warning as denied, under its reason, naming no userId', () => {
 		const event = deniedExchangeEvent({
 			reason: 'apiKeyVerifierNotConfigured',
