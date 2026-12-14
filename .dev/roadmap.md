@@ -666,6 +666,14 @@ Shared library embedded in every ushered application: the authenticated token ex
 
 **A testing entry point, before Arranger's adapter merges (decided by the developer, 2026-11-20).** A consumer's tests mount the real Express layer over a stand-in core through `createUsherMiddleware(core: LayerCore)`, and reach the core's degraded states, `uncertain` and a failed exchange, only by copying what the core computes in them, since the real core reaches them only by failing against a Controller. The package gains a testing entry point that builds those outcomes with the core's own functions, so each consumer imports them and no copy drifts from the core. Arranger's adapter tests are its first consumer.
 
+### An Express entry for `@overture-stack/usher-bridge--bff` (after MVP, not confirmed)
+
+OHCRN's researcher portal keeps its server side in an Express gateway, which is where a
+backend-for-frontend would hold a researcher's sign-in. The package plans two entry points, `/next`
+for Next.js portals and `/react` for browser bindings that never hold a token, and neither fits an
+Express server. Its framework-free core leaves room for a third. Not confirmed as a requirement:
+whether Usher fits OHCRN's setup is open (developer, 2026-12-14).
+
 ### First publish of the two packages
 
 Until then, a consumer tests against tarballs from `pnpm pack`, which rewrites `workspace:` ranges and applies the publish-time exports, never against a committed local path. Publishing becomes necessary when an adapter that depends on the packages is to merge, since its CI must resolve them, and it runs through Jenkins. Arranger's adapter is built and reviewed and merges only once both packages are published, so the first publish is its last step. Also before the first publish: lifting `private: true` from both packages, the publishing-integrity choice, the packaging checks waiting for CI in `tech-debt.md`, and real versions, since the packed Bridge's peer range on `usher-types` reads `^0.0.0`, which only `0.0.0` satisfies. Pre-releases are `0.0.1-beta.N` under the `next` dist-tag, and main keeps `0.0.0-dev` (developer, 2026-11-03); the dist-tags part is superseded by the rule of 2026-11-13 that dist-tags follow the branch, below.
