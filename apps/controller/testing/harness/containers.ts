@@ -40,7 +40,7 @@ export const POSTGRESQL_IMAGES = {
 export const VALKEY_IMAGE = 'valkey/valkey:9.1.2';
 
 /** The Keycloak image the tests needing a real one use, an exact tag of a current release. */
-export const KEYCLOAK_IMAGE = 'quay.io/keycloak/keycloak:26.8.0';
+export const KEYCLOAK_IMAGE = 'quay.io/keycloak/keycloak:26.8.2';
 
 /** Which PostgreSQL image a run uses, by its name in {@link POSTGRESQL_IMAGES}. */
 export type PostgresqlSelection = keyof typeof POSTGRESQL_IMAGES;
@@ -1365,8 +1365,23 @@ const realmImport = ({
 }: KeycloakRealmOptions): string =>
 	JSON.stringify({
 		accessTokenLifespan: accessTokenLifespanSeconds,
-		clients: clients.map(({ audiences, clientId, secret }) => ({
+		clients: clients.map(({ audiences, clientId, directoryRoles = [], secret }) => ({
 			clientId,
+			// A directory client reads the admin API, which accepts only tokens carrying `kc-admin-api`; the
+			// list names the realm's default scopes too, since naming any replaces them.
+			...(directoryRoles.length === 0
+				? {}
+				: {
+						defaultClientScopes: [
+							'acr',
+							'basic',
+							'email',
+							'kc-admin-api',
+							'profile',
+							'roles',
+							'web-origins',
+						],
+					}),
 			directAccessGrantsEnabled: true,
 			enabled: true,
 			frontchannelLogout: false,
