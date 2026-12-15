@@ -308,7 +308,14 @@ suite("verifying the schema migration command's database connection", () => {
 			[databaseUrl]: `${REMOTE}?sslmode=require`,
 		});
 
+		const upperCase = readSchemaMigrationConfiguration({
+			...REQUIRED,
+			[databaseAllowUnverifiedConnection]: 'TRUE',
+			[databaseUrl]: `${REMOTE}?sslmode=require`,
+		});
+
 		assert.equal(configuration.databaseAllowUnverifiedConnection, true);
+		assert.equal(upperCase.databaseAllowUnverifiedConnection, true);
 		assert.equal(configuration.databaseUrl, `${REMOTE}?sslmode=require`);
 		assert.deepEqual(refusal.variables, [databaseAllowUnverifiedConnection, databaseUrl]);
 	});

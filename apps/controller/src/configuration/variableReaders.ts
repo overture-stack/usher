@@ -78,8 +78,8 @@ export const readText = (
 };
 
 /**
- * Reads a switch, written `true` or `false` in lower case: the default when the variable is unset,
- * and any other value refused.
+ * Reads a switch, written `true` or `false` in any letter case: the default when the variable is unset,
+ * and any other value refused, whitespace and an empty value included.
  *
  * @param variable the variable.
  * @param fallback the value when the variable is unset.
@@ -89,8 +89,9 @@ export const readSwitch = (variable: Variable, fallback: boolean): Reading<boole
 	if (value === undefined) {
 		return read(fallback);
 	}
-	if (value === 'true' || value === 'false') {
-		return read(value === 'true');
+	const lowered = value.toLowerCase();
+	if (lowered === 'true' || lowered === 'false') {
+		return read(lowered === 'true');
 	}
 	return refused(variable, 'is neither true nor false');
 };
