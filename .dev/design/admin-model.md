@@ -661,7 +661,7 @@ of all privilege changes on the platform. Both logs are required for a complete 
 exists:** in Keycloak, holding `manage-users` for a realm is enough to assign any role in that realm
 that is not one of Keycloak's own admin roles, and `usher-first-user` is not one. Until the first
 admin accepts, a realm's administrators are trusted at that level, since a first user they name
-nominates that admin (accepted 2026-10-13, narrowed 2026-11-15 to the time before the first admin).
+nominates that admin (accepted, then narrowed to the time before the first admin).
 A role meant only for user support must get its rights through Keycloak's fine-grained admin
 permissions rather than `manage-users`, so that it cannot assign roles.
 

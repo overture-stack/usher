@@ -62,7 +62,7 @@ their own policy state.
   depends on the read path in the first open question below.
 - **API tokens.** Create and revoke the long-lived credential used for programmatic access, notably
   Score. A person revokes any of their own keys at will, and chooses each key's lifetime when creating
-  it, up to a maximum the deployment sets (developer, 2026-12-11). See the open question below: the
+  it, up to a maximum the deployment sets (developer). See the open question below: the
   current path issues these through a Keycloak plugin rather than through Usher, and whether that
   stays true is undecided.
 

@@ -83,7 +83,7 @@ carry.
   [test plan](../../bridge-tests.md) answers 400 to any other scheme.
 - The Bridge never refuses a credential the Controller would accept
   ([decisions.md](../../../design/decisions.md#the-bridges-cache-is-keyed-by-the-sign-in-token-never-by-a-claim-inside-it)).
-- The Bridge therefore checks no signature (decided in decisions.md on 2026-10-06). The research is
+- The Bridge therefore checks no signature (decided in decisions.md). The research is
   in
   [Sign-in signature precheck](signin-signature-precheck.md).
 - Two `Authorization` lines, a scheme other than `Bearer`, or an `access_token` query parameter get
@@ -120,7 +120,7 @@ carry.
 - A bound of 64 exchanges in flight for each Bridge answers 503 beyond it. It is a constant with no
   setting, and bounds only the Bridge's own memory. The Controller paces exchanges and tells its
   Bridges to back off with `Retry-After`, since a bound each Bridge set for itself would multiply
-  with the replicas ([decisions.md](../../../design/decisions.md), decided on 2026-10-06).
+  with the replicas ([decisions.md](../../../design/decisions.md), decided).
 - Each exchange carries its own timeout, from an `AbortController` that a `setTimeout` aborts, never
   tied to one request.
 - The anonymous refresh runs outside the bound, in its own single flight.
@@ -240,7 +240,7 @@ carry.
 - The request-access validator checks each state's exact members, requires `openTierOnly` of every
   principal without a confirmed credential and of every suspended one, and refuses a `none`
   principal that is suspended and an `unconfirmed` one that is not.
-- Only a poll answered within its deadline is a check (decided on 2026-10-06, in
+- Only a poll answered within its deadline is a check (decided in
   [security-workflow.md](../../../design/security-workflow.md#revocation-channel-integrity-and-fail-secure-behaviour)),
   and the [notice stream](revocation-notice-stream.md) note builds on it. A poll left open past its
   deadline D is aborted at D, and any abort counts as no check.

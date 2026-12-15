@@ -8,7 +8,7 @@ The Usher Bridge is the library embedded in each ushered application to trade a 
 token for their access. This note holds the research behind two of the Bridge's contracts in
 [decisions.md](../../../design/decisions.md): the Bridge checks no sign-in token's signature, and the
 Bridge answers a flood of junk credentials with its in-flight bound alone, a trade accepted for the
-first release. Both were decided on 2026-10-06.
+first release. Both were decided.
 
 ## Decisions
 

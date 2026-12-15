@@ -40,14 +40,14 @@ data through an MCP server, which calls the search server that holds it.
 ## The rules
 
 **A: a request made for a person is decided by that person's grants, and the client is recorded as
-their delegate.** Decided 2026-10-08. A request made for a person is decided by that person's grants
+their delegate.** Decided. A request made for a person is decided by that person's grants
 alone, and Usher's trail records both, so a token exchange reads "issued for Ana, through the
 assistant" rather than "issued to the assistant". A client never gains access by acting for someone,
 and a client reading for nobody is a service account with grants of its own. The
 alternative, a client holding broad grants and filtering for each person itself, puts enforcement
 back inside the client, which is what the Bridge exists to prevent.
 
-**B: a sign-in token works only at an application it is addressed to.** Decided 2026-10-16. The
+**B: a sign-in token works only at an application it is addressed to.** Decided. The
 Controller accepts a sign-in token from a Bridge only when the token's `aud` claim names that
 Bridge's application. The identity provider writes the addresses, and Usher checks them; the
 identity provider enforces nothing. The threat is a token captured at one place, on a device, in a
@@ -60,7 +60,7 @@ client. A portal's tokens name each application the portal calls, and the deploy
 operating procedures (SOPs) say so. A client exchanging a person's token is the exception: each
 exchange asks for the one application about to be called, through an optional client scope per
 application, so its tokens name no other ushered application, and one asking for none names none
-(decided 2026-12-14; the setup is in [deployment.md](../../docs/deployment.md) § The identity
+(decided; the setup is in [deployment.md](../../docs/deployment.md) § The identity
 provider).
 
 **What it protects, and what it does not:**
@@ -87,8 +87,7 @@ public client: it signs in with PKCE and holds no secret, because any secret shi
 extracted. Any application can present a public client's ID, so the client recorded for one is
 attribution only. Access does not change, by rule A. The MCP host's connection plan applies this in
 §3: a deployment holding controlled data lets only an operator-run MCP server, which can keep a
-secret, receive tokens addressed to the search server, so the client on that path is proven (decided
-2026-10-16). Which kinds of client may receive such tokens is set out in the two recommendations
+secret, receive tokens addressed to the search server, so the client on that path is proven (decided). Which kinds of client may receive such tokens is set out in the two recommendations
 below.
 
 **Decide: each kind of client is decided for itself, and an undecided kind is refused.** No single

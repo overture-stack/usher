@@ -34,14 +34,14 @@ check as the thing that makes it loud:
 **Nothing in this corpus specifies the protocol.** Not what each side declares, not when it runs, not
 what either does with a mismatch, not whether the Controller retains what an adapter declared.
 
-**Failure mode 1 now has one (decided 2026-10-05).** The Controller declares what each resource
+**Failure mode 1 now has one (decided).** The Controller declares what each resource
 offers, in the payload; the adapter declares each catalogue's mapping and absences, at registration
 with the Bridge; the Bridge compares them before rendering a resource for a catalogue, at startup for
 the open tier; a mismatch withholds the resource from that catalogue with an error-level event; and
 the Controller retains nothing an adapter declared. See [decisions.md](decisions.md), "A catalogue's
 category gap is found by the Bridge". Modes 2 to 6 remain.
 
-**The category model changes modes 1, 2 and 6 (decided 2026-10-20).** Mode 1 closes structurally: a
+**The category model changes modes 1, 2 and 6 (decided).** Mode 1 closes structurally: a
 global category undefined in a catalogue denies its whole result, and a resource category withholds
 its resource. Mode 2 is now a value no condition expects, which is `unmarked` unless a catch-all
 negation in the category mapping covers it, so it is held by governance rather than by the filter.
@@ -50,8 +50,7 @@ Mode 6 no longer arises as written, since a category is a condition rather than 
 `__missing__`, for the missing-field test. The research below is kept for its reasoning. See
 [decisions.md](decisions.md), "A category is a condition over records".
 
-**A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised
-2026-10-04).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
+**A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
 catalogue does not exclude is served as unmarked. If each catalogue instead declared how its data marks
 an unmarked record, by a value or by the category field being absent, `unmarked` would be a positive
 test like every other category, and a record nobody recognizes would match no clause:
@@ -98,7 +97,7 @@ catalogues under one `study_id`, with its clinical records `controlled` and its 
 `unmarked`: the clinical adapter maps `controlled` to a value already carried by every clinical
 record, and the environmental adapter declares that none of its records carry it.
 
-**That needs three states per category and catalogue, not two.** Adopted on 2026-10-02, with the
+**That needs three states per category and catalogue, not two.** Adopted, with the
 third state logged as an error-level startup event; the decision is recorded in
 [decisions.md](decisions.md), under "The `unmarked` complement is where an unrecognized category
 fails the other way".
@@ -557,7 +556,7 @@ table that can be nulled on erasure); or a legal basis argument that audit logs 
 constitute a lawful retention purpose that overrides erasure requests. This should be decided
 before the audit schema is finalized.
 
-**For the developer's decision (brief, 2026-10-04).** The schema draft narrows what the question
+**For the developer's decision (brief).** The schema draft narrows what the question
 is about:
 
 - **The subject is already a pseudonym.** `actorId` is the identity provider's `sub`, and Usher
@@ -583,7 +582,7 @@ many concurrent Bridge connections must surviving instances handle in a worst-ca
 High-availability design for the Controller is listed as not yet designed; this failure mode
 should be a named requirement for that design.
 
-**The denial-of-service half is bounded by the liveness rule (2026-10-04).** Only a poll answered in
+**The denial-of-service half is bounded by the liveness rule.** Only a poll answered in
 time proves the stream is live, and the load balancer sends polls to the surviving instances, so
 killing an instance does not put its Bridges into the uncertain mode. Their push connections reconnect
 with backoff and jitter, and the notices they missed arrive by poll meanwhile. The capacity question,

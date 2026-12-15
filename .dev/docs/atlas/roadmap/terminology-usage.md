@@ -535,7 +535,7 @@ pass, not a second concept.
 | privilege                                                                                           | permission                                                                        | proposed as a role-level counterpart to permission; the two layers share one vocabulary                                                                                                                |
 | record-level category tagging                                                                       | record-level narrowing                                                            | named the mechanism as writing labels onto records, and this design writes none                                                                                                                        |
 | DAC                                                                                                 | data access committee, written in full                                            | read as data access control, the whole plane rather than the committee, and in security as discretionary access control. The C stands for committee                                                    |
-| **`curator` was retired on 2026-07-13 and reinstated in September.** It is not in the table above,  |
+| **`curator` was retired and later reinstated.** It is not in the table above,                       |
 | and the retirement is recorded here because the reversal is the part worth knowing. The July pass   |
 | resolved it to "an owner or a viewer, whichever the sentence means", which the model then showed to |
 | be exactly the conflation prevented by the plane split: an owner is not a wider viewer.             |

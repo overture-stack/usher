@@ -38,8 +38,7 @@ catalogue: `deny` with a reason, `narrow` with a filter, or `allow`. Its job is 
 at its own service's hook. See "The adapter supplies the field name, and the Bridge builds the
 predicate" in [decisions.md](decisions.md).
 
-**Content declaring protection is withheld whenever access cannot be established (developer,
-2026-12-02).** This keeps protected content from being served by a deployment that cannot establish
+**Content declaring protection is withheld whenever access cannot be established (developer).** This keeps protected content from being served by a deployment that cannot establish
 access, or by a build that cannot enforce it. Four requirements hold for every ushered application:
 
 - **Protection follows the content's own declaration, never a switch.** Auth only enables access, so
@@ -57,8 +56,7 @@ access, or by a build that cannot enforce it. Four requirements hold for every u
   engine's index permissions do this, as do a relational database's table permissions or row-level
   security, and an object store's bucket policies. Where the store cannot, the first two requirements
   are all that hold, and the application's adapter design document says so.
-- **Where the data store can hold it, the content's own declaration lives with the data (developer,
-  2026-12-03).** An application's configuration can drift from what its data holds, so the store
+- **Where the data store can hold it, the content's own declaration lives with the data (developer).** An application's configuration can drift from what its data holds, so the store
   carries an `usher` value of its own, which every application reading the data or writing it sees,
   and which changes without moving the data. It holds one of three states, matched exactly, case
   included:
@@ -472,7 +470,7 @@ each must be checked rather than assumed:
   it matches. The adapter's startup check refuses a
   catalogue holding records with more than one resource value, with a message naming how many and
   never a value; where the engine refuses the check itself, because inline scripts are disabled or
-  the field has no doc values, the catalogue is refused too, naming why. Decided 2026-10-20, replacing
+  the field has no doc values, the catalogue is refused too, naming why. Decided, replacing
   an earlier plan for report-only sampling that left the catalogue running: a reported violation is a
   live disclosure, so it fails closed. Drift after startup is what the complement test covers, and a
   second value registered nowhere is the residual, held by the contract.
