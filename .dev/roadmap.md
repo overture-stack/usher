@@ -796,6 +796,10 @@ Consumer-facing companion to `adapter-integration.md` for adapter developers. Bl
 
 Consumer-facing companion to `admin-model.md` and `management-ui.md`; must cover data tier classification. Blocked on admin model open questions and management UI design.
 
+### Improve the shorthand section (post-MVP)
+
+Review the examples and wording of "Reading a condition, a category or a grant on one line" in [concepts.md](../docs/concepts.md), the section showing the model's shorthand beside the SQON JSON each form maps to.
+
 ---
 
 ## Future scope

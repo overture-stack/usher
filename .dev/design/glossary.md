@@ -750,6 +750,13 @@ Settings are distinct from the Controller's environment, which holds what comes 
 its secrets, how it reaches its store, and the identity provider's identifiers. Those are never
 called settings.
 
+**Shorthand**
+A way of writing a condition, a category or a grant on one line for reading, accepted by no API.
+
+An example is `controlled = in(consent, [controlled])`. Each form maps one-to-one to SQON JSON, which
+is always the contract. The forms are listed in
+[Reading a condition, a category or a grant on one line](../../docs/concepts.md#reading-a-condition-a-category-or-a-grant-on-one-line).
+
 **Staged records**
 Records placed at no level, held in the category `global.unmarked`.
 
