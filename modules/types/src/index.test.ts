@@ -208,6 +208,12 @@ suite('the package root', () => {
 		assert.equal(refusesVersion(usherTypes.PAYLOAD_VERSION + 1), true);
 	});
 
+	test('names what a category test means, which changes only when that meaning changes', () => {
+		const meaning = usherTypes.CATEGORY_TEST_SEMANTICS;
+
+		assert.equal(meaning, 'condition-holds');
+	});
+
 	test('exports the wording of every rule held by the condition, registration and record narrowing validators, so a caller can name each one', () => {
 		const rules = [
 			...Object.values(usherTypes.CONDITION_RULES),

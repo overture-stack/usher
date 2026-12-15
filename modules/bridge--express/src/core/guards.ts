@@ -63,10 +63,6 @@ interface Holding {
 
 const UNMARKED: CategoryName = 'global.unmarked';
 
-const MISSING_MARKER = '__missing__';
-
-const MISSING_WEIGHT = 2;
-
 /** What each node weighs by its canonical operator, before the nodes beneath it. */
 const OPERATOR_WEIGHTS: ReadonlyMap<string, number> = new Map(
 	Object.entries({
@@ -93,19 +89,10 @@ const FILTER_LIMIT: Enforcement = { kind: 'deny', reason: 'filter-limit' };
 const memberOf = (node: unknown, member: string): unknown =>
 	typeof node === 'object' && node !== null ? Object.getOwnPropertyDescriptor(node, member)?.value : undefined;
 
-const listsMissing = (content: unknown): boolean => {
-	const value = memberOf(content, 'value');
-
-	return (Array.isArray(value) ? value : [value]).includes(MISSING_MARKER);
-};
-
 const weightOf = (node: unknown): number => {
 	const operator = canonicalOperatorOf(memberOf(node, 'op')) ?? '';
 	const content = memberOf(node, 'content');
-	const own =
-		operator === 'in' && listsMissing(content)
-			? MISSING_WEIGHT
-			: (OPERATOR_WEIGHTS.get(operator) ?? Number.POSITIVE_INFINITY);
+	const own = OPERATOR_WEIGHTS.get(operator) ?? Number.POSITIVE_INFINITY;
 	const children: readonly unknown[] = Array.isArray(content) ? content : [];
 
 	return children.reduce<number>((total, child) => total + weightOf(child), own);
@@ -115,7 +102,7 @@ const weightOf = (node: unknown): number => {
  * How many clauses a search engine counts in `filter` once rewritten, weighed as OpenSearch counts
  * them, with operators read through SQON's aliases:
  *
- * - an `in` weighs 1 whatever the number of values listed, or 2 when it lists `__missing__`;
+ * - an `in` weighs 1 whatever the number of values listed;
  * - a `gt`, `gte`, `lt`, `lte` or `between` weighs 2;
  * - a `not` weighs 1 beyond its member;
  * - an `and` or an `or` weighs nothing beyond its members;

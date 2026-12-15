@@ -1,13 +1,11 @@
 import { isPlainRecord, listEntries, ownMember } from './plainData.js';
-import { canonicalOperatorOf, isLiteralValue } from './sqonPrimitives.js';
+import { canonicalOperatorOf, isLiteralValue, MISSING_MARKER } from './sqonPrimitives.js';
 
 // A SQON evaluator for tests only, kept off the package root: it reads a filter against one record
 // as the search engine would. It throws for anything it does not evaluate rather than guess.
 
 /** A record to evaluate: each field name mapped to a value, a list of values, or null. */
 export type EvaluatedRecord = Readonly<Record<string, unknown>>;
-
-const MISSING_MARKER = '__missing__';
 
 /** A record's values at a field: none when the field is absent, null or an empty list. */
 const valuesAt = (record: EvaluatedRecord, fieldName: string): readonly unknown[] => {

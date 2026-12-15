@@ -85,6 +85,8 @@ export const CORPUS_CASES: Readonly<{
 		'37': 'A',
 		'38': 'A',
 		'39': 'A',
+		'40': 'A',
+		'41': 'A',
 	}),
 	unreachable: Object.freeze({
 		'17': 'resource categories ship after the first release (`.dev/design/schema.md` § What is not in the first release), and a global category applies to every resource (`.dev/design/decisions.md` § A category is a condition over records, and a record needs every category it matches), so no resource stops offering one: unreachable until resource categories ship',
@@ -97,7 +99,7 @@ export const CORPUS_CASES: Readonly<{
 
 /**
  * The cases `expectations.json` holds, each a `principalId` of a replayed case, so a test file
- * registers its expectations tests without reading the file: nine, as `expectations.json` holds them.
+ * registers its expectations tests without reading the file: eleven, as `expectations.json` holds them.
  */
 export const EXPECTATION_CASES: readonly string[] = Object.freeze([
 	'01',
@@ -109,6 +111,8 @@ export const EXPECTATION_CASES: readonly string[] = Object.freeze([
 	'37',
 	'38',
 	'39',
+	'40',
+	'41',
 ]);
 
 /** One entry of `principals.json`: a principal's payload, computed against one of the corpus's configurations. */

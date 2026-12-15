@@ -52,28 +52,26 @@ const RECENT_AND_SHARED = and(
 
 const complementOf = (...resources: readonly unknown[]): Node => not(onResourceField(...resources));
 
-const exclusionOf = (lacking: readonly unknown[], ...members: readonly unknown[]): Node =>
-	not(and(onResourceField(...lacking), or(...members)));
+const exclusionOf = (lacking: readonly unknown[], condition: unknown): Node =>
+	not(and(onResourceField(...lacking), condition));
 
 const unmarkedOf = (lacking: readonly unknown[], ...members: readonly unknown[]): Node =>
-	not(and(onResourceField(...lacking), not(or(...members))));
+	not(and(not(or(...members)), onResourceField(...lacking)));
 
 const scopedOf = (resource: unknown, ...members: readonly unknown[]): Node =>
 	or(not(onResourceField(resource)), ...members);
 
 const narrowingOf = (...members: readonly unknown[]): Node => and(onResourceField(HEART, LUNG), ...members);
 
-const heartPilotExclusion = exclusionOf([HEART], PILOT, missing('cohort'));
+const heartPilotExclusion = exclusionOf([HEART], PILOT);
 
-const adultExclusion = exclusionOf([HEART, LUNG], ADULT, missing('donor_age'));
+const adultExclusion = exclusionOf([HEART, LUNG], ADULT);
 
 const fullUnmarked = unmarkedOf(
 	[HEART, LUNG],
 	ADULT,
 	CONTROLLED,
-	missing('data_category'),
-	missing('donor_age'),
-	and(not(onResourceField(LUNG)), scopedOf(HEART, PILOT, missing('cohort'))),
+	and(not(onResourceField(LUNG)), scopedOf(HEART, PILOT)),
 );
 
 /** Every kind of member, each in its canonical place. */
@@ -129,7 +127,7 @@ suite('parseRecordNarrowing', () => {
 		});
 
 		test('returns the unmarked clause holding only global conditions when every lacking resource uses global categories alone', () => {
-			const sqon = narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category')));
+			const sqon = narrowingOf(unmarkedOf([LUNG], CONTROLLED));
 
 			const narrowing = parsed(sqon);
 
@@ -141,7 +139,7 @@ suite('parseRecordNarrowing', () => {
 		});
 
 		test('returns the unmarked clause with no global condition when the catalogue defines none', () => {
-			const sqon = narrowingOf(unmarkedOf([HEART], and(scopedOf(HEART, PILOT, missing('cohort')))));
+			const sqon = narrowingOf(unmarkedOf([HEART], and(scopedOf(HEART, PILOT))));
 
 			const narrowing = parsed(sqon);
 
@@ -154,13 +152,7 @@ suite('parseRecordNarrowing', () => {
 
 		test('returns each scoped condition beside the resource it is scoped to', () => {
 			const sqon = narrowingOf(
-				unmarkedOf(
-					[HEART, LUNG],
-					and(
-						scopedOf(LUNG, PILOT, missing('cohort')),
-						scopedOf(HEART, CONTROLLED, PILOT, missing('cohort'), missing('data_category')),
-					),
-				),
+				unmarkedOf([HEART, LUNG], and(scopedOf(LUNG, PILOT), scopedOf(HEART, CONTROLLED, PILOT))),
 			);
 
 			const narrowing = parsed(sqon);
@@ -177,10 +169,7 @@ suite('parseRecordNarrowing', () => {
 				content: { fieldName: 'data_category', value: ['controlled'] },
 				op: '=',
 			};
-			const sqon = narrowingOf(
-				exclusionOf([HEART], RECENT_AND_SHARED, missing('collection_date'), missing('data_category')),
-				exclusionOf([LUNG], aliased, missing('data_category')),
-			);
+			const sqon = narrowingOf(exclusionOf([HEART], RECENT_AND_SHARED), exclusionOf([LUNG], aliased));
 
 			const narrowing = parsed(sqon);
 
@@ -194,15 +183,8 @@ suite('parseRecordNarrowing', () => {
 			const sqon = narrowingOf(
 				complementOf(VOID, REEF),
 				heartPilotExclusion,
-				exclusionOf([LUNG, HEART], missing('donor_age'), ADULT),
-				unmarkedOf(
-					[LUNG, HEART],
-					and(scopedOf(HEART, missing('cohort'), PILOT), not(onResourceField(LUNG))),
-					missing('donor_age'),
-					CONTROLLED,
-					missing('data_category'),
-					ADULT,
-				),
+				exclusionOf([LUNG, HEART], ADULT),
+				unmarkedOf([LUNG, HEART], and(scopedOf(HEART, PILOT), not(onResourceField(LUNG))), CONTROLLED, ADULT),
 			);
 
 			const narrowing = parsed(sqon);
@@ -223,12 +205,26 @@ suite('parseRecordNarrowing', () => {
 			});
 		});
 
+		test('tells an exclusion whose condition negates an or from the unmarked clause, by the place of its lacking list', () => {
+			const negated = not(or(PILOT, CONTROLLED));
+			const sqon = narrowingOf(exclusionOf([HEART], negated), unmarkedOf([LUNG], PILOT, CONTROLLED));
+
+			const narrowing = parsed(sqon);
+
+			assert.deepEqual(narrowing.exclusions, [{ condition: negated, lacking: [HEART] }]);
+			assert.deepEqual(narrowing.unmarked, {
+				globalConditions: [PILOT, CONTROLLED],
+				lacking: [LUNG],
+				scopedConditions: [],
+			});
+		});
+
 		test('returns a copy, so a later change to the filter reaches nothing returned', () => {
 			const condition = {
 				content: { fieldName: 'donor_age', value: 18 },
 				op: 'gte',
 			};
-			const sqon = narrowingOf(exclusionOf([HEART], condition, missing('donor_age')));
+			const sqon = narrowingOf(exclusionOf([HEART], condition));
 
 			const result = parseRecordNarrowing(sqon);
 			condition.op = 'lte';
@@ -295,7 +291,7 @@ suite('parseRecordNarrowing', () => {
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
 					not({
-						...and(onResourceField(HEART), or(ADULT, missing('donor_age'))),
+						...and(onResourceField(HEART), ADULT),
 						pivot: 'donors',
 					}),
 				),
@@ -400,7 +396,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(adultExclusion),
 				accepts: 'a not around an and of two members',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(not(and(onResourceField(HEART), or(ADULT, missing('donor_age')), CONTROLLED))),
+				refused: narrowingOf(not(and(onResourceField(HEART), ADULT, CONTROLLED))),
 				refuses: 'a not around an and of three members',
 				rule: RENDERED_NARROWING_RULES.memberKind,
 			},
@@ -480,7 +476,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(heartPilotExclusion),
 				accepts: "an exclusion's lacking list naming a held resource",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([REEF], PILOT, missing('cohort'))),
+				refused: narrowingOf(exclusionOf([REEF], PILOT)),
 				refuses: "an exclusion's lacking list naming a resource not held",
 				rule: RENDERED_NARROWING_RULES.lackingList,
 			},
@@ -488,7 +484,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(heartPilotExclusion),
 				accepts: "an exclusion's lacking list naming a resource",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([], PILOT, missing('cohort'))),
+				refused: narrowingOf(exclusionOf([], PILOT)),
 				refuses: "an exclusion's lacking list naming none",
 				rule: RENDERED_NARROWING_RULES.lackingList,
 			},
@@ -496,7 +492,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(adultExclusion),
 				accepts: "an exclusion's lacking list naming each resource once",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART, HEART], ADULT, missing('donor_age'))),
+				refused: narrowingOf(exclusionOf([HEART, HEART], ADULT)),
 				refuses: "an exclusion's lacking list naming a resource twice",
 				rule: RENDERED_NARROWING_RULES.lackingList,
 			},
@@ -504,7 +500,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(heartPilotExclusion),
 				accepts: "an exclusion's lacking list on the resource field",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(not(and(inClause('cohort', [HEART]), or(PILOT, missing('cohort'))))),
+				refused: narrowingOf(not(and(inClause('cohort', [HEART]), PILOT))),
 				refuses: "an exclusion's lacking list on another field",
 				rule: RENDERED_NARROWING_RULES.lackingList,
 			},
@@ -512,98 +508,29 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: "the unmarked clause's lacking list naming held resources",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(unmarkedOf([REEF], CONTROLLED, missing('data_category'))),
+				refused: narrowingOf(unmarkedOf([REEF], CONTROLLED)),
 				refuses: "the unmarked clause's lacking list naming a resource not held",
 				rule: RENDERED_NARROWING_RULES.lackingList,
 			},
 			{
 				accepted: narrowingOf(heartPilotExclusion),
-				accepts: "an exclusion's or holding one authored condition",
+				accepts: "an exclusion's second member being an authored condition",
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
-					exclusionOf([HEART], PILOT, CONTROLLED, missing('cohort'), missing('data_category')),
+					exclusionOf([HEART], { content: { fieldName: 'cohort', value: ['pilot'] }, op: 'matches' }),
 				),
-				refuses: "an exclusion's or holding two authored conditions",
+				refuses: "an exclusion's second member being no authored condition",
 				rule: RENDERED_NARROWING_RULES.exclusion,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: "an exclusion's or holding its authored condition",
-				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART], missing('cohort'))),
-				refuses: "an exclusion's or holding missing clauses alone",
-				rule: RENDERED_NARROWING_RULES.exclusion,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: 'an exclusion holding a missing clause for the field its condition reads',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART], PILOT)),
-				refuses: 'an exclusion lacking the missing clause for a field its condition reads',
-				rule: RENDERED_NARROWING_RULES.exclusion,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: 'an exclusion holding only the missing clauses its condition needs',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART], PILOT, missing('cohort'), missing('donor_age'))),
-				refuses: 'an exclusion holding a missing clause for a field its condition does not read',
-				rule: RENDERED_NARROWING_RULES.exclusion,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: 'an exclusion holding each missing clause once',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART], PILOT, missing('cohort'), missing('cohort'))),
-				refuses: 'an exclusion holding a missing clause twice',
-				rule: RENDERED_NARROWING_RULES.exclusion,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: 'a missing clause on a field the condition reads',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART], PILOT, missing('cohort'), missing(RESOURCE_FIELD))),
-				refuses: 'a missing clause on the resource field',
-				rule: RENDERED_NARROWING_RULES.missingClause,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: 'a missing clause naming its field',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(exclusionOf([HEART], PILOT, missing('cohort'), missing(''))),
-				refuses: 'a missing clause on an empty field name',
-				rule: RENDERED_NARROWING_RULES.missingClause,
-			},
-			{
-				accepted: narrowingOf(heartPilotExclusion),
-				accepts: 'a missing clause carrying only fieldName and value',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					exclusionOf([HEART], PILOT, {
-						content: {
-							fieldName: 'cohort',
-							note: 'none',
-							value: ['__missing__'],
-						},
-						op: 'in',
-					}),
-				),
-				refuses: 'a missing clause carrying another member',
-				rule: RENDERED_NARROWING_RULES.structuralNode,
 			},
 			{
 				accepted: narrowingOf(heartPilotExclusion),
 				accepts: 'an authored condition held to the grammar',
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
-					exclusionOf(
-						[HEART],
-						{
-							content: { fieldName: 'cohort', value: ['pilot'] },
-							op: 'not-in',
-						},
-						missing('cohort'),
-					),
+					exclusionOf([HEART], {
+						content: { fieldName: 'cohort', value: ['pilot'] },
+						op: 'not-in',
+					}),
 				),
 				refuses: 'an authored condition holding an exclusion operator',
 				rule: RENDERED_NARROWING_RULES.conditions,
@@ -612,9 +539,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(heartPilotExclusion),
 				accepts: "an exclusion's authored condition listing literal values",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					exclusionOf([HEART], inClause('cohort', ['pilot', '__missing__']), missing('cohort')),
-				),
+				refused: narrowingOf(exclusionOf([HEART], inClause('cohort', ['pilot', '__missing__']))),
 				refuses: "an exclusion's authored condition listing the missing-field marker",
 				rule: RENDERED_NARROWING_RULES.conditions,
 			},
@@ -622,7 +547,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: 'a global condition held to the grammar',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(unmarkedOf([LUNG], or(), missing('data_category'))),
+				refused: narrowingOf(unmarkedOf([LUNG], or())),
 				refuses: 'a global condition that is an empty or',
 				rule: RENDERED_NARROWING_RULES.conditions,
 			},
@@ -630,9 +555,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: 'a scoped condition held to the grammar',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf([HEART], and(scopedOf(HEART, inClause('cohort', ['pil*']), missing('cohort')))),
-				),
+				refused: narrowingOf(unmarkedOf([HEART], and(scopedOf(HEART, inClause('cohort', ['pil*']))))),
 				refuses: 'a scoped condition listing a pattern',
 				rule: RENDERED_NARROWING_RULES.conditions,
 			},
@@ -640,13 +563,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: 'a global condition listing literal values',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf(
-						[LUNG],
-						inClause('data_category', ['controlled', '__missing__']),
-						missing('data_category'),
-					),
-				),
+				refused: narrowingOf(unmarkedOf([LUNG], inClause('data_category', ['controlled', '__missing__']))),
 				refuses: 'a global condition listing the missing-field marker',
 				rule: RENDERED_NARROWING_RULES.conditions,
 			},
@@ -655,21 +572,80 @@ suite('parseRecordNarrowing', () => {
 				accepts: 'a scoped condition listing literal values',
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
-					unmarkedOf(
-						[HEART],
-						and(scopedOf(HEART, inClause('cohort', ['pilot', '__missing__']), missing('cohort'))),
-					),
+					unmarkedOf([HEART], and(scopedOf(HEART, inClause('cohort', ['pilot', '__missing__'])))),
 				),
 				refuses: 'a scoped condition listing the missing-field marker',
 				rule: RENDERED_NARROWING_RULES.conditions,
 			},
 			{
 				accepted: narrowingOf(heartPilotExclusion),
+				accepts: 'an exclusion listing literal values',
+				position: 'sqon.content[1]',
+				refused: narrowingOf(exclusionOf([HEART], or(PILOT, missing('cohort')))),
+				refuses: 'an exclusion listing __missing__ beside its condition',
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(heartPilotExclusion),
+				accepts: 'an exclusion that is its condition alone',
+				position: 'sqon.content[1]',
+				refused: narrowingOf(exclusionOf([HEART], missing('cohort'))),
+				refuses: 'an exclusion that lists __missing__ alone',
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(fullUnmarked),
+				accepts: 'an unmarked clause holding the conditions alone',
+				position: 'sqon.content[1]',
+				refused: narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category'))),
+				refuses: 'an unmarked clause listing __missing__',
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(fullUnmarked),
+				accepts: "a resource's own test holding its conditions alone",
+				position: 'sqon.content[1]',
+				refused: narrowingOf(unmarkedOf([HEART], and(scopedOf(HEART, PILOT, missing('cohort'))))),
+				refuses: "a resource's own test listing __missing__",
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(complementOf(REEF)),
+				accepts: 'a complement naming literal resources',
+				position: 'sqon.content[1]',
+				refused: narrowingOf(complementOf(REEF, '__missing__')),
+				refuses: 'a complement naming the missing-field marker',
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(heartPilotExclusion),
+				accepts: "an exclusion's lacking list naming literal resources",
+				position: 'sqon.content[1]',
+				refused: narrowingOf(exclusionOf([HEART, '__missing__'], PILOT)),
+				refuses: "an exclusion's lacking list naming the missing-field marker",
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: and(onResourceField(HEART)),
+				accepts: 'a held test naming literal resources',
+				position: 'sqon.content[0]',
+				refused: and(onResourceField(HEART, '__missing__')),
+				refuses: 'a held test naming the missing-field marker',
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(complementOf(REEF)),
+				accepts: 'a member of a recognized kind holding no marker',
+				position: 'sqon.content[1]',
+				refused: narrowingOf(onResourceField('__missing__')),
+				refuses: 'a member of no recognized kind holding the missing-field marker',
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
+			},
+			{
+				accepted: narrowingOf(heartPilotExclusion),
 				accepts: 'an authored condition reading other fields',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					exclusionOf([HEART], and(PILOT, onResourceField(LUNG)), missing('cohort'), missing(RESOURCE_FIELD)),
-				),
+				refused: narrowingOf(exclusionOf([HEART], and(PILOT, onResourceField(LUNG)))),
 				refuses: 'an authored condition reading the resource field',
 				rule: RENDERED_NARROWING_RULES.resourceFieldUnread,
 			},
@@ -677,14 +653,12 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: 'a global condition reading other fields',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf([LUNG], or(CONTROLLED, onResourceField(LUNG)), missing('data_category')),
-				),
+				refused: narrowingOf(unmarkedOf([LUNG], or(CONTROLLED, onResourceField(LUNG)))),
 				refuses: 'a global condition reading the resource field',
 				rule: RENDERED_NARROWING_RULES.resourceFieldUnread,
 			},
 			{
-				accepted: narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category'))),
+				accepted: narrowingOf(unmarkedOf([LUNG], CONTROLLED)),
 				accepts: "the unmarked clause's or holding a member",
 				position: 'sqon.content[1]',
 				refused: narrowingOf(unmarkedOf([LUNG])),
@@ -692,40 +666,18 @@ suite('parseRecordNarrowing', () => {
 				rule: RENDERED_NARROWING_RULES.unmarked,
 			},
 			{
-				accepted: narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category'))),
+				accepted: narrowingOf(unmarkedOf([LUNG], CONTROLLED)),
 				accepts: 'the unmarked clause negating an or',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(not(and(onResourceField(LUNG), not(CONTROLLED)))),
+				refused: narrowingOf(not(and(not(CONTROLLED), onResourceField(LUNG)))),
 				refuses: 'the unmarked clause negating an in',
-				rule: RENDERED_NARROWING_RULES.unmarked,
-			},
-			{
-				accepted: narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category'))),
-				accepts: 'the unmarked clause holding the missing clause for each global field',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(unmarkedOf([LUNG], CONTROLLED)),
-				refuses: 'the unmarked clause lacking the missing clause for a global field',
-				rule: RENDERED_NARROWING_RULES.unmarked,
-			},
-			{
-				accepted: narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category'))),
-				accepts: 'the unmarked clause holding missing clauses for global fields only',
-				position: 'sqon.content[1]',
-				refused: narrowingOf(unmarkedOf([LUNG], CONTROLLED, missing('data_category'), missing('cohort'))),
-				refuses: 'the unmarked clause holding a missing clause for a field no global condition reads',
 				rule: RENDERED_NARROWING_RULES.unmarked,
 			},
 			{
 				accepted: narrowingOf(fullUnmarked),
 				accepts: 'one test that every lacking resource is categorized',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf(
-						[HEART],
-						and(scopedOf(HEART, PILOT, missing('cohort'))),
-						and(scopedOf(HEART, PILOT, missing('cohort'))),
-					),
-				),
+				refused: narrowingOf(unmarkedOf([HEART], and(scopedOf(HEART, PILOT)), and(scopedOf(HEART, PILOT)))),
 				refuses: 'two tests that every lacking resource is categorized',
 				rule: RENDERED_NARROWING_RULES.unmarked,
 			},
@@ -733,14 +685,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: 'a categorized test naming every lacking resource once',
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf(
-						[HEART, LUNG],
-						CONTROLLED,
-						missing('data_category'),
-						and(scopedOf(HEART, PILOT, missing('cohort'))),
-					),
-				),
+				refused: narrowingOf(unmarkedOf([HEART, LUNG], CONTROLLED, and(scopedOf(HEART, PILOT)))),
 				refuses: 'a categorized test leaving a lacking resource out',
 				rule: RENDERED_NARROWING_RULES.everyCategorized,
 			},
@@ -749,12 +694,7 @@ suite('parseRecordNarrowing', () => {
 				accepts: 'a categorized test naming only lacking resources',
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
-					unmarkedOf(
-						[HEART],
-						CONTROLLED,
-						missing('data_category'),
-						and(not(onResourceField(LUNG)), scopedOf(HEART, PILOT, missing('cohort'))),
-					),
+					unmarkedOf([HEART], CONTROLLED, and(not(onResourceField(LUNG)), scopedOf(HEART, PILOT))),
 				),
 				refuses: 'a categorized test naming a resource that is not lacking',
 				rule: RENDERED_NARROWING_RULES.everyCategorized,
@@ -767,8 +707,7 @@ suite('parseRecordNarrowing', () => {
 					unmarkedOf(
 						[HEART, LUNG],
 						CONTROLLED,
-						missing('data_category'),
-						and(not(onResourceField(LUNG, HEART)), scopedOf(HEART, PILOT, missing('cohort'))),
+						and(not(onResourceField(LUNG, HEART)), scopedOf(HEART, PILOT)),
 					),
 				),
 				refuses: 'a categorized test naming a resource twice',
@@ -778,9 +717,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: "a categorized test holding a resource's own test",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf([LUNG], CONTROLLED, missing('data_category'), and(not(onResourceField(LUNG)))),
-				),
+				refused: narrowingOf(unmarkedOf([LUNG], CONTROLLED, and(not(onResourceField(LUNG))))),
 				refuses: "a categorized test holding no resource's own test",
 				rule: RENDERED_NARROWING_RULES.everyCategorized,
 			},
@@ -792,12 +729,7 @@ suite('parseRecordNarrowing', () => {
 					unmarkedOf(
 						[HEART, LUNG],
 						CONTROLLED,
-						missing('data_category'),
-						and(
-							not(onResourceField(LUNG)),
-							not(onResourceField(LUNG)),
-							scopedOf(HEART, PILOT, missing('cohort')),
-						),
+						and(not(onResourceField(LUNG)), not(onResourceField(LUNG)), scopedOf(HEART, PILOT)),
 					),
 				),
 				refuses: 'a categorized test holding two tests of the resources with no categories of their own',
@@ -811,8 +743,7 @@ suite('parseRecordNarrowing', () => {
 					unmarkedOf(
 						[HEART, LUNG],
 						CONTROLLED,
-						missing('data_category'),
-						and(not(onResourceField(LUNG)), scopedOf(HEART, PILOT, missing('cohort')), PILOT),
+						and(not(onResourceField(LUNG)), scopedOf(HEART, PILOT), PILOT),
 					),
 				),
 				refuses: 'a categorized test holding an authored condition of its own',
@@ -822,9 +753,7 @@ suite('parseRecordNarrowing', () => {
 				accepted: narrowingOf(fullUnmarked),
 				accepts: "a resource's own test scoped to one resource",
 				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf([HEART, LUNG], and(or(not(onResourceField(HEART, LUNG)), PILOT, missing('cohort')))),
-				),
+				refused: narrowingOf(unmarkedOf([HEART, LUNG], and(or(not(onResourceField(HEART, LUNG)), PILOT)))),
 				refuses: "a resource's own test scoped to two resources",
 				rule: RENDERED_NARROWING_RULES.scopedTest,
 			},
@@ -833,12 +762,7 @@ suite('parseRecordNarrowing', () => {
 				accepts: "a resource's own test holding an authored condition",
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
-					unmarkedOf(
-						[HEART, LUNG],
-						CONTROLLED,
-						missing('data_category'),
-						and(not(onResourceField(LUNG)), scopedOf(HEART)),
-					),
+					unmarkedOf([HEART, LUNG], CONTROLLED, and(not(onResourceField(LUNG)), scopedOf(HEART))),
 				),
 				refuses: "a resource's own test holding no authored condition",
 				rule: RENDERED_NARROWING_RULES.scopedTest,
@@ -848,30 +772,9 @@ suite('parseRecordNarrowing', () => {
 				accepts: "a resource's own test holding one scope",
 				position: 'sqon.content[1]',
 				refused: narrowingOf(
-					unmarkedOf(
-						[HEART, LUNG],
-						and(or(not(onResourceField(HEART)), not(onResourceField(LUNG)), PILOT, missing('cohort'))),
-					),
+					unmarkedOf([HEART, LUNG], and(or(not(onResourceField(HEART)), not(onResourceField(LUNG)), PILOT))),
 				),
 				refuses: "a resource's own test holding two scopes",
-				rule: RENDERED_NARROWING_RULES.scopedTest,
-			},
-			{
-				accepted: narrowingOf(fullUnmarked),
-				accepts: "a resource's own test holding the missing clause for each field its conditions read",
-				position: 'sqon.content[1]',
-				refused: narrowingOf(unmarkedOf([HEART], and(scopedOf(HEART, PILOT)))),
-				refuses: "a resource's own test lacking the missing clause for a field its condition reads",
-				rule: RENDERED_NARROWING_RULES.scopedTest,
-			},
-			{
-				accepted: narrowingOf(fullUnmarked),
-				accepts: "a resource's own test holding missing clauses for its own fields only",
-				position: 'sqon.content[1]',
-				refused: narrowingOf(
-					unmarkedOf([HEART], and(scopedOf(HEART, PILOT, missing('cohort'), missing('donor_age')))),
-				),
-				refuses: "a resource's own test holding a missing clause for a field none of its conditions reads",
 				rule: RENDERED_NARROWING_RULES.scopedTest,
 			},
 		];
@@ -900,7 +803,6 @@ suite('parseRecordNarrowing', () => {
 					exclusionOf(
 						[HEART],
 						Array.from({ length: 10_000 }).reduce<unknown>((inner) => not(inner), PILOT),
-						missing('cohort'),
 					),
 				),
 			],
@@ -970,8 +872,8 @@ suite('parseRecordNarrowing', () => {
 		const markedCondition = markedIn(conditionField, `${LEAK_MARKER}_value`);
 		const markedMissing = missing(conditionField);
 		const markedLacking = markedIn(field, heldResource);
-		const markedExclusion = (...members: readonly unknown[]): Node => not(and(markedLacking, or(...members)));
-		const markedUnmarked = (...members: readonly unknown[]): Node => not(and(markedLacking, not(or(...members))));
+		const markedExclusion = (condition: unknown): Node => not(and(markedLacking, condition));
+		const markedUnmarked = (...members: readonly unknown[]): Node => not(and(not(or(...members)), markedLacking));
 		const markedScoped = (...members: readonly unknown[]): Node =>
 			or(not(markedIn(field, heldResource)), ...members);
 		const markedNarrowing = (...members: readonly unknown[]): Node =>
@@ -992,16 +894,13 @@ suite('parseRecordNarrowing', () => {
 			{
 				description: 'an authored condition outside the grammar',
 				input: markedNarrowing(
-					markedExclusion(
-						{
-							content: {
-								fieldName: conditionField,
-								value: [`${LEAK_MARKER}_value`],
-							},
-							op: 'not-in',
+					markedExclusion({
+						content: {
+							fieldName: conditionField,
+							value: [`${LEAK_MARKER}_value`],
 						},
-						markedMissing,
-					),
+						op: 'not-in',
+					}),
 				),
 				position: 'sqon.content[1]',
 				rule: RENDERED_NARROWING_RULES.conditions,
@@ -1010,27 +909,18 @@ suite('parseRecordNarrowing', () => {
 				description: 'a categorized test leaving a lacking resource out',
 				input: and(
 					markedIn(field, heldResource, otherResource),
-					not(
-						and(
-							markedIn(field, heldResource, otherResource),
-							not(or(and(markedScoped(markedCondition, markedMissing)))),
-						),
-					),
+					not(and(not(or(and(markedScoped(markedCondition)))), markedIn(field, heldResource, otherResource))),
 				),
 				position: 'sqon.content[1]',
 				rule: RENDERED_NARROWING_RULES.everyCategorized,
 			},
 			{
-				description: 'an exclusion holding two authored conditions',
+				description: 'an exclusion whose second member is no authored condition',
 				input: markedNarrowing(
-					markedExclusion(
-						markedCondition,
-						{
-							content: { fieldName: conditionField, value: LEAK_NUMBER },
-							op: 'gte',
-						},
-						markedMissing,
-					),
+					markedExclusion({
+						content: { fieldName: conditionField, value: LEAK_NUMBER },
+						op: `${LEAK_MARKER}_operator`,
+					}),
 				),
 				position: 'sqon.content[1]',
 				rule: RENDERED_NARROWING_RULES.exclusion,
@@ -1043,7 +933,7 @@ suite('parseRecordNarrowing', () => {
 			},
 			{
 				description: 'a lacking list naming a resource not held',
-				input: markedNarrowing(not(and(markedIn(field, otherResource), or(markedCondition, markedMissing)))),
+				input: markedNarrowing(not(and(markedIn(field, otherResource), markedCondition))),
 				position: 'sqon.content[1]',
 				rule: RENDERED_NARROWING_RULES.lackingList,
 			},
@@ -1063,20 +953,14 @@ suite('parseRecordNarrowing', () => {
 				rule: RENDERED_NARROWING_RULES.memberOrder,
 			},
 			{
-				description: 'a missing clause on the resource field',
-				input: markedNarrowing(markedExclusion(markedCondition, markedMissing, missing(field))),
+				description: 'an in listing __missing__ beside a condition',
+				input: markedNarrowing(markedExclusion(or(markedCondition, markedMissing))),
 				position: 'sqon.content[1]',
-				rule: RENDERED_NARROWING_RULES.missingClause,
+				rule: RENDERED_NARROWING_RULES.noMissingMarker,
 			},
 			{
 				description: 'an authored condition reading the resource field',
-				input: markedNarrowing(
-					markedExclusion(
-						and(markedCondition, markedIn(field, otherResource)),
-						markedMissing,
-						missing(field),
-					),
-				),
+				input: markedNarrowing(markedExclusion(and(markedCondition, markedIn(field, otherResource)))),
 				position: 'sqon.content[1]',
 				rule: RENDERED_NARROWING_RULES.resourceFieldUnread,
 			},

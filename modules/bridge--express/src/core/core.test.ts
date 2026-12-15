@@ -2384,11 +2384,11 @@ suite('createBridgeCoreWithSeams', () => {
 		test('denies a catalogue whose narrowing passes the clause limit, and records catalogue.filterLimit once per catalogue and payload rendered, as an error naming the limit and no count', async () => {
 			const harness = await running({ files: catalogue, samples: catalogue }, (configuration) => ({
 				...configuration,
-				filterClauseLimit: 13,
+				filterClauseLimit: 9,
 			}));
 			/**
 			 * Case 5 with HEART_STUDY held through its controlled records alone, which adds the unmarked
-			 * clause, so it counts 20 where the anonymous payload counts 13.
+			 * clause, so it counts 14 where the anonymous payload counts 9.
 			 */
 			const controlledOnly = (sub: string): PermissionsPayload => {
 				const payload = signedIn('05', sub);
@@ -2430,7 +2430,7 @@ suite('createBridgeCoreWithSeams', () => {
 						actorType: 'system',
 						capability: 'record.view',
 						catalogue: catalogueKey,
-						filterClauseLimit: 13,
+						filterClauseLimit: 9,
 					},
 					severity: 'error',
 				})),

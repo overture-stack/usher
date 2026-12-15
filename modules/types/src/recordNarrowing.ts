@@ -17,7 +17,6 @@ import {
 } from './payload.js';
 import {
 	hasOnlyMembers,
-	isNonEmptyString,
 	isPlainRecord,
 	listEntries,
 	ownEntries,
@@ -27,7 +26,7 @@ import {
 } from './plainData.js';
 import { READ_RULE, UsherContractError } from './problems.js';
 import { parseRecordNarrowing } from './renderedNarrowing.js';
-import { isUsableResource } from './sqonPrimitives.js';
+import { isUsableFieldName, isUsableResource } from './sqonPrimitives.js';
 
 /**
  * One resource held with record view, and what is held on it, for
@@ -93,7 +92,7 @@ export const RECORD_NARROWING_RULES = {
 		'knownResources is a list of distinct, non-empty identifiers other than __proto__, none holding a marker read specially by Arranger',
 	resourceCategories:
 		"resourceCategories is a map from the resource's own category names, never resource.unmarked, to conditions, empty when it defines none",
-	resourceFieldName: 'the resource field name is a non-empty string',
+	resourceFieldName: 'the resource field name is a non-empty string other than __missing__',
 	resourceFieldUnread:
 		'no condition reads the resource field, since a record belongs to its resource by that field and never by a condition',
 	servesRecords:
@@ -102,15 +101,12 @@ export const RECORD_NARROWING_RULES = {
 } as const;
 
 /**
- * The rule broken when a rendered filter fails its own checks. No description keeping
- * {@link RECORD_NARROWING_RULES} reaches it; checking the rendered filter makes a gap in those
- * rules fail closed.
+ * The rule broken when a rendered filter fails its own checks. Checking the rendered filter makes a
+ * gap in {@link RECORD_NARROWING_RULES} fail closed.
  */
 const RENDERED_RULE = 'the rendered narrowing holds to the rendered-filter grammar and to the rules for access filters';
 
 const UNMARKED: CategoryName = 'global.unmarked';
-
-const MISSING_MARKER = '__missing__';
 
 const DESCRIPTION_MEMBERS: ReadonlySet<string> = new Set([
 	'globalCategories',
@@ -226,7 +222,7 @@ const firstBrokenRule = (snapshot: unknown): string | undefined => {
 	const checks: readonly Check[] = [
 		checkOf(() => isPlainRecord(snapshot), RECORD_NARROWING_RULES.descriptionIsMap),
 		checkOf(() => hasOnlyMembers(description, DESCRIPTION_MEMBERS), RECORD_NARROWING_RULES.descriptionMembers),
-		checkOf(() => isNonEmptyString(fieldName), RECORD_NARROWING_RULES.resourceFieldName),
+		checkOf(() => isUsableFieldName(fieldName), RECORD_NARROWING_RULES.resourceFieldName),
 		checkOf(
 			() => globals !== undefined && globals.every(([name]) => isConcreteGlobalCategory(name)),
 			RECORD_NARROWING_RULES.globalCategories,
@@ -303,20 +299,8 @@ const or = (members: readonly SqonNode[]): SqonNode => ({
 	op: 'or',
 });
 
-const missingClauses = (conditions: readonly CategoryCondition[]): readonly SqonNode[] =>
-	sortedDistinct(conditions.flatMap(fieldNamesReadBy)).map((fieldName) => inClause(fieldName, [MISSING_MARKER]));
-
-/**
- * The members of a category test's `or`: each condition, then a missing clause for each field read
- * by any of them.
- */
-const categoryTestMembers = (conditions: readonly CategoryCondition[]): SqonNode[] => [
-	...conditions,
-	...missingClauses(conditions),
-];
-
-/** The `or` testing one normalized condition, as narrowing renders it inside each exclusion. */
-const categoryTestOf = (condition: CategoryCondition): SqonNode => or(categoryTestMembers([condition]));
+/** A category's test: its condition alone, so a record matches the category only when it holds. */
+const categoryTestOf = (condition: CategoryCondition): SqonNode => condition;
 
 const byNameThenResource = (left: Exclusion, right: Exclusion): number =>
 	compareCodeUnits(left.name, right.name) || compareCodeUnits(left.resource, right.resource);
@@ -341,8 +325,10 @@ const exclusionsOf = (globals: readonly Category[], entries: readonly HeldEntry[
 	].toSorted(byNameThenResource);
 
 /**
- * The unmarked clause: a record of a resource lacking unmarked is withheld unless it carries a
- * global category, or carries, for each lacking resource it holds, one of that resource's own.
+ * The unmarked clause: a record of a resource lacking unmarked is withheld unless a global
+ * condition holds for it, or, for each lacking resource it holds, one of that resource's own
+ * conditions does. The negated union is first and the lacking list last, which tells the clause
+ * from an exclusion, whose lacking list is first.
  */
 const unmarkedClause = (
 	lacking: readonly HeldEntry[],
@@ -359,7 +345,7 @@ const unmarkedClause = (
 						...defining.map(({ categories, resource }) =>
 							or([
 								not(onResourceField([resource])),
-								...categoryTestMembers(categories.map(({ condition }) => condition)),
+								...categories.map(({ condition }) => categoryTestOf(condition)),
 							]),
 						),
 					]),
@@ -368,8 +354,8 @@ const unmarkedClause = (
 
 	return not(
 		and([
+			not(or([...globals.map(({ condition }) => categoryTestOf(condition)), ...categorized])),
 			onResourceField(lacking.map(({ resource }) => resource)),
-			not(or([...categoryTestMembers(globals.map(({ condition }) => condition)), ...categorized])),
 		]),
 	);
 };
@@ -435,21 +421,27 @@ const snapshotOf = (description: unknown): unknown => {
  * 2. when some known resources are not held, a `not` around an `in` on F listing them, so a record
  *    holding any of them is withheld;
  * 3. for each category lacking on some held resource, one exclusion: a `not` around an `and` of an
- *    `in` on F listing the held resources lacking it and an `or` of its condition and a missing
- *    clause for each field read by the condition. A global category lacks on every held resource
- *    not holding it, and a resource's own category on that resource alone, so a name defined by two
- *    resources gives two. Exclusions are ordered by category name, then resource;
+ *    `in` on F listing the held resources lacking it and the category's condition. A global
+ *    category lacks on every held resource not holding it, and a resource's own category on that
+ *    resource alone, so a name defined by two resources gives two. Exclusions are ordered by
+ *    category name, then resource;
  * 4. when some held resources do not hold their unmarked records, the unmarked clause: a `not`
- *    around an `and` of an `in` on F listing them and a `not` around an `or` of every global
- *    condition, the missing clauses for the fields read by those conditions, and, when some of them
- *    define categories of their own, a test that the record carries, for each of them it holds, one
- *    of that resource's own categories. That test is an `and` of a `not` around an `in` on F
- *    listing those defining none, when there are any, and for each defining some an `or` of a `not`
- *    around an `in` on F naming it alone, its own conditions and their missing clauses. Global
- *    tests stay unscoped, since globals apply everywhere, and every resource category test is
- *    scoped to its own resource.
+ *    around an `and` of a `not` around an `or`, then an `in` on F listing those resources. The
+ *    `or` holds every global condition and, when some of them define categories of their own, a
+ *    test that the record carries, for each of them it holds, one of that resource's own
+ *    categories. That test is an `and` of a `not` around an `in` on F listing those defining none,
+ *    when there are any, and for each defining some an `or` of a `not` around an `in` on F naming
+ *    it alone and its own conditions. Global conditions stay unscoped, since globals apply
+ *    everywhere, and every resource's conditions are scoped to its own resource.
  *
- * A record lacking a field read by a condition counts as carrying that condition's category.
+ * A record matches a category only when that category's condition holds for it. A record matching
+ * no category, a blank value included, is unmarked: it is reached only by a holder of
+ * `global.unmarked` on its resource, and is never counted as carrying another category. A category
+ * on a field other than the level's that must withhold a blank says so in its own condition:
+ * `or(in(<field>, [the restricted values]), not(in(<field>, [the unrestricted values])))`, which
+ * holds for a record whose field is blank, multi-valued with a restricted value, or unknown, when
+ * it holds no unrestricted value beside it. No clause holds `__missing__`.
+ *
  * Conditions are normalized first, by {@link normalizedCondition}, and every list is sorted by code
  * unit, so equal descriptions render byte-identical filters whatever the order they were given in.
  * The size grows with the categories, not the resources. Pure: the description is read once, into a
@@ -460,8 +452,7 @@ const snapshotOf = (description: unknown): unknown => {
  *
  *   - naming the first rule in {@link RECORD_NARROWING_RULES} broken by the description;
  *   - naming the read rule when the description cannot be read as plain data;
- *   - naming the rendered-filter rule when the rendered filter fails its own checks, which no
- *     description keeping those rules reaches.
+ *   - naming the rendered-filter rule when the rendered filter fails its own checks.
  */
 export const canonicalRecordNarrowing = (description: RecordNarrowingDescription): SqonNode => {
 	const snapshot = snapshotOf(description);
@@ -475,12 +466,20 @@ export const canonicalRecordNarrowing = (description: RecordNarrowingDescription
 };
 
 /**
- * One category's test, exactly as narrowing renders it inside each exclusion: an `or` of the
- * category's condition and a missing clause for each field the condition reads, so a record lacking
- * such a field counts as in the category. The condition is normalized first, by
- * {@link normalizedCondition}, so the result is the same whatever order its keys were written in,
- * and it shares no object with `condition`. Given no resource field name, it cannot apply
- * narrowing's rule that a condition never reads the resource field; the caller applies that rule.
+ * The rule a category test follows: a record matches a category only when the category's condition
+ * holds for it. Changes only when what a category test means changes, never on a package bump.
+ * Store it beside a category test, and evaluate the test only where the stored value equals this
+ * one.
+ */
+export const CATEGORY_TEST_SEMANTICS = 'condition-holds';
+
+/**
+ * One category's test, exactly as narrowing renders it inside each exclusion: the category's
+ * condition alone, so a record matches the category only when the condition holds for it. The
+ * condition is normalized first, by {@link normalizedCondition}, so the result is the same whatever
+ * order its keys were written in, and it shares no object with `condition`. Given no resource field
+ * name, it cannot apply narrowing's rule that a condition never reads the resource field; the caller
+ * applies that rule.
  *
  * @throws {UsherContractError} carrying none of the condition's content:
  *

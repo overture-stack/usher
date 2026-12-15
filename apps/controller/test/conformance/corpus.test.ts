@@ -22,6 +22,7 @@ import { suiteFlushedCache } from '../../testing/harness/containers.js';
 import { carriesToken, exchange, PEOPLE, type Person } from '../../testing/harness/exchange.js';
 import {
 	acceptedAnaGrant,
+	acceptedViewerGrants,
 	type AnaGrant,
 	answerAsAna,
 	ARRANGER_PROD,
@@ -519,6 +520,16 @@ const REPLAYS: Readonly<Record<string, CorpusReplay>> = {
 			decision: 'accepted',
 			group: 'G1',
 		}),
+		run: conformsFor(CORPUS_ANA),
+	},
+	'40': {
+		name: 'holds every global category on REEF_ARCHIVE and no staged records',
+		policy: acceptedViewerGrants('REEF_ARCHIVE', ['anyone', 'community-governed', 'controlled', 'signed_in']),
+		run: conformsFor(CORPUS_ANA),
+	},
+	'41': {
+		name: 'holds anyone and controlled on REEF_ARCHIVE and not community-governed',
+		policy: acceptedViewerGrants('REEF_ARCHIVE', ['anyone', 'controlled']),
 		run: conformsFor(CORPUS_ANA),
 	},
 };

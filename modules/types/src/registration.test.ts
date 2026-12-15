@@ -228,6 +228,20 @@ suite('validateRegistration', () => {
 			});
 		}
 
+		test('refuses a resource field name of __missing__', () => {
+			const result = validateRegistration(withMembers({ resourceFieldName: '__missing__' }));
+
+			assertRefusedFor(result, 'resourceFieldName', REGISTRATION_RULES.resourceFieldName);
+		});
+
+		test('refuses a global category condition naming __missing__ as its field', () => {
+			const result = validateRegistration(
+				withCategories({ global: { 'global.controlled': inClause('__missing__', ['controlled']) } }),
+			);
+
+			assertRefusedFor(result, 'categories.global["global.controlled"]', CONDITION_RULES.namesField);
+		});
+
 		for (const [description, categories] of [
 			['missing', undefined],
 			['null', null],

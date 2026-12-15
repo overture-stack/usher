@@ -9,6 +9,17 @@ import { isNonEmptyString } from './plainData.js';
  */
 export const SPECIAL_VALUE_MARKERS: readonly string[] = Object.freeze(['*', '__missing__', 'set_id:']);
 
+/** The marker Arranger reads as an instruction rather than a value, which no field is named by. */
+export const MISSING_MARKER = '__missing__';
+
+/**
+ * Whether a field name is usable: a non-empty string other than {@link MISSING_MARKER}.
+ *
+ * @param fieldName the name of a field, untrusted.
+ */
+export const isUsableFieldName = (fieldName: unknown): fieldName is string =>
+	isNonEmptyString(fieldName) && fieldName !== MISSING_MARKER;
+
 // A Map, so a name inherited from Object.prototype is never taken for an alias.
 const CANONICAL_OPERATORS: ReadonlyMap<string, string> = new Map(Object.entries(SQON_OP_ALIASES));
 

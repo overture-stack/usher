@@ -870,16 +870,17 @@ resources whose unmarked records are not held. The Bridge renders:
     and( in(<resource field>, [the resources held]),
          not( in(<resource field>, [the known resources not held]) ),
          not( and( in(<resource field>, lacking(c)), c ) )      for each category c with a lacking list
-         not( and( in(<resource field>, lacking(unmarked)),
-                   not( or( every global category's test,
-                            every lacking resource on the record carries one of its own ) ) ) )
+         not( and( not( or( every global category's test,
+                            every lacking resource on the record carries one of its own ) ),
+                   in(<resource field>, lacking(unmarked)) ) )
                                                                when lacking(unmarked) is not empty
     )
 
-Each `c` stands for its condition together with a missing-field test for every field the condition
-reads. A record escapes the unmarked clause only if a global category holds for it, or every one of
-its resources lacking `unmarked` carries a category of its own; a resource defining none can only be
-covered by a global. So no resource's unmarked records pass by matching another resource's
+Each `c` stands for its condition alone: a record matches a category only when the condition holds for
+it. A lacking list comes first in an exclusion and last in the unmarked clause, which is how a reader
+tells the two apart. A record escapes the unmarked clause only if a global category's condition holds
+for it, or every one of its resources lacking `unmarked` carries a category of its own; a resource
+defining none can only be covered by a global. So no resource's unmarked records pass by matching another resource's
 category, a multi-valued record included. The known resources
 are the registered resource list, or else every resource named by the payload, and the known resources
 not held are those minus the ones held with record view. The filter grows with the number of
@@ -903,9 +904,18 @@ records missing. Separately, the Bridge's clause guard denies a filter weighing 
 catalogue's clause limit, weighed so that OpenSearch's own limit, which counts across the whole
 query, binds no earlier.
 
-**A record missing a field a condition reads counts as in that category.** Only the renderer writes
-that test, `in(<field>, ["__missing__"])`, which a condition written by a mapping's author may not
-contain. A record with a gap in its data is therefore restricted, never served as `unmarked`.
+**A record matches a category only when its condition holds.** A record whose value is blank, absent
+or outside every condition matches no category, so it is unmarked: reached only by the holders of
+`global.unmarked` on its resource, its owners and, where the resource allows it, its curators. It is
+never counted as carrying another category. A condition on a misspelled or absent field matches
+nothing, or under a `not`, everything. Its records then fall to whatever other category they match,
+or are staged when they match none. Arranger's startup check, refusing a condition on a field its
+mapping lacks, is the only guard against records falling to another category. No narrowing holds
+`__missing__`. A category on a field other than the level's that must withhold a blank says so in
+its condition:
+`or(in(<field>, [the restricted values]), not(in(<field>, [the unrestricted values])))`, which holds
+for a record whose field is blank, multi-valued with a restricted value, or unknown, when it holds
+no unrestricted value beside it.
 
 **What a condition may use.** Fields of keyword, date or number type: each engine's numeric types,
 and `date` with no format or only the ISO and epoch-millisecond formats, so a value parses as written;
@@ -2592,11 +2602,11 @@ an `and` of an `in` over the resources held, an optional `not` around an `in` ov
 resources not held, one `not` per category with a lacking list, and an optional `not` for the
 unmarked records. Those resource lists, and the scoping of each resource category's test inside
 the unmarked clause, are the only tests on the resource field.
-Each condition inside follows the authored-condition grammar, and `__missing__` appears only in the
-renderer's own missing-field tests. No clause is a wildcard or its `filter` alias, and no other
-value holds a marker that Arranger reads as an instruction: a `*` pattern or a `set_id:` reference.
-An empty `in` never appears inside a narrowing, since a deny is the deny arm. Artifact narrowings
-keep the earlier rule: a `not` sits only directly inside an `and` that also holds an `in`.
+Each condition inside follows the authored-condition grammar, and no clause holds `__missing__`. No
+clause is a wildcard or its `filter` alias, and no other value holds a marker that Arranger reads as
+an instruction: a `*` pattern or a `set_id:` reference. An empty `in` never appears inside a
+narrowing, since a deny is the deny arm. Artifact narrowings keep the earlier rule: a `not` sits
+only directly inside an `and` that also holds an `in`.
 
 **After MVP, a grant carrying its own SQON is checked when it is written**, against the same rules,
 so a grant that could only widen is never stored. The wildcard and `not` rules may need revisiting
@@ -3948,8 +3958,9 @@ refusal. The same holds one level down for a grant naming a field absent from ev
 clause built from it matches nothing, and whether that is safe depends on its polarity, since a
 positive clause matching nothing denies while a negated one matching nothing negates to match-all.
 The `unmarked` category is rendered as exactly that negation. So non-retention does not defer an
-error, it converts an authoring mistake into a silent widening on the one category held by every
-principal.
+error, it converts an authoring mistake into a silent change of level: the category's records are
+served at any other level they match, and staged otherwise, where its stewards reach records they hold
+no grant for.
 
 ### Every defect found in the model has been one axis collapsed into another
 

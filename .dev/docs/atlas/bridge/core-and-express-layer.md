@@ -1102,7 +1102,7 @@ caught by the other:
   key's global conditions and each lacking resource's own conditions.
 
 Lists compare as sets, and conditions by their JSON once `normalizedCondition` has normalized them.
-A filter the parse refuses, which includes one with a missing clause dropped, or any difference
+A filter the parse refuses, which includes one holding `__missing__`, or any difference
 denies the key with `rendering-mismatch`, and `catalogue.renderingMismatch` is logged as critical. Each
 rendering runs its own guard, under the capability it enforces, `record.view` or `artifact.create`, and
 the event names it.
@@ -1115,7 +1115,6 @@ is counted. `filterClauseCount` weighs each node by its operator, read through S
 | Node                                         | Weight                        |
 | -------------------------------------------- | ----------------------------- |
 | `in`, whatever the number of values it lists | 1                             |
-| `in` on `__missing__`                        | 2                             |
 | `gt`, `gte`, `lt`, `lte` or `between`        | 2                             |
 | `not`                                        | 1, beside what it holds       |
 | `and`, `or`                                  | nothing beyond what they hold |
@@ -1162,8 +1161,8 @@ deny the key first, by name and with an event (reasoned).
 - One rendered narrowing, holding a complement of two, two exclusions and an unmarked clause, was
   tampered with seven ways, and each was denied with `rendering-mismatch`: one exclusion removed, a
   lacking list shortened by one resource, a complement missing a value, an extra held resource, the
-  unmarked clause dropped, an excluded condition altered, and a missing clause dropped, which the
-  parse refuses. The narrowing as rendered was served (run).
+  unmarked clause dropped, an excluded condition altered, and an `in` listing `__missing__` added beside an
+  exclusion's condition, which the parse refuses. The narrowing as rendered was served (run).
 - Checked against a payload serving one resource more, that narrowing was denied with
   `rendering-mismatch`. Against a payload serving one fewer that the key still lists, the narrowing
   rendered for it kept that resource in its complement and was served, and with the resource

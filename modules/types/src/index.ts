@@ -44,7 +44,12 @@ export {
 export type { ValidationProblem } from './problems.js';
 export { keySegment, UsherContractError } from './problems.js';
 export type { HeldResource, RecordNarrowingDescription } from './recordNarrowing.js';
-export { canonicalRecordNarrowing, categoryTest, RECORD_NARROWING_RULES } from './recordNarrowing.js';
+export {
+	canonicalRecordNarrowing,
+	CATEGORY_TEST_SEMANTICS,
+	categoryTest,
+	RECORD_NARROWING_RULES,
+} from './recordNarrowing.js';
 export type {
 	CategoryConditions,
 	KeyRegistration,

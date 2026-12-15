@@ -46,8 +46,8 @@ global category undefined in a catalogue denies its whole result, and a resource
 its resource. Mode 2 is now a value no condition expects, which is `unmarked` unless a catch-all
 negation in the category mapping covers it, so it is held by governance rather than by the filter.
 Mode 6 no longer arises as written, since a category is a condition rather than a configured value and
-`unmarked` is the records matching none. `unmarked` stays a complement, and only the renderer writes
-`__missing__`, for the missing-field test. The research below is kept for its reasoning. See
+`unmarked` is the records matching none. `unmarked` stays a complement, and no narrowing holds
+`__missing__`. The research below is kept for its reasoning. See
 [decisions.md](decisions.md), "A category is a condition over records".
 
 **A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
@@ -148,7 +148,7 @@ it, a grant naming a field or a capability missing from the audience is writable
 query time. What happens then depends on the shape of the clause built from it: a positive clause on
 a missing field matches nothing and denies, while a negated one matches nothing, negates to
 match-all, and permits. `unmarked` is rendered as exactly that negation. So non-retention does not
-defer the error, it converts an authoring mistake into a silent widening on `unmarked`. See the unimplemented-capability decision in [decisions.md](decisions.md).
+defer the error, it converts an authoring mistake into a silent change of level: the category's records are served at any other level they match, and staged otherwise, where its stewards reach records they hold no grant for. See the unimplemented-capability decision in [decisions.md](decisions.md).
 
 **Why this is its own item.** The check was cited once as a mitigation and then
 cited again whenever a new silent failure was found, without anyone going back to ask whether the

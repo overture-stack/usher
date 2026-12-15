@@ -9,9 +9,9 @@ import {
 } from '@overture-stack/sqon';
 
 import type { NonEmpty } from './payload.js';
-import { hasOnlyMembers, isNonEmptyString, isPlainRecord, listEntries, ownMember } from './plainData.js';
+import { hasOnlyMembers, isPlainRecord, listEntries, ownMember } from './plainData.js';
 import { brokenRules, checkSnapshot, type ValidationProblem } from './problems.js';
-import { canonicalOperatorOf, isBound, isFixedValue, isLiteralValue } from './sqonPrimitives.js';
+import { canonicalOperatorOf, isBound, isFixedValue, isLiteralValue, isUsableFieldName } from './sqonPrimitives.js';
 
 /**
  * A category's condition as authored in a catalogue's category mapping: a SQON node held to the
@@ -56,7 +56,7 @@ export const CONDITION_RULES = {
 	inValuesDistinct: 'an in clause names each value once',
 	literalValues:
 		'a condition names literal values, never one read specially by Arranger: a * pattern, a set_id: reference or __missing__',
-	namesField: 'a clause names its field as a non-empty fieldName',
+	namesField: 'a clause names its field as a non-empty fieldName other than __missing__',
 	nodeIsMap: 'every node of a condition is a map',
 	nodeMembers: 'a condition node carries only op and content',
 	notHoldsOne: 'a not holds exactly one condition',
@@ -149,7 +149,7 @@ const clauseCheck =
 	(position, content) => {
 		if (isPlainRecord(content)) {
 			return brokenRules(position, [
-				[isNonEmptyString(ownMember(content, 'fieldName')), CONDITION_RULES.namesField],
+				[isUsableFieldName(ownMember(content, 'fieldName')), CONDITION_RULES.namesField],
 				[hasOnlyMembers(content, CLAUSE_MEMBERS), CONDITION_RULES.clauseMembers],
 				...valueRules(ownMember(content, 'value')),
 			]);
@@ -281,8 +281,8 @@ export const categoryConditionProblems = (condition: unknown, position: string):
  * - every node, at any depth, is a map carrying only `op` and `content`, never a `pivot`;
  * - every `and` or `or` holds a list of at least one condition, and every `not` a list of exactly
  *   one;
- * - every clause names its field by a non-empty `fieldName` and carries only `fieldName` and
- *   `value`;
+ * - every clause names its field by a non-empty `fieldName` other than `__missing__`, and carries
+ *   only `fieldName` and `value`;
  * - every `in` lists distinct values, at least one, each a finite number or a non-empty string;
  * - every `gt`, `gte`, `lt` or `lte` holds one bound, a finite number or a non-empty string, never a
  *   list, and every `between` a list of two such bounds, both numbers or both strings, lowest
