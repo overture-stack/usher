@@ -61,7 +61,6 @@ const combination = (op: string, ...content: readonly unknown[]): Node => ({
 const not = (child: unknown): Node => combination('not', child);
 const and = (...members: readonly unknown[]): Node => combination('and', ...members);
 const or = (...members: readonly unknown[]): Node => combination('or', ...members);
-const missing = (fieldName: string): Node => inClause(fieldName, ['__missing__']);
 const onResourceField = (...resources: readonly string[]): Node => inClause(RESOURCE_FIELD, resources);
 
 const CONTROLLED = inClause('data_category', ['controlled']);
@@ -107,22 +106,9 @@ const fullDescription = describedAs(
 const fullRendering = and(
 	onResourceField(HEART, LUNG),
 	not(onResourceField(REEF)),
-	not(and(onResourceField(HEART), or(ADULT, missing('donor_age')))),
-	not(and(onResourceField(HEART), or(PILOT, missing('cohort')))),
-	not(
-		and(
-			onResourceField(HEART),
-			not(
-				or(
-					ADULT,
-					CONTROLLED,
-					missing('data_category'),
-					missing('donor_age'),
-					and(or(not(onResourceField(HEART)), PILOT, missing('cohort'))),
-				),
-			),
-		),
-	),
+	not(and(onResourceField(HEART), ADULT)),
+	not(and(onResourceField(HEART), PILOT)),
+	not(and(not(or(ADULT, CONTROLLED, and(or(not(onResourceField(HEART)), PILOT)))), onResourceField(HEART))),
 );
 
 /** Every held resource holds every category it can carry and its unmarked records, and is all that is known. */
@@ -267,8 +253,8 @@ suite('canonicalRecordNarrowing', () => {
 				narrowing,
 				and(
 					onResourceField(HEART, LUNG, REEF),
-					not(and(onResourceField(HEART, LUNG), or(ADULT, missing('donor_age')))),
-					not(and(onResourceField(REEF), or(CONTROLLED, missing('data_category')))),
+					not(and(onResourceField(HEART, LUNG), ADULT)),
+					not(and(onResourceField(REEF), CONTROLLED)),
 				),
 			);
 		});
@@ -280,8 +266,8 @@ suite('canonicalRecordNarrowing', () => {
 			const [, ...members] = membersOf(narrowing);
 
 			assert.deepEqual(members.slice(0, 2), [
-				not(and(onResourceField(HEART), or(PILOT, missing('cohort')))),
-				not(and(onResourceField(LUNG), or(LATE_PILOT, missing('cohort'), missing('donor_age')))),
+				not(and(onResourceField(HEART), PILOT)),
+				not(and(onResourceField(LUNG), LATE_PILOT)),
 			]);
 		});
 
@@ -295,17 +281,13 @@ suite('canonicalRecordNarrowing', () => {
 				members.at(-1),
 				not(
 					and(
-						onResourceField(HEART, LUNG),
 						not(
 							or(
 								CONTROLLED,
-								missing('data_category'),
-								and(
-									or(not(onResourceField(HEART)), PILOT, missing('cohort')),
-									or(not(onResourceField(LUNG)), LATE_PILOT, missing('cohort'), missing('donor_age')),
-								),
+								and(or(not(onResourceField(HEART)), PILOT), or(not(onResourceField(LUNG)), LATE_PILOT)),
 							),
 						),
+						onResourceField(HEART, LUNG),
 					),
 				),
 			);
@@ -329,17 +311,13 @@ suite('canonicalRecordNarrowing', () => {
 				members.at(-1),
 				not(
 					and(
-						onResourceField(HEART, LUNG, VOID),
 						not(
 							or(
 								CONTROLLED,
-								missing('data_category'),
-								and(
-									not(onResourceField(LUNG, VOID)),
-									or(not(onResourceField(HEART)), PILOT, missing('cohort')),
-								),
+								and(not(onResourceField(LUNG, VOID)), or(not(onResourceField(HEART)), PILOT)),
 							),
 						),
+						onResourceField(HEART, LUNG, VOID),
 					),
 				),
 			);
@@ -356,10 +334,7 @@ suite('canonicalRecordNarrowing', () => {
 
 			assert.deepEqual(
 				narrowing,
-				and(
-					onResourceField(LUNG),
-					not(and(onResourceField(LUNG), not(or(CONTROLLED, missing('data_category'))))),
-				),
+				and(onResourceField(LUNG), not(and(not(or(CONTROLLED)), onResourceField(LUNG)))),
 			);
 		});
 
@@ -376,12 +351,7 @@ suite('canonicalRecordNarrowing', () => {
 				narrowing,
 				and(
 					onResourceField(HEART),
-					not(
-						and(
-							onResourceField(HEART),
-							not(or(and(or(not(onResourceField(HEART)), PILOT, missing('cohort'))))),
-						),
-					),
+					not(and(not(or(and(or(not(onResourceField(HEART)), PILOT)))), onResourceField(HEART))),
 				),
 			);
 		});
@@ -397,29 +367,20 @@ suite('canonicalRecordNarrowing', () => {
 
 			assert.deepEqual(
 				narrowing,
-				and(
-					onResourceField(HEART, LUNG),
-					not(and(onResourceField(HEART, LUNG), or(CONTROLLED, missing('data_category')))),
-				),
+				and(onResourceField(HEART, LUNG), not(and(onResourceField(HEART, LUNG), CONTROLLED))),
 			);
 		});
 
-		test('renders one missing clause for each field a condition reads, once each and sorted', () => {
+		test('renders an exclusion as its condition alone, whatever the fields the condition reads', () => {
 			const condition = or(atLeast('donor_age', 65), and(inClause('cohort', ['late']), atLeast('donor_age', 18)));
 			const description = describedAs({ 'global.senior': condition }, [held(HEART, [], true)], [HEART]);
 
 			const narrowing = canonicalRecordNarrowing(description);
 
-			assert.deepEqual(
-				narrowing,
-				and(
-					onResourceField(HEART),
-					not(and(onResourceField(HEART), or(condition, missing('cohort'), missing('donor_age')))),
-				),
-			);
+			assert.deepEqual(narrowing, and(onResourceField(HEART), not(and(onResourceField(HEART), condition))));
 		});
 
-		test('renders one missing clause for each field the global conditions read between them in the unmarked clause', () => {
+		test('renders the global conditions alone as the union of the unmarked clause', () => {
 			const description = describedAs(
 				{
 					'global.controlled': CONTROLLED,
@@ -435,15 +396,44 @@ suite('canonicalRecordNarrowing', () => {
 				narrowing,
 				and(
 					onResourceField(HEART),
-					not(
-						and(
-							onResourceField(HEART),
-							not(or(CONTROLLED, inClause('data_category', ['restricted']), missing('data_category'))),
+					not(and(not(or(CONTROLLED, inClause('data_category', ['restricted']))), onResourceField(HEART))),
+				),
+			);
+		});
+
+		test("renders the global conditions and each lacking resource's own conditions alone as the union of the unmarked clause", () => {
+			const description = sharedResourceCategory;
+
+			const narrowing = canonicalRecordNarrowing(description);
+			const [unmarked] = membersOf(narrowing).slice(-1);
+
+			assert.deepEqual(
+				unmarked,
+				not(
+					and(
+						not(
+							or(
+								CONTROLLED,
+								and(or(not(onResourceField(HEART)), PILOT), or(not(onResourceField(LUNG)), LATE_PILOT)),
+							),
 						),
+						onResourceField(HEART, LUNG),
 					),
 				),
 			);
 		});
+
+		for (const [name, description] of [
+			['every kind of member', fullDescription],
+			['a resource category name defined twice', sharedResourceCategory],
+			['every held resource holding all it can carry', everythingHeld],
+		] as const) {
+			test(`holds no __missing__ anywhere in the rendering, for ${name}`, () => {
+				const narrowing = canonicalRecordNarrowing(description);
+
+				assert.equal(JSON.stringify(narrowing).includes('__missing__'), false);
+			});
+		}
 
 		test('gives byte-identical output for equal descriptions, whatever the order of entries, lists and condition keys', () => {
 			const reordered = bypassTypes<RecordNarrowingDescription>({
@@ -565,7 +555,7 @@ suite('canonicalRecordNarrowing', () => {
 	});
 
 	suite('what it serves', () => {
-		test('withholds a record missing a field an excluded category reads, and serves its neighbour holding the field', () => {
+		test('withholds a record only when the condition of an excluded category holds for it', () => {
 			const description = describedAs(
 				{ 'global.adult': ADULT, 'global.controlled': CONTROLLED },
 				[held(HEART, ['global.controlled'], true)],
@@ -579,9 +569,65 @@ suite('canonicalRecordNarrowing', () => {
 					donor_age: 12,
 					study_id: HEART,
 				}),
+				servedBy(description, {
+					data_category: 'controlled',
+					donor_age: 40,
+					study_id: HEART,
+				}),
 			];
 
-			assert.deepEqual(verdicts, [false, true]);
+			assert.deepEqual(verdicts, [true, true, false]);
+		});
+
+		test('withholds a record matching no category from a holder lacking unmarked, whether its value is unknown, blank or absent', () => {
+			const description = describedAs(
+				{ 'global.controlled': CONTROLLED },
+				[held(HEART, ['global.controlled'], false)],
+				[HEART],
+			);
+
+			const verdicts = [
+				servedBy(description, { data_category: 'unheard-of', study_id: HEART }),
+				servedBy(description, { data_category: '', study_id: HEART }),
+				servedBy(description, { data_category: [], study_id: HEART }),
+				servedBy(description, { study_id: HEART }),
+				servedBy(description, { data_category: 'controlled', study_id: HEART }),
+			];
+
+			assert.deepEqual(verdicts, [false, false, false, false, true]);
+		});
+
+		test('serves a record matching no category to a holder of unmarked, without counting it as carrying another category', () => {
+			const description = describedAs(
+				{ 'global.adult': ADULT, 'global.controlled': CONTROLLED },
+				[held(HEART, [], true)],
+				[HEART],
+			);
+
+			const verdicts = [
+				servedBy(description, { data_category: '', study_id: HEART }),
+				servedBy(description, { study_id: HEART }),
+				servedBy(description, { data_category: 'controlled', study_id: HEART }),
+			];
+
+			assert.deepEqual(verdicts, [true, true, false]);
+		});
+
+		test('withholds a blank, restricted or unknown value, and a multi-valued record holding a restricted value, under a condition written to include blanks', () => {
+			const restricted = or(inClause('data_category', ['controlled']), not(inClause('data_category', ['open'])));
+			const description = describedAs({ 'global.restricted': restricted }, [held(HEART, [], true)], [HEART]);
+
+			const verdicts = [
+				servedBy(description, { data_category: 'open', study_id: HEART }),
+				servedBy(description, { data_category: '', study_id: HEART }),
+				servedBy(description, { study_id: HEART }),
+				servedBy(description, { data_category: 'controlled', study_id: HEART }),
+				servedBy(description, { data_category: 'weird', study_id: HEART }),
+				servedBy(description, { data_category: ['open', 'controlled'], study_id: HEART }),
+				servedBy(description, { data_category: ['open', 'weird'], study_id: HEART }),
+			];
+
+			assert.deepEqual(verdicts, [true, false, false, false, false, false, true]);
 		});
 
 		test('serves an unmarked record only where unmarked is held', () => {
@@ -820,6 +866,24 @@ suite('canonicalRecordNarrowing', () => {
 				refused: withMembers({ resourceFieldName: '' }),
 				refuses: 'an empty resource field name',
 				rule: RECORD_NARROWING_RULES.resourceFieldName,
+			},
+			{
+				accepted: fullDescription,
+				accepts: 'a resource field name other than the missing-field marker',
+				refused: withMembers({ resourceFieldName: '__missing__' }),
+				refuses: 'a resource field name that is the missing-field marker',
+				rule: RECORD_NARROWING_RULES.resourceFieldName,
+			},
+			{
+				accepted: withMembers({
+					globalCategories: { 'global.controlled': CONTROLLED },
+				}),
+				accepts: 'a global condition naming a field other than the missing-field marker',
+				refused: withMembers({
+					globalCategories: { 'global.controlled': inClause('__missing__', ['controlled']) },
+				}),
+				refuses: 'a global condition naming the missing-field marker as its field',
+				rule: RECORD_NARROWING_RULES.conditions,
 			},
 			{
 				accepted: withMembers({
@@ -1369,7 +1433,7 @@ suite('canonicalRecordNarrowing', () => {
 });
 
 suite('categoryTest', () => {
-	/** The `or` each exclusion in a rendered narrowing tests: the member after its resource clause. */
+	/** The condition each exclusion in a rendered narrowing tests: the member after its resource clause. */
 	const exclusionTestsOf = (narrowing: SqonNode): readonly unknown[] =>
 		membersOf(narrowing).flatMap((member) => {
 			if (bypassTypes<Node>(member).op !== 'not') {
@@ -1379,7 +1443,9 @@ suite('categoryTest', () => {
 			const [inner] = listEntries(bypassTypes<Node>(member).content) ?? [];
 			const [, test] = listEntries(bypassTypes<Node>(inner).content) ?? [];
 
-			return bypassTypes<Node>(inner).op === 'and' && bypassTypes<Node>(test).op === 'or' ? [test] : [];
+			const [lacking] = listEntries(bypassTypes<Node>(inner).content) ?? [];
+
+			return bypassTypes<Node>(inner).op === 'and' && bypassTypes<Node>(lacking).op === 'in' ? [test] : [];
 		});
 
 	/** A condition nested `levels` levels deep, each an `and` around the one below, down to `leaf`. */
@@ -1388,18 +1454,19 @@ suite('categoryTest', () => {
 			Array.from({ length: levels }).reduce<unknown>((inner) => ({ content: [inner], op: 'and' }), leaf),
 		);
 
-	test('tests a condition with a missing clause for each field it reads', () => {
+	test('tests a condition as the condition alone', () => {
 		const condition = bypassTypes<CategoryCondition>(CONTROLLED);
 
-		assert.deepEqual(categoryTest(condition), or(condition, missing('data_category')));
+		assert.deepEqual(categoryTest(condition), condition);
 	});
 
-	test('lists each field read by the condition once, in code-unit order', () => {
+	test('holds no __missing__ however many fields the condition reads', () => {
 		const condition = bypassTypes<CategoryCondition>(
 			and(inClause('site', ['north']), inClause('assay', ['wgs']), inClause('site', ['south'])),
 		);
 
-		assert.deepEqual(categoryTest(condition), or(condition, missing('assay'), missing('site')));
+		assert.equal(JSON.stringify(categoryTest(condition)).includes('__missing__'), false);
+		assert.deepEqual(categoryTest(condition), condition);
 	});
 
 	test('serializes a condition written with its keys in another order as its normalized form, keys sorted', () => {
@@ -1411,10 +1478,7 @@ suite('categoryTest', () => {
 		const serialized = JSON.stringify(categoryTest(written));
 
 		assert.equal(serialized, JSON.stringify(categoryTest(normalizedCondition(written))));
-		assert.equal(
-			serialized,
-			'{"content":[{"content":{"fieldName":"data_category","value":["controlled"]},"op":"in"},{"content":{"fieldName":"data_category","value":["__missing__"]},"op":"in"}],"op":"or"}',
-		);
+		assert.equal(serialized, '{"content":{"fieldName":"data_category","value":["controlled"]},"op":"in"}');
 	});
 
 	test('shares no object with the condition it is given', () => {
@@ -1425,8 +1489,7 @@ suite('categoryTest', () => {
 		const before = structuredClone(written);
 		const result = bypassTypes<Node>(categoryTest(written));
 
-		((result.content as Node[])[0] as Node).content = { fieldName: 'changed', value: ['changed'] };
-		(result.content as Node[]).push(missing('extra'));
+		result.content = { fieldName: 'changed', value: ['changed'] };
 
 		assert.deepEqual(written, before);
 	});
@@ -1466,7 +1529,7 @@ suite('categoryTest', () => {
 	test('throws for a condition nested past the depth limit, and accepts one nested to it, naming the rule and no content', () => {
 		const marked = { content: { fieldName: `${LEAK_MARKER}_field`, value: [`${LEAK_MARKER}_value`] }, op: 'in' };
 
-		assert.equal(categoryTest(nestedLevels(55, marked)).op, 'or');
+		assert.doesNotThrow(() => categoryTest(nestedLevels(55, marked)));
 
 		const given = nestedLevels(56, marked);
 		const error = contractErrorFrom(() => categoryTest(given), CONDITION_RULES.depth);

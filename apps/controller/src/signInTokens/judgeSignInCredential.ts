@@ -68,8 +68,9 @@ const judgementOf = (verification: TokenVerification, claimsContext: ClaimsConte
 };
 
 // A token its contents refused stays refused, whatever the keys held let its signature show: verified,
-// it is recorded as its verified claims refuse it, its subject named as they allow; otherwise, under the
-// refusal its contents earned, naming no subject.
+// it is recorded as its verified claims refuse it, its subject, client and delegation chain named as they allow;
+// otherwise, under the refusal its contents earned, naming none of them. The reading of the unverified
+// contents gives its reason alone, so nothing else it read can reach the record.
 const refusalOf = (
 	contentsRefusal: ContentsRefusal,
 	verification: HeldKeyVerification,
@@ -92,9 +93,10 @@ const refusalOf = (
  * contents refused stays refused, and its signature is checked only where that can change the record:
  * for a refusal in {@link SUBJECT_NAMING_REFUSALS}, under the keys already held alone, so nothing is
  * fetched to judge a token already refused. Once that verifies it, it is recorded under the refusal
- * its verified claims earn, naming the subject that refusal names; otherwise, its key not held or
- * the verifier refusing it, it is recorded under the refusal its contents earned, naming no
- * subject, as is every other refusal of its contents, without any check of its signature.
+ * its verified claims earn, naming the subject, the client and the delegation chain as that refusal allows;
+ * otherwise, its key not held or the verifier refusing it, it is recorded under the refusal its
+ * contents earned, naming none of them, as is every other refusal of its contents, without any check
+ * of its signature.
  *
  * @param token the credential, a compact JWS.
  * @param contentsRefusal why its contents, read without verifying them, refused it, if they did.
@@ -119,8 +121,8 @@ export const judgeSignedToken = async (
  * credential is refused at its cheapest failing one, and every refusal recorded. Its shape first: an
  * empty, encrypted or opaque credential is refused, and never verified. A signed token's contents next,
  * read without verifying them and judged by {@link readSignInClaims}. Then its signature, by
- * {@link judgeSignedToken}, and a refusal names the token's subject only where that judgement
- * names it.
+ * {@link judgeSignedToken}, and a refusal names the token's subject, client and delegation chain only where
+ * that judgement names them.
  *
  * @param credential the credential, as the request carried it.
  * @param context the calling application's id, the instant, the longest lifetime a sign-in token may

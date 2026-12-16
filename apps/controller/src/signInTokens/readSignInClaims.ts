@@ -1,10 +1,12 @@
 import { REFUSED_SUBJECT_MAXIMUM_LENGTH } from '../eventLog/index.js';
+import type { TokenClaims } from '../identityProvider/index.js';
 import { BACK_CHANNEL_LOGOUT_EVENT } from '../signOuts/index.js';
 import { currencyOf } from './currencyOf.js';
 import { EXCESSIVE_LIFETIME } from './excessiveLifetime.js';
 import { isKeycloakAccessToken } from './isKeycloakAccessToken.js';
 import { MISSING_ISSUED_AT } from './missingIssuedAt.js';
 import { namesAudience } from './namesAudience.js';
+import { delegationOf } from './readDelegation.js';
 import { readNames } from './readNames.js';
 import { sessionOf } from './sessionOf.js';
 import type {
@@ -49,11 +51,18 @@ const isLogoutToken = ({ claims, header }: TokenContents): boolean => {
 	);
 };
 
-const refused = (reason: SignInClaimsRefusal, subject?: string): SignInClaimsReading => ({
+// A refusal names the token's subject, and with it the client and the delegation chain named by the token, under
+// one condition: its reason is one that names the subject, and the subject is within the bound.
+const refused = (
+	reason: SignInClaimsRefusal,
+	named?: { claims: TokenClaims; subject: string },
+): SignInClaimsReading => ({
 	kind: 'refused',
 	reason,
-	...(subject !== undefined && SUBJECT_NAMING_REFUSALS.has(reason) && subject.length <= REFUSED_SUBJECT_MAXIMUM_LENGTH
-		? { refusedSubject: subject }
+	...(named !== undefined &&
+	SUBJECT_NAMING_REFUSALS.has(reason) &&
+	named.subject.length <= REFUSED_SUBJECT_MAXIMUM_LENGTH
+		? { ...delegationOf(named.claims), refusedSubject: named.subject }
 		: {}),
 });
 
@@ -68,8 +77,11 @@ const refused = (reason: SignInClaimsRefusal, subject?: string): SignInClaimsRea
  * longest lifetime a sign-in token may have after it, with no tolerance; and any `nbf` must be
  * reached, within the tolerance. And its `aud`, one string or a list, must name the calling
  * application. A refusal in {@link SUBJECT_NAMING_REFUSALS} names the token's `sub` in
- * `refusedSubject` when that is at most {@link REFUSED_SUBJECT_MAXIMUM_LENGTH} characters, and no
- * other refusal names it. Its issuer and signature are not judged.
+ * `refusedSubject` when that is at most {@link REFUSED_SUBJECT_MAXIMUM_LENGTH} characters, and under
+ * that same condition gives the token's `clientId` and `delegationChain`, as {@link delegationOf}
+ * reads them, where it carries them within bounds; no other refusal names any of the three. Its
+ * issuer and signature are not judged, so a refusal read from claims whose signature is unverified
+ * must not reach the audit trail with any of these members.
  *
  * @param token the token's claims and protected header.
  * @param context the calling application's id, the instant, and the longest lifetime a sign-in token
@@ -90,7 +102,7 @@ export const readSignInClaims = (
 	const { subject } = names;
 	const currency = currencyOf(claims, { signInTokenMaximumFor }, now);
 	if (currency.kind === 'refused') {
-		return refused(currency.reason, subject);
+		return refused(currency.reason, { claims, subject });
 	}
 	return namesAudience(claims, audience)
 		? {
@@ -99,5 +111,5 @@ export const readSignInClaims = (
 				session: sessionOf(claims),
 				subject,
 			}
-		: refused('otherAudience', subject);
+		: refused('otherAudience', { claims, subject });
 };

@@ -405,8 +405,8 @@ single ES round trip. This would require a response transformer hook in the adap
 in addition to the query modifier, which becomes a blocker 4 concern at that point.
 
 **RESOLVED.** A category is a condition over records, and a record carries every category whose
-condition it matches, from the first release (decided 2026-10-20). The filter excludes, per resource,
-every category not held, and a record missing a field a condition reads counts as in that category.
+condition it matches, from the first release (decided). The filter excludes, per resource,
+every category not held, and a record matches a category only when its condition holds for it.
 All recorded in [`decisions.md`](../design/decisions.md).
 
 The rendering was first additive, a union of positive predicates with no exclusions, and requiring
@@ -434,7 +434,7 @@ Three things follow for the payload:
 - **The token carries held grants, and the categories that can gate them.** Moving a resource's
   full category set into the token was first set aside because additive rendering does not need it.
   Exclusionary rendering does, so the payload carries `globalCategories` and `resourceCategories`
-  (decided 2026-10-05, revised 2026-10-20, in [`decisions.md`](../design/decisions.md)).
+  (decided, then revised, in [`decisions.md`](../design/decisions.md)).
 - **A role in a resource becomes an explicit positive grant.** There is no implicit resource-wide
   default for untagged records any more, so a role must render to a predicate of its own. The exact
   shape is open and is tracked in `roadmap.md`.

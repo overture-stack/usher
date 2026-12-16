@@ -720,13 +720,13 @@ suite('validateEnforcement', () => {
 			op: 'and',
 		};
 
-		const renderedWith = (...members: readonly unknown[]): unknown => ({
+		const renderedWith = (condition: unknown): unknown => ({
 			content: [
 				inClause('study_id', ['HEART_STUDY']),
 				{
 					content: [
 						{
-							content: [inClause('study_id', ['HEART_STUDY']), { content: members, op: 'or' }],
+							content: [inClause('study_id', ['HEART_STUDY']), condition],
 							op: 'and',
 						},
 					],
@@ -736,8 +736,8 @@ suite('validateEnforcement', () => {
 			op: 'and',
 		});
 
-		test('accepts a rendered record narrowing, whose missing clauses and authored nots the walk alone refuses', () => {
-			const sqon = renderedWith(recentAndShared, missing('collection_date'), missing('data_category'));
+		test('accepts a rendered record narrowing, whose authored nots the walk alone refuses', () => {
+			const sqon = renderedWith(recentAndShared);
 
 			const results = [walkResult(sqon), validateEnforcement(narrow(sqon))];
 
@@ -748,11 +748,28 @@ suite('validateEnforcement', () => {
 		});
 
 		test("refuses a filter that is not quite a rendered narrowing, reporting the walk's problems", () => {
-			const sqon = renderedWith(
-				recentAndShared,
-				inClause('collection_date', ['__missing__', '2020-01-01']),
-				missing('data_category'),
-			);
+			const sqon = renderedWith({
+				content: [recentAndShared, inClause('collection_date', ['2020-01-01'])],
+				op: 'or',
+				pivot: 'donors',
+			});
+
+			const result = validateEnforcement(narrow(sqon));
+
+			assertRefusedFor(result, 'sqon.content[1].content[0].content[1]', ENFORCEMENT_RULES.pivot);
+			assert.deepEqual(result.success ? [] : result.problems, walkProblems(sqon));
+		});
+
+		test('refuses a rendered narrowing whose authored condition lists the missing-field marker', () => {
+			const sqon = renderedWith(inClause('data_category', ['open', '__missing__']));
+
+			const result = validateEnforcement(narrow(sqon));
+
+			assertRefusedFor(result, 'sqon.content[1].content[0].content[1]', ENFORCEMENT_RULES.literalValues);
+		});
+
+		test('refuses a rendered narrowing listing __missing__ beside its condition', () => {
+			const sqon = renderedWith({ content: [recentAndShared, missing('data_category')], op: 'or' });
 
 			const result = validateEnforcement(narrow(sqon));
 
@@ -762,18 +779,6 @@ suite('validateEnforcement', () => {
 				ENFORCEMENT_RULES.literalValues,
 			);
 			assert.deepEqual(result.success ? [] : result.problems, walkProblems(sqon));
-		});
-
-		test('refuses a rendered narrowing whose authored condition lists the missing-field marker', () => {
-			const sqon = renderedWith(inClause('data_category', ['open', '__missing__']), missing('data_category'));
-
-			const result = validateEnforcement(narrow(sqon));
-
-			assertRefusedFor(
-				result,
-				'sqon.content[1].content[0].content[1].content[0]',
-				ENFORCEMENT_RULES.literalValues,
-			);
 		});
 	});
 

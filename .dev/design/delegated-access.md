@@ -3,8 +3,9 @@
 _How a client acting for a person reaches an Usher-protected application: an assistant's host, a
 portal's backend, a pipeline run for someone._
 
-**Status: decided, not built.** Rules A and B are both decided. Two recommendations, marked
-**Decide**, await the developer's team.
+**Status: partly built.** Rules A and B are decided and built, and the trail records each sign-in
+token's client and delegation chain. Two recommendations, marked **Decide**, await the developer's
+team.
 
 ---
 
@@ -12,8 +13,9 @@ portal's backend, a pipeline run for someone._
 
 A client calls an Usher-protected application either for a person or as itself. Acting as itself,
 it is a service account holding grants of its own, as [admin-model.md](admin-model.md) sets out, and
-nothing below applies. Acting for a person, it holds no access of its own on that request: the
-person's grants decide, and the client is recorded beside them.
+nothing below applies. Acting for a person, it is that person's delegate and holds no access of its
+own on that request: the person's grants decide, and the client is recorded beside them. Both are
+principals; the person is the one for whom the request is made.
 
 ## One request, traced
 
@@ -24,26 +26,28 @@ data through an MCP server, which calls the search server that holds it.
    MCP server.
 2. The host calls the MCP server with that token.
 3. The MCP server exchanges it at the identity provider for a token whose audience is the search
-   server (OAuth 2.0 Token Exchange, RFC 8693, supported by Keycloak from 26.2). The new token's `azp`
-   names the MCP server, the client that asked for it.
+   server (OAuth 2.0 Token Exchange, RFC 8693; a deployment using it runs Keycloak 26.8.2 or later,
+   as deployment.md states). The new token's `azp` names the MCP server, the client that asked for
+   it.
 4. The MCP server calls the search server with the exchanged token.
 5. The search server's Bridge exchanges that token with Usher's Controller as it does any sign-in
    token, sending its own audience identifier, as it already does.
 6. The Controller validates the token, its audience included, computes the person's permissions,
-   and records the person as the subject and the MCP server as the actor.
+   and records the person as the actor and the MCP server as the client.
 7. The adapter narrows the query to the person's grants, so the MCP server receives exactly what the
    person would see asking directly, and nothing more.
 
 ## The rules
 
-**A: the principal is the person, and the client is the actor.** Decided 2026-10-08. A request made for a person
-is decided by that person's grants alone, and Usher's trail records both, so it reads "the assistant
-read this for Ana" rather than "the assistant read this". A client never gains access by acting for
-someone, and a client reading for nobody is a service account with grants of its own. The
+**A: a request made for a person is decided by that person's grants, and the client is recorded as
+their delegate.** Decided. A request made for a person is decided by that person's grants
+alone, and Usher's trail records both, so a token exchange reads "issued for Ana, through the
+assistant" rather than "issued to the assistant". A client never gains access by acting for someone,
+and a client reading for nobody is a service account with grants of its own. The
 alternative, a client holding broad grants and filtering for each person itself, puts enforcement
 back inside the client, which is what the Bridge exists to prevent.
 
-**B: a sign-in token works only at an application it is addressed to.** Decided 2026-10-16. The
+**B: a sign-in token works only at an application it is addressed to.** Decided. The
 Controller accepts a sign-in token from a Bridge only when the token's `aud` claim names that
 Bridge's application. The identity provider writes the addresses, and Usher checks them; the
 identity provider enforces nothing. The threat is a token captured at one place, on a device, in a
@@ -53,7 +57,11 @@ log or by a proxy, being replayed directly at an application it was not meant fo
 a person will go on to do. So each client's tokens name every application that client is built to
 call, set once when the client is registered, which Keycloak does with an audience mapper on the
 client. A portal's tokens name each application the portal calls, and the deployment's standard
-operating procedures (SOPs) say so.
+operating procedures (SOPs) say so. A client exchanging a person's token is the exception: each
+exchange asks for the one application about to be called, through an optional client scope per
+application, so its tokens name no other ushered application, and one asking for none names none
+(decided; the setup is in [deployment.md](../../docs/deployment.md) § The identity
+provider).
 
 **What it protects, and what it does not:**
 
@@ -68,18 +76,18 @@ operating procedures (SOPs) say so.
 client's requests fail closed: they are refused, never wrongly accepted. Deployments without Usher
 are unaffected.
 
-**The client that asked for a token reaches the trail as its actor.** Usher records a sign-in
-token's `azp`, the client it was issued to, beside the subject, and an `act` claim too where the
-identity provider adds one; Keycloak adds `act` only with its delegation feature, still a preview.
-Access does not change, since the person's grants decide either way.
+**The trail records the client beside the actor.** On each token exchange Usher records a sign-in
+token's `azp`, the client it was issued to, as `clientId`, and the `sub` of each party named in its
+`act` claim, outermost first, as `delegationChain`, where the identity provider adds one; Keycloak
+adds `act` only with its delegation feature, still a preview. The actor stays the person for whom
+the request is made. Access does not change, since the person's grants decide either way.
 
 **A client that cannot keep a secret is named, not proven.** A desktop or browser application is a
 public client: it signs in with PKCE and holds no secret, because any secret shipped inside it can be
-extracted. Any application can present a public client's ID, so the actor recorded for one is
+extracted. Any application can present a public client's ID, so the client recorded for one is
 attribution only. Access does not change, by rule A. The MCP host's connection plan applies this in
 §3: a deployment holding controlled data lets only an operator-run MCP server, which can keep a
-secret, receive tokens addressed to the search server, so the actor on that path is proven (decided
-2026-10-16). Which kinds of client may receive such tokens is set out in the two recommendations
+secret, receive tokens addressed to the search server, so the client on that path is proven (decided). Which kinds of client may receive such tokens is set out in the two recommendations
 below.
 
 **Decide: each kind of client is decided for itself, and an undecided kind is refused.** No single

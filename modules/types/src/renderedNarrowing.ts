@@ -1,8 +1,16 @@
 import { type CategoryCondition, categoryConditionProblems, fieldNamesReadBy } from './categoryCondition.js';
 import type { NonEmpty, ResourceIdentifier } from './payload.js';
-import { hasOnlyMembers, isNonEmptyString, isPlainRecord, listEntries, ownMember, plainSnapshot } from './plainData.js';
+import {
+	hasOnlyMembers,
+	isNonEmptyString,
+	isPlainRecord,
+	listEntries,
+	ownEntries,
+	ownMember,
+	plainSnapshot,
+} from './plainData.js';
 import { READ_RULE, type ValidationProblem } from './problems.js';
-import { isUsableResource } from './sqonPrimitives.js';
+import { isUsableResource, MISSING_MARKER } from './sqonPrimitives.js';
 
 /** One exclusion of a rendered record narrowing. */
 export interface ParsedExclusion {
@@ -32,8 +40,7 @@ export interface ParsedUnmarked {
 }
 
 /**
- * What a rendered record narrowing says, as read by {@link parseRecordNarrowing}. Missing clauses
- * are dropped, since they follow from the conditions.
+ * What a rendered record narrowing says, as read by {@link parseRecordNarrowing}.
  */
 export interface ParsedRecordNarrowing {
 	/** The known resources not held, whose records are withheld; empty when the filter has none. */
@@ -63,27 +70,27 @@ export const RENDERED_NARROWING_RULES = {
 	conditions: 'every authored condition holds to the grammar of a category condition',
 	everyCategorized:
 		"the test that each lacking resource carries one of its own categories is an and of at most one not around an in on the resource field and at least one or holding a resource's own test, together naming every lacking resource exactly once",
-	exclusion:
-		"an exclusion's or holds exactly one authored condition and one missing clause for each field read by that condition, and nothing else",
+	exclusion: 'an exclusion is an and of a lacking list, then exactly one authored condition',
 	heldTest:
 		'the first member is an in on a non-empty resource field name listing the held resources, at least one, each a distinct usable literal identifier',
 	lackingList: 'a lacking list is an in on the resource field listing distinct held resources, at least one',
 	memberKind: 'every member after the held test is a not around the complement, an exclusion or the unmarked clause',
 	memberOrder: 'the complement comes before every exclusion and the unmarked clause after them, each at most once',
-	missingClause: 'a missing clause is an in on a field other than the resource field, listing __missing__ alone',
+	noMissingMarker: 'a narrowing lists literal values; none is __missing__',
 	resourceFieldUnread: 'no authored condition reads the resource field',
 	root: 'a rendered narrowing is an and holding the held test first',
 	scopedTest:
-		"a resource's own test is an or of one not around an in naming that resource alone, at least one authored condition, and one missing clause for each field read by those conditions",
+		"a resource's own test is an or of one not around an in naming that resource alone, then at least one authored condition",
 	structuralNode:
 		'every node placed by the rendering carries only op and content, and every in placed by it carries only fieldName and value',
 	unmarked:
-		'the unmarked clause negates an or holding at least one member: authored global conditions, one missing clause for each field they read, and at most one test that each lacking resource carries one of its own categories',
+		'the unmarked clause is an and of a not around an or, then a lacking list, the or holding at least one member: authored global conditions and at most one test that each lacking resource carries one of its own categories',
 } as const;
 
 const FILTER_POSITION = 'sqon';
 
-const MISSING_MARKER = '__missing__';
+/** How deep a filter is read for the marker: twice SQON's depth limit, past which no filter is accepted. */
+const MARKER_SCAN_DEPTH = 256;
 
 const NODE_MEMBERS: ReadonlySet<string> = new Set(['content', 'op']);
 
@@ -124,7 +131,6 @@ interface CheckedConditions {
 	allAuthored: boolean;
 
 	conditions: readonly CategoryCondition[];
-	fieldNames: readonly string[];
 	rules: readonly string[];
 }
 
@@ -188,14 +194,6 @@ const inTestOf = (node: unknown): InTest | undefined => {
 		: undefined;
 };
 
-const isMissingClause = (node: unknown): boolean => {
-	const [only, ...others] = inTestOf(node)?.values ?? [];
-
-	return only === MISSING_MARKER && others.length === 0;
-};
-
-const missingFieldName = (node: unknown): unknown => inTestOf(node)?.fieldName;
-
 /** Whether `node` is a `not` around an `in` on the resource field, as a scoping test is. */
 const testsResourceField = (node: unknown, fieldName: string): boolean =>
 	(entriesOf(node, 'not') ?? []).some((entry) => inTestOf(entry)?.fieldName === fieldName);
@@ -238,7 +236,6 @@ const checkConditions = (candidates: readonly unknown[], { fieldName }: Context)
 	return {
 		allAuthored,
 		conditions,
-		fieldNames,
 		rules: brokenOf([
 			[allAuthored, RENDERED_NARROWING_RULES.conditions],
 			[!fieldNames.includes(fieldName), RENDERED_NARROWING_RULES.resourceFieldUnread],
@@ -247,27 +244,23 @@ const checkConditions = (candidates: readonly unknown[], { fieldName }: Context)
 };
 
 /**
- * Whether the missing clauses cover exactly the fields read by the conditions, judged only once
- * every condition holds to the grammar, since the fields of any other are unknown.
+ * Whether `value` is the missing-field marker or holds it anywhere: as a string in a list or in a
+ * member of a map, to the depth no accepted filter reaches. A value merely containing it is refused
+ * by the rules for the clause listing it.
  */
-const coversConditions = (missingClauses: readonly unknown[], checked: CheckedConditions): boolean =>
-	checked.allAuthored ? coversExactly(missingClauses.map(missingFieldName), checked.fieldNames) : true;
+const holdsMissingMarker = (value: unknown, depth = 0): boolean => {
+	if (typeof value === 'string') {
+		return value === MISSING_MARKER;
+	}
 
-const missingClauseRules = (missingClauses: readonly unknown[], { fieldName }: Context): readonly string[] =>
-	brokenOf([
-		[
-			missingClauses.every((clause) => inTestOf(clause)?.structural === true),
-			RENDERED_NARROWING_RULES.structuralNode,
-		],
-		[
-			missingClauses.every((clause) => {
-				const clauseField = missingFieldName(clause);
+	if (depth >= MARKER_SCAN_DEPTH) {
+		return false;
+	}
 
-				return isNonEmptyString(clauseField) && clauseField !== fieldName;
-			}),
-			RENDERED_NARROWING_RULES.missingClause,
-		],
-	]);
+	const entries = listEntries(value) ?? ownEntries(value)?.map(([, member]) => member) ?? [];
+
+	return entries.some((entry) => holdsMissingMarker(entry, depth + 1));
+};
 
 const parseHeldTest = (node: unknown): Parsed<HeldTest> => {
 	const test = inTestOf(node);
@@ -277,6 +270,7 @@ const parseHeldTest = (node: unknown): Parsed<HeldTest> => {
 	const rules = brokenOf([
 		[test === undefined || test.structural, RENDERED_NARROWING_RULES.structuralNode],
 		[isNonEmptyString(fieldName) && listed !== undefined, RENDERED_NARROWING_RULES.heldTest],
+		[!holdsMissingMarker(node), RENDERED_NARROWING_RULES.noMissingMarker],
 	]);
 
 	return rules.length === 0 && isNonEmptyString(fieldName) && listed
@@ -323,24 +317,20 @@ const parseComplement = (node: unknown, { fieldName, held }: Context): Parsed<Pa
 };
 
 const parseExclusion = (node: unknown, context: Context): Parsed<ParsedMember> => {
-	const [lackingNode, orNode] = entriesOf(node, 'and') ?? [];
+	const [lackingNode, conditionNode] = entriesOf(node, 'and') ?? [];
 	const lacking = parseLackingList(lackingNode, context);
-	const members = entriesOf(orNode, 'or') ?? [];
-	const missingClauses = members.filter(isMissingClause);
-	const candidates = members.filter((member) => !isMissingClause(member));
-	const checked = checkConditions(candidates, context);
+	const checked = checkConditions(conditionNode === undefined ? [] : [conditionNode], context);
 	const [condition, ...otherConditions] = checked.conditions;
 	const rules = [
 		...brokenOf([
-			[hasNodeMembers(node) && hasNodeMembers(orNode), RENDERED_NARROWING_RULES.structuralNode],
-			[candidates.length === 1 && coversConditions(missingClauses, checked), RENDERED_NARROWING_RULES.exclusion],
+			[hasNodeMembers(node), RENDERED_NARROWING_RULES.structuralNode],
+			[condition !== undefined && otherConditions.length === 0, RENDERED_NARROWING_RULES.exclusion],
 		]),
 		...rulesOf(lacking),
-		...missingClauseRules(missingClauses, context),
 		...checked.rules,
 	];
 
-	return rules.length === 0 && lacking.success && condition !== undefined && otherConditions.length === 0
+	return rules.length === 0 && lacking.success && condition !== undefined
 		? {
 				success: true,
 				value: {
@@ -352,8 +342,7 @@ const parseExclusion = (node: unknown, context: Context): Parsed<ParsedMember> =
 };
 
 /**
- * One lacking resource's own test: an `or` of a `not` around an `in` naming it, its conditions and
- * their missing clauses.
+ * One lacking resource's own test: an `or` of a `not` around an `in` naming it, then its conditions.
  */
 const parseScopedTest = (
 	node: unknown,
@@ -362,8 +351,7 @@ const parseScopedTest = (
 	const members = entriesOf(node, 'or') ?? [];
 	const isScope = (member: unknown): boolean => testsResourceField(member, context.fieldName);
 	const [scope, ...otherScopes] = members.filter(isScope);
-	const missingClauses = members.filter(isMissingClause);
-	const candidates = members.filter((member) => !isScope(member) && !isMissingClause(member));
+	const candidates = members.filter((member) => !isScope(member));
 	const checked = checkConditions(candidates, context);
 	const [scopeTest, ...otherTests] = entriesOf(scope, 'not') ?? [];
 	const test = inTestOf(scopeTest);
@@ -379,12 +367,10 @@ const parseScopedTest = (
 					otherTests.length === 0 &&
 					isUsableResource(resource) &&
 					otherResources.length === 0 &&
-					candidates.length > 0 &&
-					coversConditions(missingClauses, checked),
+					candidates.length > 0,
 				RENDERED_NARROWING_RULES.scopedTest,
 			],
 		]),
-		...missingClauseRules(missingClauses, context),
 		...checked.rules,
 	];
 
@@ -463,14 +449,13 @@ const parseCategorizedTest = (
 };
 
 const parseUnmarked = (node: unknown, context: Context): Parsed<ParsedMember> => {
-	const [lackingNode, negation] = entriesOf(node, 'and') ?? [];
+	const [negation, lackingNode] = entriesOf(node, 'and') ?? [];
 	const lacking = parseLackingList(lackingNode, context);
 	const [orNode, ...othersNegated] = entriesOf(negation, 'not') ?? [];
 	const members = entriesOf(orNode, 'or') ?? [];
 	const isCategorized = (member: unknown): boolean => isCategorizedTest(member, context.fieldName);
-	const missingClauses = members.filter(isMissingClause);
 	const checked = checkConditions(
-		members.filter((member) => !isCategorized(member) && !isMissingClause(member)),
+		members.filter((member) => !isCategorized(member)),
 		context,
 	);
 	const [categorizedNode, ...otherCategorized] = members.filter(isCategorized);
@@ -485,15 +470,11 @@ const parseUnmarked = (node: unknown, context: Context): Parsed<ParsedMember> =>
 				RENDERED_NARROWING_RULES.structuralNode,
 			],
 			[
-				othersNegated.length === 0 &&
-					members.length > 0 &&
-					otherCategorized.length === 0 &&
-					coversConditions(missingClauses, checked),
+				othersNegated.length === 0 && members.length > 0 && otherCategorized.length === 0,
 				RENDERED_NARROWING_RULES.unmarked,
 			],
 		]),
 		...rulesOf(lacking),
-		...missingClauseRules(missingClauses, context),
 		...checked.rules,
 		...(categorized ? rulesOf(categorized) : []),
 	];
@@ -515,13 +496,14 @@ const parseUnmarked = (node: unknown, context: Context): Parsed<ParsedMember> =>
 
 /**
  * The kind of a member after the held test, told by shape alone: a `not` around an `in` is the
- * complement, and a `not` around an `and` of two members is an exclusion when the second is an `or`
- * and the unmarked clause when it is a `not`.
+ * complement, and a `not` around an `and` of two members is an exclusion when the first is an `in`,
+ * its lacking list, and the unmarked clause when the second is an `in`, its lacking list, after a
+ * `not`.
  */
 const kindOf = (member: unknown): MemberKind | undefined => {
 	const [child, ...others] = entriesOf(member, 'not') ?? [];
 	const pair = entriesOf(child, 'and') ?? [];
-	const [, second] = pair;
+	const [first, second] = pair;
 
 	if (child === undefined || others.length > 0) {
 		return undefined;
@@ -532,7 +514,7 @@ const kindOf = (member: unknown): MemberKind | undefined => {
 	}
 
 	if (pair.length === 2) {
-		return isNodeOf(second, 'or') ? 'exclusion' : isNodeOf(second, 'not') ? 'unmarked' : undefined;
+		return inTestOf(first) ? 'exclusion' : inTestOf(second) ? 'unmarked' : undefined;
 	}
 
 	return undefined;
@@ -548,16 +530,23 @@ const parseMember = (member: unknown, kind: MemberKind | undefined, context: Con
 	if (kind) {
 		const [child] = entriesOf(member, 'not') ?? [];
 		const parsed = MEMBER_PARSERS[kind](child, context);
+		const rules = brokenOf([
+			[hasNodeMembers(member), RENDERED_NARROWING_RULES.structuralNode],
+			[!holdsMissingMarker(member), RENDERED_NARROWING_RULES.noMissingMarker],
+		]);
 
-		return hasNodeMembers(member)
+		return rules.length === 0
 			? parsed
-			: refusedWith(
-					[RENDERED_NARROWING_RULES.structuralNode, ...rulesOf(parsed)],
-					RENDERED_NARROWING_RULES.structuralNode,
-				);
+			: refusedWith([...rules, ...rulesOf(parsed)], RENDERED_NARROWING_RULES.structuralNode);
 	}
 
-	return refusedWith([], RENDERED_NARROWING_RULES.memberKind);
+	return refusedWith(
+		[
+			RENDERED_NARROWING_RULES.memberKind,
+			...brokenOf([[!holdsMissingMarker(member), RENDERED_NARROWING_RULES.noMissingMarker]]),
+		],
+		RENDERED_NARROWING_RULES.memberKind,
+	);
 };
 
 /**
@@ -664,31 +653,30 @@ const parsedSnapshot = (sqon: unknown): RecordNarrowingParseResult => {
  * - first, the held test: an `in` on the resource field listing the held resources;
  * - at most one complement: a `not` around an `in` on that field listing resources, none of them
  *   held;
- * - any number of exclusions, each a `not` around an `and` of a lacking list and an `or` of one
- *   authored condition and a missing clause for each field it reads;
- * - at most one unmarked clause, last: a `not` around an `and` of a lacking list and a `not` around
- *   an `or` of authored global conditions, a missing clause for each field they read, and at most
- *   one categorized test.
+ * - any number of exclusions, each a `not` around an `and` of a lacking list, then one authored
+ *   condition;
+ * - at most one unmarked clause, last: a `not` around an `and` of a `not` around an `or` of
+ *   authored global conditions and at most one categorized test, then a lacking list.
  *
  * Within that form:
  *
- * - a lacking list is an `in` on the resource field listing held resources;
+ * - a lacking list is an `in` on the resource field listing held resources, and it is first in an
+ *   exclusion and last in the unmarked clause;
  * - the categorized test, that each lacking resource carries one of its own categories, is an `and`
  *   of at most one `not` around an `in` naming the lacking resources defining none, and an `or` for
- *   each other lacking resource, of a `not` around an `in` naming it alone, its own conditions and
- *   their missing clauses, naming every lacking resource once between them;
+ *   each other lacking resource, of a `not` around an `in` naming it alone, then its own conditions,
+ *   naming every lacking resource once between them;
  * - every authored condition holds to the grammar checked by `validateCategoryCondition`, and reads
  *   no resource field;
- * - a missing clause, an `in` listing `__missing__` alone on another field, is the only place
- *   admitting that marker;
+ * - a narrowing lists literal values: none is `__missing__`, anywhere in it;
  * - every node placed by the form carries only `op` and `content`, its operator spelled
  *   canonically.
  *
  * Order within lists and among exclusions is not checked. Never throws, whatever `sqon` is.
  *
- * @returns what the filter says, its authored conditions copied as given and its missing clauses
- *   dropped, or every problem found, positioned at the root or at the member of the root holding
- *   it, none naming content of the filter.
+ * @returns what the filter says, its authored conditions copied as given, or every problem found,
+ *   positioned at the root or at the member of the root holding it, none naming content of the
+ *   filter.
  */
 export const parseRecordNarrowing = (sqon: unknown): RecordNarrowingParseResult => {
 	try {

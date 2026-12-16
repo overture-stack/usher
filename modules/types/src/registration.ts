@@ -6,17 +6,9 @@ import {
 	type NonEmpty,
 	type ResourceIdentifier,
 } from './payload.js';
-import {
-	hasOnlyMembers,
-	isNonEmptyString,
-	isPlainRecord,
-	listEntries,
-	ownEntries,
-	ownMember,
-	type PlainEntries,
-} from './plainData.js';
+import { hasOnlyMembers, isPlainRecord, listEntries, ownEntries, ownMember, type PlainEntries } from './plainData.js';
 import { brokenRules, checkSnapshot, memberPosition, ROOT_POSITION, type ValidationProblem } from './problems.js';
-import { isUsableResource } from './sqonPrimitives.js';
+import { isUsableFieldName, isUsableResource } from './sqonPrimitives.js';
 
 /** A key whose catalogue is open by configuration: every request gets `allow`. */
 export interface OpenKeyRegistration {
@@ -104,7 +96,7 @@ export const REGISTRATION_RULES = {
 	members: 'a registration carries only the members defined by its kind',
 	resourceCategory: 'each category defined under a resource is a resource category name, never resource.unmarked',
 	resourceEntryIsMap: "a resource's own categories are a map from resource category names to conditions",
-	resourceFieldName: 'the resource field name is a non-empty string',
+	resourceFieldName: 'the resource field name is a non-empty string other than __missing__',
 	resourceFieldUnread:
 		'no condition reads the resource field, since a record belongs to its resource by that field and never by a condition',
 	resourceIdentifier:
@@ -307,7 +299,7 @@ const recordProblems = (registration: Readonly<Record<string, unknown>>): readon
 	return [
 		...memberProblems(registration, RECORD_MEMBERS),
 		...brokenRules('resourceFieldName', [
-			[isNonEmptyString(ownMember(registration, 'resourceFieldName')), REGISTRATION_RULES.resourceFieldName],
+			[isUsableFieldName(ownMember(registration, 'resourceFieldName')), REGISTRATION_RULES.resourceFieldName],
 		]),
 		...categoriesProblems(categories, listEntries(resources), ownMember(registration, 'resourceFieldName')),
 		...absenceProblems(
@@ -362,7 +354,7 @@ const registrationProblems = (value: unknown): readonly ValidationProblem[] => {
  *
  * Otherwise every broken rule among these is reported:
  * - the registration carries only the members defined by its kind;
- * - `resourceFieldName` is a non-empty string;
+ * - `resourceFieldName` is a non-empty string other than `__missing__`;
  * - `categories` is a map carrying only `global` and an optional `resource`;
  * - `categories.global` maps each concrete global category name to a condition;
  * - `categories.resource`, when present, maps each resource to its own `resource.` category names,

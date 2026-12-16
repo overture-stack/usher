@@ -771,10 +771,10 @@ suite('renderKey', () => {
 		});
 
 		test('denies with filter-limit a narrowing past the clause limit it is given, and serves it at that limit', () => {
-			const atLimit = rendered(unmarkedPayloadFor('05'), catalogue, 13);
-			const pastLimit = rendered(unmarkedPayloadFor('05'), catalogue, 12);
+			const atLimit = rendered(unmarkedPayloadFor('05'), catalogue, 9);
+			const pastLimit = rendered(unmarkedPayloadFor('05'), catalogue, 8);
 
-			assert.equal(atLimit.enforcement.kind === 'narrow' && filterClauseCount(atLimit.enforcement.sqon), 13);
+			assert.equal(atLimit.enforcement.kind === 'narrow' && filterClauseCount(atLimit.enforcement.sqon), 9);
 			assert.deepEqual(pastLimit, {
 				enforcement: { kind: 'deny', reason: 'filter-limit' },
 				unknown: [],

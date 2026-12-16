@@ -490,24 +490,32 @@ suite('verifying the database connection', () => {
 		});
 	});
 
-	test('takes any connection while USHER_DATABASE_ALLOW_UNVERIFIED_CONNECTION is true, and refuses that switch written other than true or false', () => {
-		const allowed = readConfiguration(
-			environmentWith({
-				databaseAllowUnverifiedConnection: 'true',
-				databaseUrl: `${REMOTE}?sslmode=require`,
-			}),
+	test('takes any connection while USHER_DATABASE_ALLOW_UNVERIFIED_CONNECTION is true in any letter case, and refuses that switch written other than true or false', () => {
+		const unverifiedUrl = `${REMOTE}?sslmode=require`;
+		const allowed = ['true', 'TRUE', 'True', 'tRuE'].map((databaseAllowUnverifiedConnection) =>
+			readConfiguration(environmentWith({ databaseAllowUnverifiedConnection, databaseUrl: unverifiedUrl })),
 		);
-		const refusals = ['TRUE', 'yes', ''].map((databaseAllowUnverifiedConnection) =>
+		const verifiedUrl = `${REMOTE}?sslmode=verify-full`;
+		const disallowed = ['FALSE', 'False'].map((databaseAllowUnverifiedConnection) =>
+			readConfiguration(environmentWith({ databaseAllowUnverifiedConnection, databaseUrl: verifiedUrl })),
+		);
+		const refusals = [' true', 'true ', 'yes', '1', ''].map((databaseAllowUnverifiedConnection) =>
 			refusalOf(
 				environmentWith({
 					databaseAllowUnverifiedConnection,
-					databaseUrl: `${REMOTE}?sslmode=require`,
+					databaseUrl: unverifiedUrl,
 				}),
 			),
 		);
 
-		assert.equal(allowed.databaseUrl, `${REMOTE}?sslmode=require`);
-		assert.equal(allowed.databaseAllowUnverifiedConnection, true);
+		allowed.forEach((configuration) => {
+			assert.equal(configuration.databaseUrl, unverifiedUrl);
+			assert.equal(configuration.databaseAllowUnverifiedConnection, true);
+		});
+		disallowed.forEach((configuration) => {
+			assert.equal(configuration.databaseUrl, verifiedUrl);
+			assert.equal(configuration.databaseAllowUnverifiedConnection, false);
+		});
 		assert.equal(
 			ENVIRONMENT_VARIABLES.databaseAllowUnverifiedConnection,
 			'USHER_DATABASE_ALLOW_UNVERIFIED_CONNECTION',

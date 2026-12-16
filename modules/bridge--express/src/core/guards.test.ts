@@ -179,8 +179,8 @@ const MEMBERS = pathOf('content');
 const HELD_VALUES = pathOf('content.0.content.value');
 const COMPLEMENT_VALUES = pathOf('content.1.content.0.content.value');
 const FIRST_EXCLUSION_LACKING = pathOf('content.2.content.0.content.0.content.value');
-const FIRST_EXCLUSION_TEST = pathOf('content.2.content.0.content.1.content');
-const UNMARKED_LACKING = pathOf('content.4.content.0.content.0.content.value');
+const FIRST_EXCLUSION_TEST = pathOf('content.2.content.0.content.1');
+const UNMARKED_LACKING = pathOf('content.4.content.0.content.1.content.value');
 
 /** The scenario's narrowing, changed by `change` as a fault in the rendering could change it. */
 const tampered = (change: (narrowing: unknown) => unknown): Filter => filterOf(change(narrowingFor(payload)));
@@ -195,18 +195,14 @@ const guarded = (narrowing: Filter, filterClauseLimit = NO_LIMIT): Enforcement =
 	});
 
 suite('filterClauseCount', () => {
-	test('weighs an in as one clause, whatever the number of values it lists', () => {
-		const counts = [clause('in', 'study_id', [HEART]), clause('in', 'study_id', [HEART, LUNG, REEF])].map((leaf) =>
-			filterClauseCount(filterOf(leaf)),
-		);
+	test('weighs an in as one clause, whatever the number of values it lists and whatever they are', () => {
+		const counts = [
+			clause('in', 'study_id', [HEART]),
+			clause('in', 'study_id', [HEART, LUNG, REEF]),
+			clause('in', 'data_category', ['__missing__']),
+		].map((leaf) => filterClauseCount(filterOf(leaf)));
 
-		assert.deepEqual(counts, [1, 1]);
-	});
-
-	test('weighs an in on __missing__ as two clauses', () => {
-		const count = filterClauseCount(filterOf(missing('data_category')));
-
-		assert.equal(count, 2);
+		assert.deepEqual(counts, [1, 1, 1]);
 	});
 
 	for (const [op, value] of [
@@ -272,7 +268,7 @@ suite('filterClauseCount', () => {
 				group(
 					'and',
 					clause('in', 'study_id', [HEART]),
-					group('or', clause('in', 'data_category', ['controlled']), missing('data_category')),
+					group('or', clause('in', 'data_category', ['controlled']), clause('in', 'data_category', ['open'])),
 				),
 			),
 			group(
@@ -285,18 +281,17 @@ suite('filterClauseCount', () => {
 
 		const count = filterClauseCount(filterOf(filter));
 
-		// in 1; not 1 + in 1; not 1 + in 1 + in 1 + missing 2; gte 2 + between 2; not 1 + lt 2 + in 1
-		assert.equal(count, 1 + 2 + 5 + 4 + 4);
+		// in 1; not 1 + in 1; not 1 + in 1 + in 1 + in 1; gte 2 + between 2; not 1 + lt 2 + in 1
+		assert.equal(count, 1 + 2 + 4 + 4 + 4);
 	});
 
 	test('counts the per-category form as its weights add up, for several resources and categories', () => {
 		const count = filterClauseCount(narrowingFor(payload));
 
 		// The held test 1; the complement, not 1 + in 1; each of two exclusions, not 1 + in 1 + its
-		// condition 1 + its missing clause 2; the unmarked clause, not 1 + in 1 + not 1, both global
-		// conditions 2 and their one missing clause 2, and HEART_STUDY's own test, not 1 + in 1 + its
-		// condition 1 + its missing clause 2.
-		assert.equal(count, 1 + 2 + 2 * 5 + (3 + 4 + 5));
+		// condition 1; the unmarked clause, not 1 + not 1 + in 1, both global conditions 2, and
+		// HEART_STUDY's own test, not 1 + in 1 + its condition 1.
+		assert.equal(count, 1 + 2 + 2 * 3 + (3 + 2 + 3));
 	});
 
 	test('counts the same for more held resources holding the same categories, since the form grows with categories alone', () => {
@@ -307,7 +302,7 @@ suite('filterClauseCount', () => {
 
 		const counts = [payload, more].map((rendered) => filterClauseCount(narrowingFor(rendered)));
 
-		assert.deepEqual(counts, [25, 25]);
+		assert.deepEqual(counts, [17, 17]);
 	});
 });
 
@@ -347,14 +342,7 @@ suite('guardedNarrowing', () => {
 					valueAt(narrowing, UNMARKED_LACKING),
 					(valueAt(narrowing, MEMBERS) as readonly unknown[]).length,
 				],
-				[
-					[HEART, LUNG, REEF],
-					[OTHER, SEALED],
-					[HEART, LUNG, REEF],
-					[COMMUNITY_GOVERNED, missing('data_category')],
-					[HEART],
-					5,
-				],
+				[[HEART, LUNG, REEF], [OTHER, SEALED], [HEART, LUNG, REEF], COMMUNITY_GOVERNED, [HEART], 5],
 			);
 			assert.deepEqual(guarded(narrowing), { kind: 'narrow', sqon: narrowing });
 		});
@@ -434,14 +422,16 @@ suite('guardedNarrowing', () => {
 
 		test('denies with rendering-mismatch an excluded condition altered', () => {
 			const narrowing = tampered((filter) =>
-				replacedAt(filter, [...FIRST_EXCLUSION_TEST, 0, 'content', 'value'], ['open']),
+				replacedAt(filter, [...FIRST_EXCLUSION_TEST, 'content', 'value'], ['open']),
 			);
 
 			assert.deepEqual(guarded(narrowing), RENDERING_MISMATCH);
 		});
 
-		test('denies with rendering-mismatch a narrowing with a missing clause dropped, which the parse refuses', () => {
-			const narrowing = tampered((filter) => removedAt(filter, FIRST_EXCLUSION_TEST, 1));
+		test("denies with rendering-mismatch a narrowing listing __missing__ beside an exclusion's condition, which the parse refuses", () => {
+			const narrowing = tampered((filter) =>
+				replacedAt(filter, FIRST_EXCLUSION_TEST, group('or', COMMUNITY_GOVERNED, missing('data_category'))),
+			);
 
 			assert.equal(parseRecordNarrowing(narrowing).success, false);
 			assert.deepEqual(guarded(narrowing), RENDERING_MISMATCH);
@@ -475,8 +465,8 @@ suite('guardedNarrowing', () => {
 		test('serves a narrowing whose count exactly meets the limit', () => {
 			const narrowing = narrowingFor(payload);
 
-			assert.equal(filterClauseCount(narrowing), 25);
-			assert.deepEqual(guarded(narrowing, 25), {
+			assert.equal(filterClauseCount(narrowing), 17);
+			assert.deepEqual(guarded(narrowing, 17), {
 				kind: 'narrow',
 				sqon: narrowing,
 			});
@@ -485,7 +475,7 @@ suite('guardedNarrowing', () => {
 		test('denies with filter-limit a narrowing whose count passes the limit by one', () => {
 			const narrowing = narrowingFor(payload);
 
-			assert.deepEqual(guarded(narrowing, 24), FILTER_LIMIT);
+			assert.deepEqual(guarded(narrowing, 16), FILTER_LIMIT);
 		});
 
 		test('runs only once the rendering guard passes, so a mismatch is never reported as a limit', () => {

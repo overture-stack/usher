@@ -244,8 +244,9 @@ export const walkProblems = (sqon: unknown): readonly ValidationProblem[] =>
  * schema of this package, since `@overture-stack/sqon` depends on zod directly and its copy can
  * differ from any other; its issues are never passed on, since they can quote the filter. A filter
  * it accepts passes when the walk accepts it, or when `parseRecordNarrowing` reads it as a rendered
- * record narrowing, whose missing clauses and authored conditions would be refused by the walk; a
- * filter refused by both is reported with the walk's problems.
+ * record narrowing, whose authored conditions, such as a `not` outside an `and` beside an `in`, the
+ * walk would refuse. Either way no clause lists `__missing__`, since the parser refuses it
+ * anywhere in a narrowing; a filter refused by both is reported with the walk's problems.
  */
 const sqonProblems = (sqon: unknown): readonly ValidationProblem[] => {
 	if (SqonSchema.safeParse(sqon).success) {

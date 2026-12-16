@@ -141,9 +141,9 @@ files alone:
         outcome             served, withheld or denied
         reason              why, in a sentence
 
-A record carries every category whose condition it matches, and lacking a field read by a condition
-counts as matching it. It is served when the principal holds record view on its resource for each of
-its categories, or for `global.unmarked` when it carries none, per
+A record carries a category only when its condition holds for it, and a record matching no category
+is unmarked. It is served when the principal holds record view on its resource for each of its
+categories, or for `global.unmarked` when it carries none, per
 [permissions-model.md](../permissions-model.md#the-visibility-rule).
 
 **A denial is its own outcome, never a withholding.** A record is `withheld` when the key narrows the
@@ -151,15 +151,18 @@ catalogue and the record falls outside the narrowing, and `denied` when the key 
 outright, as it does with `no-grants` for a principal holding nothing. Neither shows the record, and
 only the outcome tells a refusal from an empty result.
 
-`expectations.json` holds four cases, each judged against one key defining both global categories
-on `data_category`:
+The cases below each show a rule of their own in `expectations.json`, each judged against one key
+defining the global categories on `data_category`, except case 41, whose key defines one on
+`governance`:
 
-| Case | What its records show                                                                                                                                   |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 01   | A principal holding nothing is denied the catalogue as `no-grants`                                                                                      |
-| 10   | A VOID_INDEX record is withheld, being served and not held, while an unmarked HEART_STUDY record is served                                              |
-| 22   | The record carrying both categories is withheld, beside records carrying each alone, none, or an empty or absent category field, which reads as missing |
-| 23   | A value expected by no condition is served as unmarked, while a `controlled` record on the same study is withheld                                       |
+| Case | What its records show                                                                                                                                                                                                           |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01   | A principal holding nothing is denied the catalogue as `no-grants`                                                                                                                                                              |
+| 10   | A VOID_INDEX record is withheld, being served and not held, while an unmarked HEART_STUDY record is served                                                                                                                      |
+| 22   | The record carrying both categories is withheld, beside records carrying each alone, none, or an empty or absent category field, which matches no category                                                                      |
+| 23   | A value expected by no condition is served as unmarked, while a `controlled` record on the same study is withheld                                                                                                               |
+| 40   | A record matching no category, a blank category field included, is withheld from a principal holding every category but `global.unmarked`                                                                                       |
+| 41   | A category written to include blanks holds for a record whose field is blank, multi-valued with a restricted value, or unknown, when it holds no unrestricted value beside it, so it is withheld where the category is not held |
 
 **A later case fits without a change of shape**, since each input is open where a new mechanism would
 reach it: a key is whatever `validateRegistration` accepts, and a record can hold any field read by

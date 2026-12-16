@@ -38,8 +38,7 @@ catalogue: `deny` with a reason, `narrow` with a filter, or `allow`. Its job is 
 at its own service's hook. See "The adapter supplies the field name, and the Bridge builds the
 predicate" in [decisions.md](decisions.md).
 
-**Content declaring protection is withheld whenever access cannot be established (developer,
-2026-12-02).** This keeps protected content from being served by a deployment that cannot establish
+**Content declaring protection is withheld whenever access cannot be established (developer).** This keeps protected content from being served by a deployment that cannot establish
 access, or by a build that cannot enforce it. Four requirements hold for every ushered application:
 
 - **Protection follows the content's own declaration, never a switch.** Auth only enables access, so
@@ -57,8 +56,7 @@ access, or by a build that cannot enforce it. Four requirements hold for every u
   engine's index permissions do this, as do a relational database's table permissions or row-level
   security, and an object store's bucket policies. Where the store cannot, the first two requirements
   are all that hold, and the application's adapter design document says so.
-- **Where the data store can hold it, the content's own declaration lives with the data (developer,
-  2026-12-03).** An application's configuration can drift from what its data holds, so the store
+- **Where the data store can hold it, the content's own declaration lives with the data (developer).** An application's configuration can drift from what its data holds, so the store
   carries an `usher` value of its own, which every application reading the data or writing it sees,
   and which changes without moving the data. It holds one of three states, matched exactly, case
   included:
@@ -383,8 +381,8 @@ Per protected type, per request:
 5. **Otherwise narrow**, with one conjunction: the resources held, a `not` around the known
    resources not held, and, for each category, a `not` excluding its records within the held
    resources lacking it, plus one for unmarked records where some held resource lacks them. Each
-   category test carries a missing-field test for every field its condition reads, and the filter
-   grows with categories rather than resources.
+   category test is its condition alone, and the filter grows with categories rather than
+   resources.
 6. **For a derived artifact, the narrowing is the ceiling**: an `in` over the configured resources the
    principal holds, record `view` on every category each offers, and a `not` around an `in` over the
    complement, so an artifact passes only when its provenance is non-empty and lies wholly within
@@ -395,7 +393,7 @@ category is a condition in the category mapping, and `unmarked` has no condition
 records matching none. So the filter's exclusions are negative where the resource test is positive,
 which is inherent to requiring every category a record matches, and it is where the guards in
 [decisions.md](decisions.md) come from: the Bridge checks the rendered filter against its payload,
-and a record missing a field a condition reads counts as in that category.
+and a record matches a category only when its condition holds for it.
 
 **How the clauses compose, which is an invariant rather than an implementation note.**
 
@@ -472,7 +470,7 @@ each must be checked rather than assumed:
   it matches. The adapter's startup check refuses a
   catalogue holding records with more than one resource value, with a message naming how many and
   never a value; where the engine refuses the check itself, because inline scripts are disabled or
-  the field has no doc values, the catalogue is refused too, naming why. Decided 2026-10-20, replacing
+  the field has no doc values, the catalogue is refused too, naming why. Decided, replacing
   an earlier plan for report-only sampling that left the catalogue running: a reported violation is a
   live disclosure, so it fails closed. Drift after startup is what the complement test covers, and a
   second value registered nowhere is the residual, held by the contract.
@@ -623,6 +621,7 @@ captured in the component description.
 **Adapter (per-app, e.g. The Arranger adapter), specific to each integration:**
 
 - Supply the Bridge, for each catalogue it serves, the field names its mapping uses
+- Refuse, at startup, a category condition on a field the index lacks
 - Read each request's enforcement results from the request context, and apply each catalogue's
   result at the app's own hook: deny, narrow and allow, each by its own expression
 - TTL, grace period, and poll interval must be configurable per Bridge
@@ -902,14 +901,16 @@ is validated at startup and what happens when validation fails.
 A second consideration in choosing a filter shape: **how the filter degrades under
 misconfiguration.** An exclusion filter built from a condition on a field that is misspelled or
 absent from the target schema may match everything (since `NOT(matches nothing)` compiles to
-match-all), degrading toward full access; the released rendering is exclusionary, so its guard is
-the startup check refusing a condition on a field the index mapping lacks, and the missing-field test
-counting a record without the field as in the category. An inclusion filter under the same conditions degrades toward no
-access. Where a target service's type system allows it, prefer the shape that degrades toward
-denial, and supplement it with startup validation that catches the misconfiguration before any
-request is served. The adapter-specific design doc (in that service's repo) records which shape
-was chosen and why. See the Arranger adapter design for a concrete worked example of this
-tradeoff: [`arranger-auth/usher-adapter.md`](https://github.com/overture-stack/arranger/blob/main/.dev/docs/arranger-auth/usher-adapter.md).
+match-all), degrading toward full access. A condition on a misspelled or absent field matches
+nothing, or under a `not`, everything. Its records then fall to whatever other category they match,
+or are staged when they match none. Arranger's startup check, refusing a condition on a field its
+mapping lacks, is the only guard against records falling to another category. An inclusion filter
+under the same conditions degrades toward no access. Where a target service's type system allows it,
+prefer the shape that degrades toward denial, and supplement it with startup validation that catches
+the misconfiguration before any request is served. The adapter-specific design doc (in that
+service's repo) records which shape was chosen and why. See the Arranger adapter design for a
+concrete worked example of this tradeoff:
+[`arranger-auth/usher-adapter.md`](https://github.com/overture-stack/arranger/blob/main/.dev/docs/arranger-auth/usher-adapter.md).
 
 ### Authorization unit chain
 

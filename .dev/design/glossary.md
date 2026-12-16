@@ -15,33 +15,62 @@ separate home: [terminology usage rules](../docs/atlas/roadmap/terminology-usage
 
 ## Who is asking
 
-Five terms name entities on the asking side of a decision. The relationships between them are the
-point: they are not five names for one thing.
+The terms below name entities on the asking side of a decision. The relationships between them are
+the point: they are not several names for one thing.
 
 **Principal** _(a stance at request time, not a stored type)_
-Whoever asks to use a capability.
+A human or an application that makes requests.
 
 Requests come in two kinds: to an ushered service for its records, and to Usher's own API to change
 who may reach them. This is the default technical term throughout the design documents, and it
 carries no assumption of humanity, which matters because a service is subject to exactly the same
-decisions on exactly the same terms. Matches the term's use in AWS IAM, Kerberos and JAAS.
+decisions on exactly the same terms. Matches the term's use in AWS IAM, Google Cloud IAM, Kerberos
+and JAAS. A request made by one principal for another involves both, and is decided by the grants of
+the principal it is made for, as AWS decides a request made by a service for a user by the user's
+permissions; see Delegate below, and [delegated-access.md](delegated-access.md).
 
 **Person** _(the lay term for principal, used deliberately)_
 The same thing, in reader-facing prose. Onboarding and introductory documents say "person" because
 it reads more naturally, and they say so explicitly rather than leaving a reader to discover that a
-pipeline is also meant. Person and principal denote the same set: both cover users and clients.
+pipeline is also meant. Person and principal denote the same set: both cover humans and
+applications.
 
-**User** and **client** _(the two kinds of principal, following Keycloak's own split)_
-A **user** is a human account. A **client** is an application or service acting on its own behalf.
-Usher treats them identically, and neither is a synonym for principal: principal is the category,
-these are its two members.
+**User** and **service account** _(the two kinds of account, following Keycloak's own split)_
+A **user** is a human's account. A **service account** is an application's own account, for when it
+acts as itself rather than for a person.
+
+Usher treats them identically. Neither is a synonym for principal: a principal is whoever makes a
+request, and a user or service account is the account it makes the request under. A service account
+authenticates with Keycloak's client credentials, as Lyric does to create a resource at submission
+time; see [admin-model.md](admin-model.md).
+
+**Client**
+An application that makes requests to a server.
+
+The OAuth 2.0 sense (RFC 6749), where a client makes requests on behalf of the resource owner, and
+Kerberos's, where it uses a network service on behalf of a user. A client is a principal and the
+client of whichever server it calls: an MCP server calling a search server is that search server's
+client, and every ushered service is a client of the Controller. A sign-in token's `azp` names the
+client it was issued to. A client acting as itself uses a service account.
 
 _Disambiguation:_ [client](#client)
 
-**Service account**
-A non-human identity used by Overture services (for example Lyric) to perform system-level
-operations in Usher, such as creating a resource at submission time. Authenticated via Keycloak
-client credentials, not user sessions. See [admin-model.md](admin-model.md).
+**Delegate**
+A client acting for another principal.
+
+It holds no access of its own on that request: the grants of the principal it acts for decide, and
+Usher records the delegate beside them. Acting for another is delegation, as RFC 8693 and OAuth call
+it. RFC 8693 names the acting party its actor, which in Usher is the delegate; see [actor](#actor).
+
+**Actor**
+Whoever an audit event records as having acted.
+
+In a request made by a delegate for a principal, the actor is that principal, the one for whom the
+request is made. Otherwise it is the principal acting, anonymous where no identity was established,
+an ushered application using its key, or the system. Audit events carry it as `actorId` and
+`actorType`.
+
+_Disambiguation:_ [actor](#actor)
 
 **First user**
 The identity-provider account that nominates Usher's first admin, possibly itself, and holds no
@@ -55,7 +84,7 @@ account, so they are not users.
 
 **Identity**
 What the identity provider validates and asserts _about_ a principal: the answer to who someone is,
-where the principal is the actor asking. Usher records each of a principal's identities as one
+where the principal is the one asking. Usher records each of a principal's identities as one
 identity provider account, issuer and subject, on a `user_identities` row. A principal holds exactly
 one in the first release.
 
@@ -721,6 +750,13 @@ Settings are distinct from the Controller's environment, which holds what comes 
 its secrets, how it reaches its store, and the identity provider's identifiers. Those are never
 called settings.
 
+**Shorthand**
+A way of writing a condition, a category or a grant on one line for reading, accepted by no API.
+
+An example is `controlled = in(consent, [controlled])`. Each form maps one-to-one to SQON JSON, which
+is always the contract. The forms are listed in
+[Reading a condition, a category or a grant on one line](../../docs/concepts.md#reading-a-condition-a-category-or-a-grant-on-one-line).
+
 **Staged records**
 Records placed at no level, held in the category `global.unmarked`.
 
@@ -1063,13 +1099,14 @@ This table is the index. A term whose collision needs more than a row is expande
 | Term                      | Comes from                | Means there                                                                       | In Usher                                                                                                                                                        |
 | ------------------------- | ------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sub`, subject            | OIDC, Keycloak            | the identifier of the authenticated account                                       | the identifier **of** a principal, not the principal itself. Stored as `idp_subject_id`, beside its issuer, on one of the principal's identities                |
-| user                      | Keycloak                  | a human account in a realm                                                        | a human principal. One of the two kinds                                                                                                                         |
-| client                    | Keycloak                  | an application authenticating as itself                                           | a machine principal. The other kind                                                                                                                             |
+| user                      | Keycloak                  | a human account in a realm                                                        | the same: a human's account. The other kind of account is the service account                                                                                   |
+| client                    | OAuth 2.0, Keycloak       | an application making requests to a server, for a resource owner or as itself     | the same: a principal, and the client of the server it calls. Acting as itself, it uses a service account                                                       |
 | group                     | Keycloak                  | a collection of users in a realm                                                  | a separate entity. A Keycloak group may be mapped onto an Usher group; the two stay distinct                                                                    |
 | role                      | Keycloak                  | a realm or client role, held in the IdP                                           | a separate entity. Usher's roles (`viewer`, `owner`) are named on `grants` rows in Usher's own store, and Keycloak's are coarse assignments it keeps for itself |
 | scope                     | OAuth 2.0                 | a string limiting what a token permits                                            | **nothing.** What a grant permits is carried as permissions per category                                                                                        |
 | authorization server      | OAuth 2.0                 | the component that authenticates a person and issues them an access token         | **Keycloak.** Usher's Controller decides what an already-authenticated principal may reach, and issues tokens to applications                                   |
 | audience, `aud`           | OAuth 2.0 Token Exchange  | the service a token is issued for                                                 | the same, unchanged                                                                                                                                             |
+| actor, `act`              | OAuth 2.0 Token Exchange  | the party acting for the token's subject                                          | the **delegate**, recorded as `delegationChain`. Usher's actor is whoever an audit event records as having acted                                                |
 | subject, resource, action | XACML                     | three of the four request categories                                              | subject becomes principal; resource is unchanged; action becomes permission                                                                                     |
 | PDP, PAP, PEP             | XACML                     | decision, administration and enforcement points                                   | the same, and used as-is                                                                                                                                        |
 | group, policy             | EGO                       | study groups, and access policies attached to them                                | retired. An EGO group maps to a resource, an EGO policy to the grants on it                                                                                     |
@@ -1120,6 +1157,19 @@ carrying the explanation itself, so a definition stays a definition. A term earn
 reading it with the wrong meaning produces an understanding that is plausible and wrong, rather than
 merely unfamiliar.
 
+### Actor
+
+**In OAuth 2.0 Token Exchange (RFC 8693)**, the actor is the party acting for the token's subject,
+named in its `act` claim.
+
+**In XACML**, a subject is "an actor whose attributes may be referenced by a predicate": the actor
+is whoever makes a request.
+
+**Here:** the actor is whoever an audit event records as having acted, carried as `actorId` and
+`actorType`. In a request made by a delegate for a principal, that is the principal for whom the
+request is made. RFC 8693's actor is the delegate, recorded beside it: the token's `azp` as
+`clientId`, and each party named in its `act` claim as `delegationChain`.
+
 ### Atomic
 
 **In transactions and databases**, an operation is atomic when it either completes entirely or does
@@ -1134,13 +1184,15 @@ that use has been replaced with the plain phrase, "a resource cannot be divided"
 
 ### Client
 
-**In Keycloak**, a client is an application authenticating as itself. A client using the
-client-credentials grant is materialized as a _service account user_, so it arrives carrying a
-user-shaped identity.
+**In OAuth 2.0 and Keycloak**, a client is an application making requests to a server, for a
+resource owner or as itself. Keycloak materializes a client using the client-credentials grant as a
+_service account user_, so it arrives carrying a user-shaped identity.
 
-**Here:** a client is a machine principal, one of the two kinds. Keycloak's shape is why `users`
-covers both kinds without a second table, and why a machine principal can look like a human one on
-the wire without being treated differently.
+**Here:** the same. A client is a principal, and the client of whichever server it calls, so one
+application can be the client of one server and the server of other clients. Acting as itself it
+uses a service account. Keycloak's shape is why `users` covers people and service accounts without
+a second table, and why a service account can look like a human one without being treated
+differently.
 
 ### Group
 
@@ -1233,5 +1285,5 @@ authenticating through Keycloak and through Microsoft Entra ID is one principal 
 source. Usher does not currently use it. If it ever does, it is the event vocabulary's
 word and not this one, since the event model does not inherit the policy model's terms.
 
-**Here:** subject means the `sub` claim and nothing else. Where the actor is meant, the word is
-principal.
+**Here:** subject means the `sub` claim and nothing else. Where the party itself is meant, the word
+is principal.

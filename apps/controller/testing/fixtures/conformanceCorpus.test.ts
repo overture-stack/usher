@@ -137,13 +137,13 @@ const corpusDirectory = async (context: TestContext, files: Readonly<Record<stri
 const CORRECTED_FORM = /the suites read its corrected form/u;
 
 suite("the corpus's case lists", () => {
-	test('name every case from 01 to 39 once, in one list each, each unreached or omitted case with its reason', () => {
+	test('name every case from 01 to 41 once, in one list each, each unreached or omitted case with its reason', () => {
 		const named = [
 			...Object.keys(CORPUS_CASES.replayed),
 			...Object.keys(CORPUS_CASES.unreachable),
 			...Object.keys(CORPUS_CASES.omitted),
 		];
-		const numbered = Array.from({ length: 39 }, (_, index) => String(index + 1).padStart(2, '0'));
+		const numbered = Array.from({ length: 41 }, (_, index) => String(index + 1).padStart(2, '0'));
 
 		assert.equal(new Set(named).size, named.length);
 		assert.deepEqual(named.toSorted(), [...numbered, '19b', '24b', '24c'].toSorted());

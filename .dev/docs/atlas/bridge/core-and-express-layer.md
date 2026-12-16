@@ -83,7 +83,7 @@ carry.
   [test plan](../../bridge-tests.md) answers 400 to any other scheme.
 - The Bridge never refuses a credential the Controller would accept
   ([decisions.md](../../../design/decisions.md#the-bridges-cache-is-keyed-by-the-sign-in-token-never-by-a-claim-inside-it)).
-- The Bridge therefore checks no signature (decided in decisions.md on 2026-10-06). The research is
+- The Bridge therefore checks no signature (decided in decisions.md). The research is
   in
   [Sign-in signature precheck](signin-signature-precheck.md).
 - Two `Authorization` lines, a scheme other than `Bearer`, or an `access_token` query parameter get
@@ -120,7 +120,7 @@ carry.
 - A bound of 64 exchanges in flight for each Bridge answers 503 beyond it. It is a constant with no
   setting, and bounds only the Bridge's own memory. The Controller paces exchanges and tells its
   Bridges to back off with `Retry-After`, since a bound each Bridge set for itself would multiply
-  with the replicas ([decisions.md](../../../design/decisions.md), decided on 2026-10-06).
+  with the replicas ([decisions.md](../../../design/decisions.md), decided).
 - Each exchange carries its own timeout, from an `AbortController` that a `setTimeout` aborts, never
   tied to one request.
 - The anonymous refresh runs outside the bound, in its own single flight.
@@ -240,7 +240,7 @@ carry.
 - The request-access validator checks each state's exact members, requires `openTierOnly` of every
   principal without a confirmed credential and of every suspended one, and refuses a `none`
   principal that is suspended and an `unconfirmed` one that is not.
-- Only a poll answered within its deadline is a check (decided on 2026-10-06, in
+- Only a poll answered within its deadline is a check (decided in
   [security-workflow.md](../../../design/security-workflow.md#revocation-channel-integrity-and-fail-secure-behaviour)),
   and the [notice stream](revocation-notice-stream.md) note builds on it. A poll left open past its
   deadline D is aborted at D, and any abort counts as no check.
@@ -1102,7 +1102,7 @@ caught by the other:
   key's global conditions and each lacking resource's own conditions.
 
 Lists compare as sets, and conditions by their JSON once `normalizedCondition` has normalized them.
-A filter the parse refuses, which includes one with a missing clause dropped, or any difference
+A filter the parse refuses, which includes one holding `__missing__`, or any difference
 denies the key with `rendering-mismatch`, and `catalogue.renderingMismatch` is logged as critical. Each
 rendering runs its own guard, under the capability it enforces, `record.view` or `artifact.create`, and
 the event names it.
@@ -1115,7 +1115,6 @@ is counted. `filterClauseCount` weighs each node by its operator, read through S
 | Node                                         | Weight                        |
 | -------------------------------------------- | ----------------------------- |
 | `in`, whatever the number of values it lists | 1                             |
-| `in` on `__missing__`                        | 2                             |
 | `gt`, `gte`, `lt`, `lte` or `between`        | 2                             |
 | `not`                                        | 1, beside what it holds       |
 | `and`, `or`                                  | nothing beyond what they hold |
@@ -1162,8 +1161,8 @@ deny the key first, by name and with an event (reasoned).
 - One rendered narrowing, holding a complement of two, two exclusions and an unmarked clause, was
   tampered with seven ways, and each was denied with `rendering-mismatch`: one exclusion removed, a
   lacking list shortened by one resource, a complement missing a value, an extra held resource, the
-  unmarked clause dropped, an excluded condition altered, and a missing clause dropped, which the
-  parse refuses. The narrowing as rendered was served (run).
+  unmarked clause dropped, an excluded condition altered, and an `in` listing `__missing__` added beside an
+  exclusion's condition, which the parse refuses. The narrowing as rendered was served (run).
 - Checked against a payload serving one resource more, that narrowing was denied with
   `rendering-mismatch`. Against a payload serving one fewer that the key still lists, the narrowing
   rendered for it kept that resource in its complement and was served, and with the resource

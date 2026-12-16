@@ -505,6 +505,19 @@ suite('validateCategoryCondition', () => {
 			});
 		}
 
+		for (const [description, operator, value] of [
+			['an in', 'in', ['controlled']],
+			['a gte', 'gte', 18],
+		] as const) {
+			test(`refuses ${description} clause naming __missing__ as its field`, () => {
+				const result = validateCategoryCondition(
+					nestedSecond({ content: { fieldName: '__missing__', value }, op: operator }),
+				);
+
+				assertRefusedFor(result, 'condition.content[1]', CONDITION_RULES.namesField);
+			});
+		}
+
 		test('refuses clause content that is not a map, by the walk alone', () => {
 			const result = walkResult(nestedSecond({ content: 'data_category', op: 'in' }));
 

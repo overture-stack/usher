@@ -1738,6 +1738,112 @@
 				},
 				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
 			}
+		},
+		{
+			"id": "case-40",
+			"case": "40",
+			"description": "Every global category is held on REEF_ARCHIVE, and global.unmarked is not. A record matching no category is staged, a blank category field included, and none is served to her.",
+			"notes": "Implementable: a record matches a category only when its condition holds, so a record whose category field is absent, empty or outside every condition is unmarked and reached only by a holder of global.unmarked on its resource.",
+			"payload": {
+				"payloadVersion": 1,
+				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
+				"iss": "https://usher.example.org",
+				"aud": "arranger-prod",
+				"iat": 1767225600,
+				"exp": 1767225900,
+				"generatedAt": 1767225600,
+				"permissions": {
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"LUNG_COHORT": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"REEF_ARCHIVE": {
+						"global.anyone": {
+							"record": ["count", "view", "export"],
+							"artifact": ["create"]
+						},
+						"global.community-governed": {
+							"record": ["count", "view", "export"],
+							"artifact": ["create"]
+						},
+						"global.controlled": {
+							"record": ["count", "view", "export"],
+							"artifact": ["create"]
+						},
+						"global.signed_in": {
+							"record": ["count", "view", "export"],
+							"artifact": ["create"]
+						}
+					}
+				},
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
+				"resourceCategories": {
+					"HEART_STUDY": [],
+					"LUNG_COHORT": [],
+					"REEF_ARCHIVE": []
+				},
+				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
+			}
+		},
+		{
+			"id": "case-41",
+			"case": "41",
+			"description": "community-governed is defined on its own field as tribal-council, or any value but none, so a record whose governance field is absent, empty, holds tribal-council, or is unknown, when it holds no unrestricted value beside it, carries it. She holds anyone and controlled on REEF_ARCHIVE, and not community-governed.",
+			"notes": "Implementable: an or of an in and a not around an in holds for a record lacking the field, in the evaluator and in the search engine alike, so the category's own condition restricts a blank.",
+			"payload": {
+				"payloadVersion": 1,
+				"sub": "8f14e45f-ceea-467a-9c1a-1b0e4d9c6f2b",
+				"iss": "https://usher.example.org",
+				"aud": "arranger-prod",
+				"iat": 1767225600,
+				"exp": 1767225900,
+				"generatedAt": 1767225600,
+				"permissions": {
+					"HEART_STUDY": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"LUNG_COHORT": {
+						"global.anyone": {
+							"record": ["count", "view", "export"]
+						}
+					},
+					"REEF_ARCHIVE": {
+						"global.anyone": {
+							"record": ["count", "view", "export"],
+							"artifact": ["create"]
+						},
+						"global.controlled": {
+							"record": ["count", "view", "export"],
+							"artifact": ["create"]
+						}
+					}
+				},
+				"globalCategories": [
+					"global.anyone",
+					"global.community-governed",
+					"global.controlled",
+					"global.signed_in"
+				],
+				"resourceCategories": {
+					"HEART_STUDY": [],
+					"LUNG_COHORT": [],
+					"REEF_ARCHIVE": []
+				},
+				"servedResources": ["HEART_STUDY", "LUNG_COHORT", "REEF_ARCHIVE", "VOID_INDEX"]
+			}
 		}
 	]
 }

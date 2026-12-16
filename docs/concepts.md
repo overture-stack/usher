@@ -251,6 +251,46 @@ The category names the protected dimension; the category grant says who is grant
 Two users with the same role in the same resource can have meaningfully different views of the data
 depending on their category grants.
 
+### Reading a condition, a category or a grant on one line
+
+A condition, a category or a grant can be read on one line, such as `controlled = in(consent, [controlled])`. This **shorthand** is a reading aid for this model, accepted by no API: the JSON is always the contract, and each form maps one-to-one to it. A condition is SQON, Arranger's JSON filter format: a tree of leaves, each testing one field, and groups combining them.
+
+| Part                   | Shorthand                                                       | What it says                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| SQON leaf              | `in(consent, [controlled])`                                     | a field name, an operator and values                                                                                                |
+| SQON group             | `and(in(access_level, [restricted]), not(in(consent, [open])))` | `and`, `or` or `not` around other nodes                                                                                             |
+| Category               | `controlled = in(consent, [controlled])`                        | a name for a condition                                                                                                              |
+| Resource               | `HEART_STUDY = in(study_id, [HEART_STUDY])`                     | a field name and one value                                                                                                          |
+| Grant                  | `grant(HEART_STUDY, controlled, viewer, until 2027-06-30)`      | the resource, the category, the role and the expiry                                                                                 |
+| What one grant reaches | `and(in(study_id, [HEART_STUDY]), in(consent, [controlled]))`   | a record matching both the resource and the category                                                                                |
+| A category not held    | `not(indigenous_data)`                                          | joined to the row above with `and`, so a record carrying a category not granted to the person is withheld, whatever else it carries |
+
+The leaf `in(consent, [controlled])` is this node:
+
+```json
+{
+  "op": "in",
+  "content": { "fieldName": "consent", "value": ["controlled"] }
+}
+```
+
+The group `and(in(access_level, [restricted]), not(in(consent, [open])))` nests leaves in the same way:
+
+```json
+{
+  "op": "and",
+  "content": [
+    { "op": "in", "content": { "fieldName": "access_level", "value": ["restricted"] } },
+    {
+      "op": "not",
+      "content": [{ "op": "in", "content": { "fieldName": "consent", "value": ["open"] } }]
+    }
+  ]
+}
+```
+
+The last two rows show one grant at a time. The filter Usher sends an application combines all of the person's grants, on this resource and on others.
+
 ### Privileged roles
 
 Beyond the resource-level roles (`owner`, `viewer`), Usher defines one role with broader scope, and actions taken in it are always logged as auditable events. Usher has no custodian role, so no one can be appointed to govern a category across datasets.

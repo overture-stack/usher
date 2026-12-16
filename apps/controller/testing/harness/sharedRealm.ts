@@ -136,7 +136,9 @@ const EGO_IMPORT_ADDITIONS: readonly KeycloakPerson[] = Object.freeze([
 /**
  * The one realm a run's shared Keycloak imports: the address realm, the listing cast, the egoImport
  * accounts and the registrar's, with the clients of each: the management client, the directory client,
- * and `lyric-svc`, a confidential client with a service account, whose tokens name the management API.
+ * `lyric-svc`, a confidential client with a service account, whose tokens name the management API, and the
+ * delegated-access pair: `mcp-host-test`, a public client whose tokens name `mcp-server-test`, and
+ * `mcp-server-test`, a confidential client allowed to exchange them (standard token exchange).
  * Duplicate addresses are allowed, so sign-in is by username.
  *
  * @param options the first-user role and the management API's audience and client, each the harness's by default.
@@ -155,6 +157,8 @@ export const sharedRealmOptions = ({
 		clients: [
 			...address.clients,
 			{ audiences: [managementAudience], clientId: 'lyric-svc', secret: freshPassword() },
+			{ audiences: ['mcp-server-test'], clientId: 'mcp-host-test' },
+			{ audiences: [], clientId: 'mcp-server-test', secret: freshPassword(), standardTokenExchange: true },
 		],
 		duplicateEmailsAllowed: true,
 		people: [

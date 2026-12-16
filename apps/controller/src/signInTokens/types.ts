@@ -88,11 +88,18 @@ export type SignInClaimsRefusal = 'otherAudience' | 'otherType' | CurrencyRefusa
 /**
  * What a sign-in token's claims gave the exchange: the subject it acts for, with the token's session
  * and its `exp` in seconds since the Unix epoch; or a refusal, naming the token's `sub` in
- * `refusedSubject` where the audit trail names it for that reason.
+ * `refusedSubject` where the audit trail names it for that reason, and, under that same condition and
+ * as `delegationOf` reads them, its `clientId` and `delegationChain`.
  */
 export type SignInClaimsReading =
 	| { expiresAt: number; kind: 'accepted'; session: Session; subject: string }
-	| { kind: 'refused'; reason: SignInClaimsRefusal; refusedSubject?: string };
+	| {
+			clientId?: string;
+			delegationChain?: readonly string[];
+			kind: 'refused';
+			reason: SignInClaimsRefusal;
+			refusedSubject?: string;
+	  };
 
 /** Why a signed token is refused by its contents, read before its signature is checked: unreadable as one, or for what it carries. */
 export type ContentsRefusal = SignInClaimsRefusal | 'unreadableToken';
@@ -112,9 +119,12 @@ export type SignInRefusal =
 /**
  * A credential refused, and recorded as a `token.exchange` event of its own, `result` denied: its
  * reason, and the token's `sub` in `refusedSubject` only where the token verified and the audit trail
- * names it for that reason.
+ * names it for that reason. Its `clientId` and `delegationChain`, as `delegationOf` reads them, are
+ * given only with `refusedSubject`, so a token whose signature did not verify gives neither.
  */
 export interface RecordedRefusal {
+	clientId?: string;
+	delegationChain?: readonly string[];
 	kind: 'recorded';
 	reason: SignInRefusal;
 	refusedSubject?: string;

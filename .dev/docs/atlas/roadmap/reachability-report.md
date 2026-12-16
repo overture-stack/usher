@@ -34,9 +34,10 @@ rather than giving it.
 such as Arranger, which already applies each person's narrowing to its own queries. Usher supplies
 the person's permissions; the application counts.
 
-**The missing-field bucket is for fixing data.** A record missing a field that a category's
-condition reads counts as in that category, which keeps it restricted. Shown separately, those
-records tell an owner where the data has gaps, rather than reading as deliberate restrictions.
+**The unmarked bucket is for fixing data.** A record whose category field is blank matches no
+category, so it is unmarked and reached only by holders of `global.unmarked` on its resource. Shown
+separately, those records tell an owner where the data has gaps, rather than reading as deliberate
+restrictions.
 
 ## Open
 

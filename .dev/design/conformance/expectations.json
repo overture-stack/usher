@@ -6,7 +6,7 @@
 		"purpose": "Conformance expectations: what an application serves one principal through one key, record by record. With the payload in principals.json, each case holds everything needed to check it.",
 		"readFirst": "README.md in this directory",
 		"records": "Each record judged: its values by field name, the key's resource field among them, its outcome, and the reason for it.",
-		"rule": "A record carries every category whose condition it matches, and lacking a field read by a condition counts as matching it. It is served when the principal holds record view on its resource for each of its categories, or for global.unmarked when it carries none: permissions-model.md, The visibility rule."
+		"rule": "A record carries a category only when its condition holds for it, and a record matching no category is unmarked. It is served when the principal holds record view on its resource for each of its categories, or for global.unmarked when it carries none: permissions-model.md, The visibility rule."
 	},
 	"cases": [
 		{
@@ -257,14 +257,14 @@
 						"study_id": "REEF_ARCHIVE"
 					},
 					"outcome": "withheld",
-					"reason": "An empty category field reads as missing, so it counts as carrying every category, community-governed among them."
+					"reason": "An empty category field matches no category, so the record is staged, and she holds no staged record on REEF_ARCHIVE."
 				},
 				{
 					"fields": {
 						"study_id": "REEF_ARCHIVE"
 					},
 					"outcome": "withheld",
-					"reason": "An absent category field reads as missing, as an empty one does, so it counts as carrying every category."
+					"reason": "An absent category field matches no category, as an empty one does, so the record is staged and withheld from her."
 				},
 				{
 					"fields": {
@@ -403,6 +403,37 @@
 					},
 					"outcome": "withheld",
 					"reason": "It is staged on LUNG_COHORT, which she does not own, so she holds none of its staged records."
+				},
+				{
+					"fields": {
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "An absent category field matches no category, so the record is staged, and she holds HEART_STUDY's staged records by owning it."
+				},
+				{
+					"fields": {
+						"data_category": [],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "An empty category field matches no category, as an absent one does, so the record is staged and reaches her as HEART_STUDY's owner."
+				},
+				{
+					"fields": {
+						"data_category": ["controlled"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "withheld",
+					"reason": "It carries controlled, which she does not hold on HEART_STUDY: owning a resource reaches its staged records, never its other categories."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"study_id": "HEART_STUDY"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone, held on HEART_STUDY."
 				}
 			]
 		},
@@ -558,6 +589,231 @@
 					},
 					"outcome": "served",
 					"reason": "It carries anyone and controlled, both held on HEART_STUDY once her curator grant on controlled is accepted."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["community-governed"]
+							},
+							"op": "in"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-40",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["open"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone, held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["registered"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries signed_in, held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["controlled"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries controlled, held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["community-governed"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries community-governed, held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "An absent category field matches no category, so the record is staged, and she holds no staged record on REEF_ARCHIVE: holding every other category does not reach it."
+				},
+				{
+					"fields": {
+						"data_category": [],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "An empty category field matches no category, as an absent one does, so the record is staged and withheld from her."
+				},
+				{
+					"fields": {
+						"data_category": ["restricted"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "No condition expects restricted, so it carries no category and is staged."
+				}
+			]
+		},
+		{
+			"keyRegistration": {
+				"categories": {
+					"global": {
+						"global.anyone": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["open"]
+							},
+							"op": "in"
+						},
+						"global.community-governed": {
+							"content": [
+								{
+									"content": {
+										"fieldName": "governance",
+										"value": ["tribal-council"]
+									},
+									"op": "in"
+								},
+								{
+									"content": [
+										{
+											"content": {
+												"fieldName": "governance",
+												"value": ["none"]
+											},
+											"op": "in"
+										}
+									],
+									"op": "not"
+								}
+							],
+							"op": "or"
+						},
+						"global.controlled": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["controlled"]
+							},
+							"op": "in"
+						},
+						"global.signed_in": {
+							"content": {
+								"fieldName": "data_category",
+								"value": ["registered"]
+							},
+							"op": "in"
+						}
+					}
+				},
+				"kind": "record",
+				"resourceFieldName": "study_id"
+			},
+			"principalId": "case-41",
+			"records": [
+				{
+					"fields": {
+						"data_category": ["open"],
+						"governance": ["none"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone alone, since its governance is none, and anyone is held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "Its governance field is absent, so community-governed's condition holds for it, and community-governed is not held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"governance": [],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "Its governance field is empty, so community-governed's condition holds for it, as for an absent one."
+				},
+				{
+					"fields": {
+						"data_category": ["controlled"],
+						"governance": ["tribal-council"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "It carries controlled and community-governed, and community-governed is not held: a record needs each of its categories held."
+				},
+				{
+					"fields": {
+						"data_category": ["controlled"],
+						"governance": ["none"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries controlled alone, held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"governance": ["none", "tribal-council"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "Its governance holds tribal-council beside none, so community-governed's condition holds for it, and community-governed is not held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"governance": ["weird"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "withheld",
+					"reason": "Its governance is unknown and holds no none beside it, so community-governed's condition holds for it, and community-governed is not held on REEF_ARCHIVE."
+				},
+				{
+					"fields": {
+						"data_category": ["open"],
+						"governance": ["none", "weird"],
+						"study_id": "REEF_ARCHIVE"
+					},
+					"outcome": "served",
+					"reason": "It carries anyone alone: a record holding the unrestricted value beside an unknown one carries no restricted category, so community-governed's condition does not hold for it."
 				}
 			]
 		}

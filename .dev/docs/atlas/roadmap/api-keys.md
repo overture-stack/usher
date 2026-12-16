@@ -100,7 +100,7 @@ once, at creation. Disregarding is quiet and happens on every use.
 Nothing is lost expressively. An additive model says what a key may do, so "everything except X" is
 written as the list without X, and DENY was only ever a way of saying that subtractively.
 
-**Any change to the plugin made for Usher ships as a new major version** (the developer, 2026-10-09).
+**Any change to the plugin made for Usher ships as a new major version** (the developer).
 Song and Score consume the plugin today, so a major version is what tells them a release behaves
 differently rather than letting a range they pin pick it up.
 

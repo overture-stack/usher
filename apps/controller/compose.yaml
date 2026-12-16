@@ -80,7 +80,7 @@ services:
         - -c
         - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /realms/overture/.well-known/openid-configuration HTTP/1.0\r\n\r\n' >&3 && head -n 1 <&3 | grep -q ' 200 '
       timeout: 5s
-    image: quay.io/keycloak/keycloak:26.8.0
+    image: quay.io/keycloak/keycloak:26.8.2
     ports:
       - 127.0.0.1:8080:8080
       # The controller's, under the image profile, since it shares this service's network namespace.

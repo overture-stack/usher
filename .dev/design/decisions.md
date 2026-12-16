@@ -785,7 +785,7 @@ and [schema.md](schema.md) § Applications.
 
 ### A category is a condition over records, and a record needs every category it matches
 
-**Decided 2026-10-20, once the adapter's and the Bridge's changes had been sized.** A category is a named
+**Decided once the adapter's and the Bridge's changes had been sized.** A category is a named
 condition over a catalogue's records, written in SQON in the catalogue's **category mapping**: the
 Usher registration kept beside the catalogue's configuration. "This field holds this value" is the
 simplest condition. Usher holds only the names, the category mapping says which records each name
@@ -870,16 +870,17 @@ resources whose unmarked records are not held. The Bridge renders:
     and( in(<resource field>, [the resources held]),
          not( in(<resource field>, [the known resources not held]) ),
          not( and( in(<resource field>, lacking(c)), c ) )      for each category c with a lacking list
-         not( and( in(<resource field>, lacking(unmarked)),
-                   not( or( every global category's test,
-                            every lacking resource on the record carries one of its own ) ) ) )
+         not( and( not( or( every global category's test,
+                            every lacking resource on the record carries one of its own ) ),
+                   in(<resource field>, lacking(unmarked)) ) )
                                                                when lacking(unmarked) is not empty
     )
 
-Each `c` stands for its condition together with a missing-field test for every field the condition
-reads. A record escapes the unmarked clause only if a global category holds for it, or every one of
-its resources lacking `unmarked` carries a category of its own; a resource defining none can only be
-covered by a global. So no resource's unmarked records pass by matching another resource's
+Each `c` stands for its condition alone: a record matches a category only when the condition holds for
+it. A lacking list comes first in an exclusion and last in the unmarked clause, which is how a reader
+tells the two apart. A record escapes the unmarked clause only if a global category's condition holds
+for it, or every one of its resources lacking `unmarked` carries a category of its own; a resource
+defining none can only be covered by a global. So no resource's unmarked records pass by matching another resource's
 category, a multi-valued record included. The known resources
 are the registered resource list, or else every resource named by the payload, and the known resources
 not held are those minus the ones held with record view. The filter grows with the number of
@@ -903,9 +904,18 @@ records missing. Separately, the Bridge's clause guard denies a filter weighing 
 catalogue's clause limit, weighed so that OpenSearch's own limit, which counts across the whole
 query, binds no earlier.
 
-**A record missing a field a condition reads counts as in that category.** Only the renderer writes
-that test, `in(<field>, ["__missing__"])`, which a condition written by a mapping's author may not
-contain. A record with a gap in its data is therefore restricted, never served as `unmarked`.
+**A record matches a category only when its condition holds.** A record whose value is blank, absent
+or outside every condition matches no category, so it is unmarked: reached only by the holders of
+`global.unmarked` on its resource, its owners and, where the resource allows it, its curators. It is
+never counted as carrying another category. A condition on a misspelled or absent field matches
+nothing, or under a `not`, everything. Its records then fall to whatever other category they match,
+or are staged when they match none. Arranger's startup check, refusing a condition on a field its
+mapping lacks, is the only guard against records falling to another category. No narrowing holds
+`__missing__`. A category on a field other than the level's that must withhold a blank says so in
+its condition:
+`or(in(<field>, [the restricted values]), not(in(<field>, [the unrestricted values])))`, which holds
+for a record whose field is blank, multi-valued with a restricted value, or unknown, when it holds
+no unrestricted value beside it.
 
 **What a condition may use.** Fields of keyword, date or number type: each engine's numeric types,
 and `date` with no format or only the ISO and epoch-millisecond formats, so a value parses as written;
@@ -960,7 +970,7 @@ and nothing more: the specimens are records of their own catalogue, reached only
 catalogue's grants. Withholding part of a record's own nested content is field-level control, a later
 release, which also covers a privileged flat value such as a government identification number.
 Access that varies with each nested item's own value is a different capability again, not designed,
-and recorded on the roadmap. Confirmed for iMicroSeq's first release on 2026-10-03.
+and recorded on the roadmap. Confirmed for iMicroSeq's first release.
 
 **The resource field name is adapter config, set per catalogue, and those fields are homologues across
 data types.** One slot, filled differently for each body of data served by an instance, which is the
@@ -1010,7 +1020,7 @@ everyone the resource's unmarked records reach, anonymous visitors included wher
 open, against the custodian who placed them in that category. Checking per resource, from the
 payload, withholds only the resource with the gap, so a researcher keeps the rest of the catalogue.
 
-**Decided 2026-10-05; revised 2026-10-20, when categories became conditions.** The adapter's job is
+**Decided, then revised when categories became conditions.** The adapter's job is
 unchanged: it turns its application's configuration, whatever its shape, into the one registration
 the Bridge reads, and the Bridge compares that registration with the payload, the same way for every
 application.
@@ -1118,7 +1128,7 @@ without the prefix, since the prefix is a key for software rather than vocabular
 
 ### Additive rendering over subtractive exclusion
 
-> **Scope: restated 2026-10-20.** Usher's policy and its permission computation stay additive. The
+> **Scope: restated.** Usher's policy and its permission computation stay additive. The
 > filter does not: once categories became conditions, rendering became exclusionary, because a record
 > is visible only when every category it matches is held, which is a statement about the categories
 > not held. See [the category decision](#a-category-is-a-condition-over-records-and-a-record-needs-every-category-it-matches).
@@ -1358,7 +1368,7 @@ provenance is disjoint from everything and would pass it for every reader. So an
 narrowing is an `and` of an `in` over the configured resources held by the reader and a `not` around
 an `in` over the complement: an artifact passes when its provenance is non-empty and lies wholly
 within what the reader holds. With every configured resource held, the `not` is left out and the
-`in` stands alone. Decided 2026-10-05.
+`in` stands alone. Decided.
 
 **Holding a resource, for this test, means holding record `view` on every category it offers.**
 Provenance records resources, not the categories drawn on, so an artifact built from a resource's
@@ -1637,29 +1647,28 @@ does not: a key the provider rotated in minutes ago looks the same as an invente
 provider is asked, API keys carry no signature at all, and every way a second validator can disagree
 with the Controller refuses a person the Controller would admit. It would also put identity provider
 configuration into every ushered application, which the design gives to the Controller's connector
-alone. So the Bridge does not check signatures (decided 2026-10-06; the research is the Bridge's
+alone. So the Bridge does not check signatures (decided; the research is the Bridge's
 [sign-in signature precheck](../docs/atlas/bridge/signin-signature-precheck.md)).
 
 **A flood of unique junk credentials is answered by the in-flight bound, and that trade is accepted
 for the first release.** The bound keeps the Controller up, and cached principals keep their access
 until their entries end, while new sign-ins and refreshes are answered 503 for as long as the flood
 lasts. The anonymous refresh runs outside the bound, so the open tier stays fresh. Admission control
-that keeps sign-ins served through a flood is on the roadmap as research. Decided 2026-10-06, and
-narrowed on 2026-11-06 by § The Controller admits each application within a share of its own: a
+that keeps sign-ins served through a flood is on the roadmap as research. Decided, and narrowed by § The Controller admits each application within a share of its own: a
 flood aimed at one application leaves every other application's sign-ins served, and a credential
 failing a check that needs no database is refused before any database work on it.
 
 **The Controller sets the bound, and tells its Bridges.** A bound each Bridge sets for itself
 multiplies with the replicas: 64 exchanges per Bridge across twenty replicas is 1,280 at once against
 one Controller, a number nobody chose and one that grows with every scale-out. The bound exists to
-protect the Controller, so the Controller owns it. Decided 2026-10-06; the number, and how it reaches
+protect the Controller, so the Controller owns it. Decided; the number, and how it reaches
 a Bridge, are open on the roadmap, and the Bridge's own default stands in until then.
 
 **Superseded in mechanism, not in principle: the Controller bounds its own work.** The Controller
 announces no number for Bridges to keep. It divides its own exchange connections into a share per
 application and answers an exchange past its share `503` with `Retry-After`, so the bound that
 protects the Controller is the Controller's own pool, and a Bridge's bound only limits the Bridge's
-memory. Decided 2026-11-06, in § The Controller admits each application within a share of its own.
+memory. Decided in § The Controller admits each application within a share of its own.
 
 ---
 
@@ -1670,7 +1679,7 @@ one application at 64 exchanges each put 1,280 against the Controller at once, a
 ignores its bound, through a defect or a compromise, meets no limit at all. Each fix that adds a cap in
 another layer leaves the same gap one layer down.
 
-**Decision (2026-11-06): the Controller enforces its own admission, and refuses every credential at
+**Decision: the Controller enforces its own admission, and refuses every credential at
 its cheapest failing check.**
 
 1. **A share per application, on each instance.** The Controller knows the calling Bridge by its
@@ -1724,7 +1733,7 @@ nothing for a request that is stale in seconds. Shedding load serves this better
 An expired sign-in token, an invalid one and a revoked identity are all answered `401`, with
 `WWW-Authenticate: Bearer error="invalid_token"` and one fixed text: "Sign in again for a new token,
 or leave the token out to get the data available to everyone." Only the log records which it was.
-Decided 2026-10-04.
+Decided.
 
 | Alternative                                     | Why not                                                                                                   |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -1747,7 +1756,7 @@ the Bridge renders from the last anonymous payload and marks the signed-in princ
 application then answers each operation by whether the open tier settles it: a search is served the
 open tier with a notice, while an export, a fetch only a grant could answer and a write answer 503.
 A missing object answers 503 too, so a 503 never tells a protected object from a missing one.
-Decided 2026-10-04; the table is in [adapter-integration.md](adapter-integration.md).
+Decided; the table is in [adapter-integration.md](adapter-integration.md).
 
 | Alternative                                       | Why not                                                                                           |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -1773,7 +1782,7 @@ auditor attribute activity during an outage.
 The Bridge hands an adapter one of four principals: no credential, an unconfirmed credential, a
 confirmed one whose grants hold, and a confirmed one suspended by an outage. The last carries its
 identity as `attributionOnlySubject`, never as `subject`, so an ownership check cannot act on a
-principal whose grants are on hold. Decided 2026-11-02; the shape is in
+principal whose grants are on hold. Decided; the shape is in
 [adapter-integration.md](adapter-integration.md).
 
 | Alternative                                        | Why not                                                                                                        |
@@ -1793,13 +1802,13 @@ Usher's and serve protected content unenforced.
 
 A filter the application applies for its own reasons, such as serving a subset of its data, applies
 whether or not its content is protected. Where content is protected, an application unable to apply
-both filters refuses to start. Decided 2026-11-02.
+both filters refuses to start. Decided.
 
 **Superseded in mechanism, not in principle: protection follows the content's declaration.** The
 decision first tied enforcement to a switch, named `ENABLE_ACCESS_ENFORCEMENT` in every application,
 and the application's own filter applied with the switch off as well. Auth only enables access, so no
 setting turns enforcement off: whatever the content declares protected is enforced, and the
-application's own filter applies either way. Decided 2026-12-02, in
+application's own filter applies either way. Decided in
 [adapter-integration.md](adapter-integration.md) § Content declaring protection is withheld whenever
 access cannot be established.
 
@@ -1821,7 +1830,7 @@ someone else's identifier in as a set's creator.
 A set records how it was saved: by a confirmed principal, anonymously, or unattributed where the
 application is not told who is asking. A suspended principal cannot save one. No reader is served a
 set's creator, the creator included, in any deployment. An anonymous set is reached only by naming
-it. Decided 2026-11-02; who reaches which is in [adapter-integration.md](adapter-integration.md).
+it. Decided; who reaches which is in [adapter-integration.md](adapter-integration.md).
 
 | Alternative                                           | Why not                                                                                                          |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -1848,15 +1857,15 @@ cannot reach answers exactly as a missing one, in the listing and in every filte
 naming a set never confirms that it exists. Every read still narrows a set's records to the reader's
 own access, so reaching a set never reaches a record. Saving a set needs `artifact.create` on the
 resources it draws on, so whether anonymous principals may save sets is whether the anonymous
-baseline confers it. Decided 2026-11-23, tightening the defaults decided 2026-11-02; how a set is
+baseline confers it. Decided, tightening the defaults decided in § A saved set's creator is a recorded state, and its identity never leaves the server; how a set is
 shared, and where that is recorded, are open in the roadmap.
 
-| Alternative                                                     | Why not                                                                                                                                         |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| reach an owned set by naming it                                 | holding a set's identifier would stand in for a grant, so access to it would rest on the identifier staying secret                              |
-| refuse a set in filters but serve it when named                 | the listing and the filters would disagree about the same set                                                                                   |
-| one base grant governing both reaching and listing unowned sets | anyone not signed in could write into a list every grantee reads, and each visitor's saved search would be shown to all, as 2026-11-02 rejected |
-| a flag of its own for anonymous saving                          | a setting outside the capability model, when `artifact.create` in the anonymous baseline already says it                                        |
+| Alternative                                                     | Why not                                                                                                                                                   |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reach an owned set by naming it                                 | holding a set's identifier would stand in for a grant, so access to it would rest on the identifier staying secret                                        |
+| refuse a set in filters but serve it when named                 | the listing and the filters would disagree about the same set                                                                                             |
+| one base grant governing both reaching and listing unowned sets | anyone not signed in could write into a list every grantee reads, and each visitor's saved search would be shown to all, as the creator decision rejected |
+| a flag of its own for anonymous saving                          | a setting outside the capability model, when `artifact.create` in the anonymous baseline already says it                                                  |
 
 ### An unowned set's saved query goes only to a reader reaching every record it lists
 
@@ -1867,7 +1876,7 @@ A principal's set serves its saved query to its creator alone, whatever the crea
 now. A set with no owner, saved anonymously or unattributed, serves its saved query only to a reader
 whose grants reach every record listed in the set, judged by the same check that narrows its records;
 any other reader who reaches the set is given its records narrowed and no query. A set saved before
-sets recorded how they were saved is unattributed, so this rule covers it. Decided 2026-12-09,
+sets recorded how they were saved is unattributed, so this rule covers it. Decided,
 tightening the rule in [adapter-integration.md](adapter-integration.md) that served an unowned set's
 query to whoever reaches the set.
 
@@ -1892,8 +1901,7 @@ response, and so that a set feeding something that cannot be narrowed per reader
 provenance the ceiling asks for, per § A self-scoping predicate is not an access decision. A set
 saved before the record existed has none, and no migration recovers it. Recording depends on the
 application's host naming the field that holds each record's resource, not on who is asking, so an
-anonymous save records too, and an application whose host names none records nothing. Decided
-2026-12-09; categories added by the developer, 2026-12-11.
+anonymous save records too, and an application whose host names none records nothing. Decided; categories added by the developer.
 
 | Alternative                                                       | Why not                                                                                      |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -1915,7 +1923,7 @@ reader saves only from what a grant lets them read; reading through a grant rule
 read without saving. Migration 0018 adds it to the seeded roles already in a store, and a store no
 start has seeded gets it with them at its first start. A grant confers only what its holder
 accepted, so a holder of an existing grant takes it on by answering that grant again. Ruled by the
-developer 2026-11-25.
+developer.
 
 ---
 
@@ -1927,7 +1935,7 @@ them at the Bridge when the application refused a suspended principal's read.
 
 `@overture-stack/usher-types` exports the suspended header's name and value and the challenge's
 error values, so a client and the Bridge compare against one source. Statuses and `Retry-After` are
-standard HTTP and are not exported. Decided 2026-10-30; what a client does with each answer is in
+standard HTTP and are not exported. Decided; what a client does with each answer is in
 [client-integration.md](client-integration.md).
 
 | Alternative                                   | Why not                                                                                                                                 |
@@ -2065,7 +2073,7 @@ still honoured.
 
 Usher uses a push revocation channel, Server-Sent Events beside a poll that always runs: Bridges
 subscribe and receive notification when grants change. Only a poll answered within its deadline
-proves the channel live, which bounds an attacker who delays notices rather than dropping them (decided 2026-10-06; the rule is in [security-workflow.md § Revocation channel integrity and fail-secure behaviour](security-workflow.md#revocation-channel-integrity-and-fail-secure-behaviour)). Cached tokens are invalidated on notification rather than
+proves the channel live, which bounds an attacker who delays notices rather than dropping them (decided; the rule is in [security-workflow.md § Revocation channel integrity and fail-secure behaviour](security-workflow.md#revocation-channel-integrity-and-fail-secure-behaviour)). Cached tokens are invalidated on notification rather than
 on expiry. The TTL is a backstop, not the primary revocation mechanism. This is about revocation
 specifically: a grant reaching a date it always carried is handled by the token's own `exp`, since
 nothing needs announcing when both sides knew the date at issuance.
@@ -2091,7 +2099,7 @@ silences the channel gains no access; they only cause a service disruption.
 **Superseded in mechanism, not in principle: the open tier settles what it can.** Past the grace
 period the Bridge renders each signed-in principal from the last anonymous payload, marked
 suspended, and the application answers 503 only to what the open tier cannot settle: an export, a
-fetch only a grant could answer, or a write. Decided 2026-10-04, in § A suspended principal is
+fetch only a grant could answer, or a write. Decided in § A suspended principal is
 answered by what the open tier can settle.
 
 **Tradeoffs accepted.** A revocation channel outage becomes a data access outage. This is the
@@ -2113,7 +2121,7 @@ is lifted with nothing to show it:
 3. Release 2 has an unrelated defect, and operators roll back to release 1.
 4. Release 1 never reads the suspensions table, so the account's exchanges succeed again.
 
-**Decision (2026-11-16): a Controller holding a database with a migration it does not know, which
+**Decision: a Controller holding a database with a migration it does not know, which
 records a restriction, refuses to serve.**
 
 - **A migration says whether it records a restriction.** A migration whose table or column records
@@ -2178,7 +2186,7 @@ This allows Usher to be adopted without modifying the data being protected, and 
 leaving data artifacts. It also keeps Usher generic across data formats (relational, document,
 search index) without needing format-specific logic.
 
-**What this forecloses, and the rule it yields.** Enforcement filters on fields already carried by the data, and Usher never causes a field to be written. Which field a category's condition reads is the instance's choice (developer, 2026-12-02): a fact about the record, such as its study or data type, or a classification the instance keeps on it, such as "controlled", whether it arrives with the data or is filled in at submission. Either way the field says which records a category covers, never who may read them.
+**What this forecloses, and the rule it yields.** Enforcement filters on fields already carried by the data, and Usher never causes a field to be written. Which field a category's condition reads is the instance's choice (developer): a fact about the record, such as its study or data type, or a classification the instance keeps on it, such as "controlled", whether it arrives with the data or is filled in at submission. Either way the field says which records a category covers, never who may read them.
 
 **Enforcement never reads a field holding a grant**, such as a list of the people or groups who may
 read a record. That field would hold a decision in two places at once with no invariant binding
@@ -2287,8 +2295,7 @@ to every study in one request, recorded at `info` and outside the grant-rate ale
 naming the administrator running the run is refused as the standard grant endpoint refuses
 self-targeting: it is never written, the run's answer lists it, and the administrator reaches that
 resource through the self-grant flow in [admin-model.md](admin-model.md). A run while the
-import's settings are missing is refused, so removing them switches the run off. Decided
-2026-11-16.
+import's settings are missing is refused, so removing them switches the run off. Decided.
 
 ---
 
@@ -2383,8 +2390,7 @@ resource whose unmarked records are registered, which is what the Registered tie
 same token as an anonymous one, and registration can gate open data only for a whole instance.
 
 **A service account holds the baseline and its own grants, never the signed-in rule's.** The rule
-confers on users alone: a service account reaches only what it is registered and granted. Decided
-2026-11-09.
+confers on users alone: a service account reaches only what it is registered and granted. Decided.
 
 **A rule decides who holds a grant, never which records a category covers.** Neither open nor
 registered is a category: both are settings of a resource's `unmarked` records, and the rule is what
@@ -2596,11 +2602,11 @@ an `and` of an `in` over the resources held, an optional `not` around an `in` ov
 resources not held, one `not` per category with a lacking list, and an optional `not` for the
 unmarked records. Those resource lists, and the scoping of each resource category's test inside
 the unmarked clause, are the only tests on the resource field.
-Each condition inside follows the authored-condition grammar, and `__missing__` appears only in the
-renderer's own missing-field tests. No clause is a wildcard or its `filter` alias, and no other
-value holds a marker that Arranger reads as an instruction: a `*` pattern or a `set_id:` reference.
-An empty `in` never appears inside a narrowing, since a deny is the deny arm. Artifact narrowings
-keep the earlier rule: a `not` sits only directly inside an `and` that also holds an `in`.
+Each condition inside follows the authored-condition grammar, and no clause holds `__missing__`. No
+clause is a wildcard or its `filter` alias, and no other value holds a marker that Arranger reads as
+an instruction: a `*` pattern or a `set_id:` reference. An empty `in` never appears inside a
+narrowing, since a deny is the deny arm. Artifact narrowings keep the earlier rule: a `not` sits
+only directly inside an `and` that also holds an `in`.
 
 **After MVP, a grant carrying its own SQON is checked when it is written**, against the same rules,
 so a grant that could only widen is never stored. The wildcard and `not` rules may need revisiting
@@ -2657,7 +2663,7 @@ confidentiality. The list is in [admin-model.md](admin-model.md), under the conn
 A system administrator granting themselves a resource's data would otherwise reach it with nobody
 who governs that data deciding, and the community whose data it is would have no say.
 
-**Ruled by the developer 2026-11-25.** Who approves a self-grant, `POST /admin/grants/self`:
+**Ruled by the developer.** Who approves a self-grant, `POST /admin/grants/self`:
 
 1. A platform administrator who is also a counted owner of the resource is granted at once, as any
    owner's self-grant is.
@@ -2691,8 +2697,7 @@ grant as anyone accepts a grant. Until then an administrator's self-grant on it 
 another administrator, or is granted at once under the fourth case when there is none. An
 administrator's grant of a data-plane role to someone else on it is a request, `orphanedResource`,
 decided by another administrator or by an owner the resource gains: without it, data whose owner
-left is either unreachable or open to one administrator acting alone. Ruled by the developer
-2026-11-25.
+left is either unreachable or open to one administrator acting alone. Ruled by the developer.
 
 **On a resource with a counted owner, an administrator issues only `submitter` and `owner` grants.**
 Any other role is refused with `403` `administratorGrantsNoConsumerAccess`, whether the grant is
@@ -2705,7 +2710,7 @@ created or an existing one is extended or widened.
 A self-grant granted at once takes effect with nobody else deciding, so the person making it signs in
 again at the stronger level.
 
-**Ruled by the developer 2026-11-26.** A self-grant granted at once, an owner's or the only live
+**Ruled by the developer.** A self-grant granted at once, an owner's or the only live
 administrator's, needs a sign-in at the realm's step-up level within the instance's
 window, and so does a counted owner extending or widening a grant they hold. The Controller reads the
 level from the management token's `acr` and the sign-in's time from its `auth_time`. An ordinary
@@ -3023,21 +3028,21 @@ admin happens in the identity provider and is recorded, if at all, only in its o
 audit log cannot answer who made a person an admin, or when, and launching without that
 accountability would leave the most powerful act on the platform outside the trail.
 
-**Decision (2026-11-15): Usher keeps its own list of admins, and the identity provider's role only
+**Decision: Usher keeps its own list of admins, and the identity provider's role only
 names a first user, who nominates the first admin.** The first user is recorded as a base user,
 nominates the first admin, possibly themself, and holds no power in Usher once that admin accepts.
 Until an admin has accepted, every Management API operation answers `403` but the nomination and its
 acceptance. From then on the role confers nothing, whoever holds it. The trace is in
 [admin-model.md](admin-model.md) § Bootstrap.
 
-**The first slice ships before the first release (decided 2026-11-16)**: the list, the first user's
+**The first slice ships before the first release (decided)**: the list, the first user's
 nomination and its acceptance, and the `403` before an admin exists. Those decide the identity
 provider's role and the Controller's settings, so building them first leaves a deployment's
 configuration unchanged by everything after: admins nominating and removing admins, recovery when no
 admin can sign in, an admin owning a resource they registered, and adding grants from a list of
 email addresses. Each of those is a forward migration.
 
-**The seed file names the first user (decided 2026-11-18)**, as exactly one of a realm role's
+**The seed file names the first user (decided)**, as exactly one of a realm role's
 name or a person's subject at the identity provider, in place of a Controller variable. It is used
 once, until an admin accepts, so it belongs with the other values read once. A person named by
 subject needs nothing configured in the identity provider; a realm role still works where an
@@ -3061,7 +3066,7 @@ change to policy. A setting changed by a deployment could at best be noticed at 
 no actor: who changed it is in git and the pipeline, outside Usher's trail. Every Controller instance
 also acts on the same settings.
 
-**Decision (2026-11-18): an instance's settings live in its store, with defaults, and an admin
+**Decision: an instance's settings live in its store, with defaults, and an admin
 changes them through the Controller.** A seed file seeds them once, into a store holding none,
 together with the values read once or never changed after: the first user, Usher's own token
 issuer and its event source. The store keeps what it seeded, with a digest of it. A later run
@@ -3095,7 +3100,7 @@ reachable than a registered one. Every plural key holds a collection, however ma
 
 **Replaces** the Controller configuration that changed only with a release or a deployment
 ([schema.md](schema.md) § What is stored where), the baseline's place in the Controller's runtime
-configuration ([permissions-model.md](permissions-model.md)), and the roadmap's rule of 2026-11-09
+configuration ([permissions-model.md](permissions-model.md)), and the roadmap's earlier rule
 that each unit adds its settings as environment variables.
 
 **Rejected: settings in the Controller's environment**, the design before this one: each instance
@@ -3662,7 +3667,7 @@ Without it, records open to everyone and records for signed-in users alone could
 resource, since the tier belonged to the whole resource, and no record could be held back from its
 resource's tier. So every record is placed at a level the instance chose, and a record whose value
 is blank or outside the dictionary's list is staged rather than served at the tier. Decided by the
-developer, 2026-12-04.
+developer.
 
 **A data manager places each record at one of three levels, and Usher holds each level as a
 category.** The catalogue's category mapping defines each level's condition over the record's own
@@ -3704,13 +3709,13 @@ Overlapping conditions need no check of their own.
 
 **The signed-in rule grants both level categories, on open and registered resources.** So an
 instance turning its baseline off withholds the anyone level from signed-out principals alone, and a
-signed-in principal still reaches it. Decided by the developer, 2026-12-04.
+signed-in principal still reaches it. Decided by the developer.
 
 **Staging is Usher's own fallback, never an application's choice.** No ushered application names or
 offers `global.unmarked`: a submission system asks each submitter for a record's category, from those
 its study offers, before a submission is sent, and refuses one without it. Which category a
 submitter's records take is the submission system's to define, so the instance's submitter category
-has no default and is never `global.unmarked`. Decided by the developer, 2026-12-04.
+has no default and is never `global.unmarked`. Decided by the developer.
 
 **What this changes:**
 
@@ -3953,8 +3958,9 @@ refusal. The same holds one level down for a grant naming a field absent from ev
 clause built from it matches nothing, and whether that is safe depends on its polarity, since a
 positive clause matching nothing denies while a negated one matching nothing negates to match-all.
 The `unmarked` category is rendered as exactly that negation. So non-retention does not defer an
-error, it converts an authoring mistake into a silent widening on the one category held by every
-principal.
+error, it converts an authoring mistake into a silent change of level: the category's records are
+served at any other level they match, and staged otherwise, where its stewards reach records they hold
+no grant for.
 
 ### Every defect found in the model has been one axis collapsed into another
 
@@ -4055,7 +4061,7 @@ The reader-facing documents use the same word: an administrator registers a data
 
 Without it, a submission service could reach the studies of another data domain, and a job writing
 Usher's studies into a data store would have nothing in Usher saying which store a study belongs
-in. Decided by the developer, 2026-12-07.
+in. Decided by the developer.
 
 **The applications serving a resource say which domain it belongs to.** iMicroSeq holds two:
 environmental data, wastewater, submitted through Lyric into one SONG, and clinical data, viral RNA
@@ -4087,7 +4093,7 @@ Every application showing a resource's display name or description reads it from
 data service or an access service Usher replaces, such as EGO, SONG or Lyric. A data service is told
 a resource's identifier alone, per § A data service holds a resource's identifier alone. The EGO
 import fills each study's display name and description from SONG, the copy people saw, since EGO's
-copy can differ from it. Decided by the developer, 2026-12-11.
+copy can differ from it. Decided by the developer.
 
 | Alternative                                                   | Why not                                                                                     |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -4103,7 +4109,7 @@ Where Usher's resources are created in a data service, as iMicroSeq's job creati
 SONG does, the data service is given only what it needs to work, the resource's identifier: no
 display name, description or organization. SONG accepts a study holding its id alone. A study
 created in SONG before this keeps whatever text it held, which nothing shows, since applications read
-a resource's text from Usher. Decided by the developer, 2026-12-11.
+a resource's text from Usher. Decided by the developer.
 
 | Alternative                                    | Why not                                                                    |
 | ---------------------------------------------- | -------------------------------------------------------------------------- |
@@ -4126,7 +4132,7 @@ alone.** The report-only subkey is derived from the application key as the key's
 so iMicroSeq's study-creation job for SONG holds that subkey and nothing else: it can report and
 clear a report, and can neither exchange a credential, read a notice nor open a token. A report holds
 a code the application chooses and at most 256 code points of detail, never a record's data. The
-resource's owners and the platform administrators see it. Decided by the developer, 2026-12-11.
+resource's owners and the platform administrators see it. Decided by the developer.
 
 | Alternative                | Why not                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
@@ -4146,7 +4152,7 @@ within 14 days; turning it off is a narrowing, done alone. Where a data explorer
 display names as labels, a label reaches a viewer only for a resource that has opted in or that the
 viewer holds a grant on. For Indigenous data, whether a study's existence and description are public
 can be the community's decision, which is why it is chosen per resource rather than following the
-access level. Built when a public page needs it. Decided by the developer, 2026-12-11.
+access level. Built when a public page needs it. Decided by the developer.
 
 | Alternative                                       | Why not                                                                       |
 | ------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -4157,7 +4163,7 @@ access level. Built when a public page needs it. Decided by the developer, 2026-
 
 Without it, one person could open a resource's records to more people alone: an owner or an
 administrator widening its access level, or letting its curators reach staged records, exposes
-records nobody else agreed to expose. Decided by the developer, 2026-12-04 and 2026-12-08.
+records nobody else agreed to expose. Decided by the developer.
 
 **Narrowing is done alone, and a widening is asked.** An owner or a platform administrator narrows a
 resource's access level alone. A widening is recorded as a widening request and changes nothing until
@@ -4187,7 +4193,7 @@ them belongs to Usher's notification mechanism.
 ### A pending grant lapses after 14 days unaccepted
 
 Without it, a grant offered and never answered waits indefinitely, so a person can accept access long
-after whoever granted it had a reason to. Decided by the developer, 2026-12-08.
+after whoever granted it had a reason to. Decided by the developer.
 
 A pending grant confers nothing until its holder accepts it. Fourteen days after it was created it
 lapses: it can no longer be accepted or changed, it no longer shows its holder the resource, and it
@@ -4275,7 +4281,7 @@ because the grant already says.
 ### Roles resolve at issuance, so no role travels in the token
 
 Without it, every application would have to know the instance's roles, and changing a role would
-mean changing every application. Ruled by the developer 2026-11-25.
+mean changing every application. Ruled by the developer.
 
 **Once enforcement holds no policy, a role is an authoring convenience.** In the source model a role
 does two jobs: a compact way to assign many permissions, and the first stage of a check evaluated
@@ -4429,7 +4435,7 @@ Without separating the two operations, revoking a resource's access would either
 commit whenever the resource has an owner, or end the owners' grants without retiring the resource
 and leave it owned by no one.
 
-_Decided on 2026-11-30._
+_Decided._
 
 **Revoking a resource's access ends every live grant except the owner grants.** It revokes each live
 grant on the resource whose role is not `owner`, for the reason given, and withdraws each invitation

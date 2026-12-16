@@ -799,7 +799,7 @@ regardless.
 **One change an outage does hide, and it is accepted.** A resource narrowed from open to closed
 while the Controller is unreachable keeps being served as open until the channel returns. Data moves
 from closed to open far more often than the reverse, so serving the open tier through an outage
-is the right trade (developer decision, 2026-10-03).
+is the right trade (developer decision).
 
 **The exemption belongs to a Bridge that started cleanly, not to a cold start.** The offerings come
 from the Controller, so a Bridge starting while the Controller is unreachable has never compared its
@@ -817,7 +817,7 @@ one that is current, which is what lets an attacker who delays rather than drops
 session. Over TLS, an attacker cannot tell which answer carries which person's notice, and a notice
 rides in every answer until applied, so holding one back means holding back every answer, and the
 grace period runs out. The deadline stays below the grace period less the poll interval, so the grace
-period is the worst case whatever the attack. Decided 2026-10-06.
+period is the worst case whatever the attack. Decided.
 
 **Startup behaviour.** At Bridge startup, no cached tokens exist and the revocation channel is
 not yet established. The Bridge must not serve requests until the revocation channel is confirmed

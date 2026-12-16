@@ -34,24 +34,23 @@ check as the thing that makes it loud:
 **Nothing in this corpus specifies the protocol.** Not what each side declares, not when it runs, not
 what either does with a mismatch, not whether the Controller retains what an adapter declared.
 
-**Failure mode 1 now has one (decided 2026-10-05).** The Controller declares what each resource
+**Failure mode 1 now has one (decided).** The Controller declares what each resource
 offers, in the payload; the adapter declares each catalogue's mapping and absences, at registration
 with the Bridge; the Bridge compares them before rendering a resource for a catalogue, at startup for
 the open tier; a mismatch withholds the resource from that catalogue with an error-level event; and
 the Controller retains nothing an adapter declared. See [decisions.md](decisions.md), "A catalogue's
 category gap is found by the Bridge". Modes 2 to 6 remain.
 
-**The category model changes modes 1, 2 and 6 (decided 2026-10-20).** Mode 1 closes structurally: a
+**The category model changes modes 1, 2 and 6 (decided).** Mode 1 closes structurally: a
 global category undefined in a catalogue denies its whole result, and a resource category withholds
 its resource. Mode 2 is now a value no condition expects, which is `unmarked` unless a catch-all
 negation in the category mapping covers it, so it is held by governance rather than by the filter.
 Mode 6 no longer arises as written, since a category is a condition rather than a configured value and
-`unmarked` is the records matching none. `unmarked` stays a complement, and only the renderer writes
-`__missing__`, for the missing-field test. The research below is kept for its reasoning. See
+`unmarked` is the records matching none. `unmarked` stays a complement, and no narrowing holds
+`__missing__`. The research below is kept for its reasoning. See
 [decisions.md](decisions.md), "A category is a condition over records".
 
-**A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised
-2026-10-04).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
+**A positive `unmarked` would make modes 1, 2 and 6 fail closed (research, raised).** Dated: under [Every record is placed at a level, and an unplaced one is staged](decisions.md#every-record-is-placed-at-a-level-and-an-unplaced-one-is-staged), records in `unmarked` are staged, so a record served as unmarked in the table below is now withheld from everyone but its resource's owners. Three of the six fail open for one reason: `unmarked` is a complement, so whatever the
 catalogue does not exclude is served as unmarked. If each catalogue instead declared how its data marks
 an unmarked record, by a value or by the category field being absent, `unmarked` would be a positive
 test like every other category, and a record nobody recognizes would match no clause:
@@ -98,7 +97,7 @@ catalogues under one `study_id`, with its clinical records `controlled` and its 
 `unmarked`: the clinical adapter maps `controlled` to a value already carried by every clinical
 record, and the environmental adapter declares that none of its records carry it.
 
-**That needs three states per category and catalogue, not two.** Adopted on 2026-10-02, with the
+**That needs three states per category and catalogue, not two.** Adopted, with the
 third state logged as an error-level startup event; the decision is recorded in
 [decisions.md](decisions.md), under "The `unmarked` complement is where an unrecognized category
 fails the other way".
@@ -149,7 +148,7 @@ it, a grant naming a field or a capability missing from the audience is writable
 query time. What happens then depends on the shape of the clause built from it: a positive clause on
 a missing field matches nothing and denies, while a negated one matches nothing, negates to
 match-all, and permits. `unmarked` is rendered as exactly that negation. So non-retention does not
-defer the error, it converts an authoring mistake into a silent widening on `unmarked`. See the unimplemented-capability decision in [decisions.md](decisions.md).
+defer the error, it converts an authoring mistake into a silent change of level: the category's records are served at any other level they match, and staged otherwise, where its stewards reach records they hold no grant for. See the unimplemented-capability decision in [decisions.md](decisions.md).
 
 **Why this is its own item.** The check was cited once as a mitigation and then
 cited again whenever a new silent failure was found, without anyone going back to ask whether the
@@ -557,7 +556,7 @@ table that can be nulled on erasure); or a legal basis argument that audit logs 
 constitute a lawful retention purpose that overrides erasure requests. This should be decided
 before the audit schema is finalized.
 
-**For the developer's decision (brief, 2026-10-04).** The schema draft narrows what the question
+**For the developer's decision (brief).** The schema draft narrows what the question
 is about:
 
 - **The subject is already a pseudonym.** `actorId` is the identity provider's `sub`, and Usher
@@ -583,7 +582,7 @@ many concurrent Bridge connections must surviving instances handle in a worst-ca
 High-availability design for the Controller is listed as not yet designed; this failure mode
 should be a named requirement for that design.
 
-**The denial-of-service half is bounded by the liveness rule (2026-10-04).** Only a poll answered in
+**The denial-of-service half is bounded by the liveness rule.** Only a poll answered in
 time proves the stream is live, and the load balancer sends polls to the surviving instances, so
 killing an instance does not put its Bridges into the uncertain mode. Their push connections reconnect
 with backoff and jitter, and the notices they missed arrive by poll meanwhile. The capacity question,

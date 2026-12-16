@@ -206,6 +206,19 @@ export const acceptedAnaGrant = (
 	},
 });
 
+/**
+ * A policy giving Ana an accepted viewer grant on one category each of a resource.
+ *
+ * @param resource the resource, by externalId.
+ * @param categories the global categories, by bare name, one grant each.
+ */
+export const acceptedViewerGrants = (resource: string, categories: readonly string[]): PolicyFixture =>
+	mergedPolicy(
+		...categories.map((category) =>
+			acceptedAnaGrant(`anaViews:${category}`, { category, resource, role: 'viewer' }),
+		),
+	);
+
 const ownerGrantName = (resource: string): string => `owner:${resource}`;
 
 const ownedByTheOwner = (fixture: PolicyFixture): PolicyFixture => {

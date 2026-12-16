@@ -51,7 +51,7 @@ proposed. The sections after them give the evidence.
 
 - Only a poll answered within its deadline is a check, as
   [security-workflow.md](../../../design/security-workflow.md) "Only a timely poll proves the stream
-  is live" records, decided on 2026-10-06.
+  is live" records.
 - The heartbeat is a transport comment, and never renews the grace period.
 - The anchored heartbeat, set out under "The anchored heartbeat, the fallback", was the alternative
   to that rule, and was not taken.
@@ -328,7 +328,7 @@ the content arriving grew from 2.2 s to 15.2 s and was still rising.
 
 ### The anchored heartbeat, the fallback
 
-Reasoned, not built, and not taken: rule B was decided instead on 2026-10-06. To prove liveness under rule A, a heartbeat needs two properties that neither an
+Reasoned, not built, and not taken: rule B was decided instead. To prove liveness under rule A, a heartbeat needs two properties that neither an
 open connection nor arriving bytes provide:
 
 | Property     | What it proves                                                 | Why arriving bytes fall short                                                                        |
@@ -492,7 +492,7 @@ should be shortened.
 
 ### Why it runs always
 
-Under the timely-poll rule, decided on 2026-10-06, the poll is the only check, as "What rule B
+Under the timely-poll rule, the poll is the only check, as "What rule B
 requires" sets out. It is also
 what recovers a notice an instance's push missed, since it asks after its own position.
 

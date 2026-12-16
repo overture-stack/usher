@@ -6,7 +6,7 @@
 		"purpose": "Conformance expectations for artifact creation: which records a principal may create an artifact from, record by record, for one payload and one key.",
 		"readFirst": "README.md in this directory",
 		"records": "Each record judged: its values by field name, the key's resource field among them, its outcome, and the reason for it.",
-		"rule": "A record carries every category whose condition it matches, and lacking a field read by a condition counts as matching it. It is served when the principal holds artifact.create on its resource for each of its categories, or for global.unmarked when it carries none, on an entry not partitioned by field: permissions-model.md, Where artifact capabilities live."
+		"rule": "A record carries a category only when its condition holds for it, and a record matching no category is unmarked. It is served when the principal holds artifact.create on its resource for each of its categories, or for global.unmarked when it carries none, on an entry not partitioned by field: permissions-model.md, Where artifact capabilities live."
 	},
 	"cases": [
 		{
