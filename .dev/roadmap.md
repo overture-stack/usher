@@ -393,7 +393,7 @@ level categories, then the deployed-stack plan's fixture and its grants.
 
 ### A submitter chooses each record's category (Epic 5, controlled submissions)
 
-Recorded as a requirement, not yet planned. In iMicroSeq's terms, a submitter chooses
+Planned for iMicroSeq's MVP. In iMicroSeq's terms, a submitter chooses
 whether what they submit is controlled, open, or any other category the study they submit into
 offers. The submission system (Stage, and possibly Lyric) offers that choice and writes it into a
 predefined column of the uploaded data. Where the submitted data already holds a value in that
@@ -401,7 +401,10 @@ column, the value is read from the data instead, so one CSV can mix records of d
 Whether consumers see that column is Arranger's concern.
 
 **The submitter chooses before submitting, and nothing they submit is staged by design** (decided by the developer). The submission system asks for each record's category, from those its
-study offers, before the submission is sent, and refuses one without it. `global.unmarked`, Usher's
+study offers, before the submission is sent, and refuses one without it. The ushered submission
+endpoint enforces this for every submission, sent through the screen or straight to the endpoint: it
+requires the value, lowercases it, and refuses one the study does not offer (decided by the
+developer). `global.unmarked`, Usher's
 staging, is a fallback for a record that reaches Usher unplaced anyway: Lyric and Song never name it
 or offer it.
 
@@ -829,6 +832,22 @@ Whether a record is out yet, beside who may see it once out, managed through Ush
 - its name, with Curtain, Premiere and Marquee considered.
 
 See [release and embargo](docs/atlas/roadmap/release-and-embargo.md), and "Embargo needs a design, and the one on record was withdrawn" above.
+
+### An owner reaches staged records only in categories they are approved for (post-MVP)
+
+An owner reaches every staged record in their dataset by owning it, the one exception to "authority over who may read something is never itself permission to read it" in [onboarding.md](../docs/onboarding.md). Recommended, not decided: an owner reaches a staged record only in the categories they are approved for, so where a community governs a category, the owner sees that category's staged records only with the community's approval, as a curator does. This reverses the owner's reach recorded in "Every record is placed at a level, and an unplaced one is staged" in [decisions.md](design/decisions.md). If staging moves into release state, the same question applies to records not yet released; see "Release and embargo (post-MVP)".
+
+### A field left empty never widens who sees a record (post-MVP)
+
+A dataset gets this today by writing a category's condition to include blanks, as [onboarding.md](../docs/onboarding.md) describes. Recommended, not decided: Usher tells three states apart itself.
+
+| State         | Meaning                                                                                | Who sees the record                                                                    |
+| ------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Matches       | the values present match the category                                                  | people approved for it                                                                 |
+| Unmarked      | every field read by a category holds a value, and no category matches                  | people allowed to see unmarked records                                                 |
+| Cannot verify | a field read by a category is empty, so Usher cannot tell whether the category matches | only people who would be allowed to see it whatever the empty field turned out to hold |
+
+An empty field never makes a record match a category. A field emptied by mistake and one left empty because nothing governs the record look the same to Usher, so a record gives a value in every field read by a category that needs a grant, which may become a requirement for those categories (developer). A curator sees a cannot-verify record only when none of the categories it might carry conflicts with their grants. It ships under a new `CATEGORY_TEST_SEMANTICS` value, so sets saved under `condition-holds` are refused, and the rendered filter needs a test for an empty field, used only to narrow who sees a record, as a SQON operator rather than Arranger's `__missing__` value. Usher's part is 8 points against 5 for `PATCH /admin/resources/{externalId}`; Arranger and SQON estimate their own. The alternative keeps today's rule and reports empty fields.
 
 ### DACO-style access approval workflows
 
