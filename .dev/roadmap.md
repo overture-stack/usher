@@ -816,6 +816,20 @@ decides what `unmarked` covers.
 A write-once store and hash chaining for the audit log, recommended and not required for the first
 release. See [admin-model.md](design/admin-model.md).
 
+### Release and embargo (post-MVP)
+
+Whether a record is out yet, beside who may see it once out, managed through Usher. Release reaches a single record, and each platform sets its own process along six agreed dimensions. Its screens are a UI package of their own, unless release lives in the Controller. Open:
+
+- the usual release unit: whole submissions with single records as exceptions, or single records;
+- whether every catalogue carries each record's submission and record ID;
+- where the process lives: a service between Lyric and Maestro, or the Controller with a replaceable workflow app;
+- where release and classifications such as Indigenous data live: a field in each catalogue's schema, a field beside `data` in the index written by Maestro, or Usher's filter;
+- how a change reaches each copy: Usher publishing it on Kafka to Maestro and Lyric, and whether Maestro confirms each record it indexes;
+- whether staging moves off `unmarked`;
+- its name, with Curtain, Premiere and Marquee considered.
+
+See [release and embargo](docs/atlas/roadmap/release-and-embargo.md), and "Embargo needs a design, and the one on record was withdrawn" above.
+
 ### DACO-style access approval workflows
 
 Ethics-review-gated access with time-limited validity and renewal, as DACO, ICGC's Data Access Compliance Office, runs it. The `expires_at` field on category grants anticipates this; the approval workflow is not yet designed.
